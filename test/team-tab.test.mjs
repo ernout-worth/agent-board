@@ -134,3 +134,25 @@ test('a reviewer who stands by waits for the coder, in the quiet look, and is co
   assert.match(now(page({ agents: [reviewer('r'), reviewer('s')] })), /^Now No agent is at work , 2 wait for the coder /);
   assert.doesNotMatch(now(one), /for you/);
 });
+
+test('an agent says that it waits to test or is testing, and since when, and it is counted after those at work', () => {
+  const html = page({ agents: [
+    agent('w', { state: 'waits', since: ago(12), test: { state: 'waits', since: ago(3) } }),
+    agent('t', { test: { state: 'goes', since: ago(9) } }),
+    agent('a'),
+    agent('q', { state: 'test', test: { state: 'waits', since: ago(14) } }),
+    agent('n', { state: 'test', test: { state: 'waits', since: ago(0) } }),
+  ] });
+  const said = rows(html).map((r) => words(r).replace(/ Open in Claude.*/, ''));
+  assert.deepEqual(said, [
+    'Coder Waits for you LS-1 Ticket 1 Asked 12 min ago, a test run waits',
+    'Coder At work LS-1 Ticket 1 Testing for 9 min',
+    'Coder At work LS-1 Ticket 1 Active 4 min ago',
+    'Coder Waits to test LS-1 Ticket 1 In the queue for 14 min',
+    'Coder Waits to test LS-1 Ticket 1 In the queue since just now',
+  ]);
+  assert.match(rows(html)[3], /^<li class="tm-agent is-quiet">/);
+  assert.match(now(html), /^Now 2 agents at work , 2 wait to test, 1 waits for you /);
+  assert.match(now(page({ agents: [agent('q', { state: 'test', test: { state: 'waits', since: ago(1) } })] })), /^Now No agent is at work , 1 waits to test /);
+  assert.match(words(html), /“Waits to test” means that a heavy test run of the session waits for its turn/);
+});

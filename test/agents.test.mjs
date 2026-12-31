@@ -225,3 +225,41 @@ test('a quiet lead changes neither the number at work nor the one that waits for
   assert.deepEqual(counts(with_), counts(without));
   assert.equal(with_.agents.length, without.agents.length + 1);
 });
+
+// A run as `readRuns` gives it, with what must never reach the page.
+const testRun = (session, state, minutes, over = {}) => ({ session, state, askedAt: new Date(ago(minutes)).toISOString(), ...(state === 'goes' && { since: new Date(ago(minutes)).toISOString() }), ticket: 'LS-1', commit: 'abc1234', same: 'deadbeef', light: false, name: 'x.json', pid: 4242, project: 'lemon', ...over });
+
+test('a run that waits makes a quiet agent wait to test, and one that goes on makes it work, since when', () => {
+  const rows = (runs, more = {}) => of([session('a', 'LS-1 · Ticket 1', more)], { testRuns: runs }).agents.map((a) => [a.state, a.test?.state, a.test && (NOW - a.test.since) / 60_000]);
+  assert.deepEqual(rows([testRun('a', 'waits', 8)]), [['test', 'waits', 8]]);
+  assert.deepEqual(rows([testRun('a', 'goes', 3)]), [['work', 'goes', 3]]);
+  // A session with nothing to do is listed for its run.
+  assert.deepEqual(rows([testRun('a', 'waits', 8)], { title: 'Any chat' }), [['test', 'waits', 8]]);
+  assert.deepEqual(rows([testRun('a', 'goes', 3)], { title: 'Any chat' }), [['work', 'goes', 3]]);
+  // At work on something else, it stays at work.
+  assert.deepEqual(rows([testRun('a', 'waits', 8)], { turnOpenAt: ago(1) }), [['work', 'waits', 8]]);
+  // Waiting for you stays so.
+  for (const state of ['waits', 'goes']) assert.deepEqual(rows([testRun('a', state, 8)], { waiting: true, lastTurn: 'blocked' }), [['waits', state, 8]]);
+  assert.deepEqual(rows([testRun('a', 'waits', 8)], { isArchived: true }), []);
+});
+
+test('of more runs the one that goes on counts, then the one that waits longest; cut off, ended and unnamed runs do not', () => {
+  const test_ = (runs) => of([session('a', 'LS-1 · Ticket 1')], { testRuns: runs }).agents[0];
+  assert.equal(test_([testRun('a', 'waits', 8), testRun('a', 'waits', 20), testRun('a', 'goes', 2)]).test.state, 'goes');
+  assert.equal(test_([testRun('a', 'waits', 8), testRun('a', 'waits', 20), testRun('a', 'waits', 12)]).test.since, ago(20));
+  for (const run of [testRun('a', 'cut', 5), testRun('a', 'ended', 5), testRun(undefined, 'waits', 5), testRun('b', 'goes', 5)]) {
+    const row = test_([run]);
+    assert.deepEqual([row.state, 'test' in row], ['quiet', false], run.state);
+  }
+  const lead = session('l', 'Team LS', { chat: true, lastTurn: 'completed' });
+  assert.deepEqual(of([lead], { code: 'LS', testRuns: [testRun('l', 'waits', 4)] }).agents.map((a) => a.state), ['test']);
+});
+
+test('who waits to test stands after those at work, and nothing else of a run goes to the page', () => {
+  const sessions = [session('q', 'LS-5 · Ticket 5'), session('r', 'Reviewer standing by (ticket 1)'), session('t', 'LS-1 · Ticket 1'), session('w', 'Any chat', { turnOpenAt: ago(1) })];
+  const team = of(sessions, { testRuns: [testRun('t', 'waits', 4, { folder: '/secret', command: 'npm test', output: 'out' })] });
+  assert.deepEqual(team.agents.map((a) => a.id), ['w', 't', 'r', 'q']);
+  assert.deepEqual(Object.keys(team.agents[1].test).sort(), ['since', 'state']);
+  assert.doesNotMatch(JSON.stringify(team), /abc1234|deadbeef|4242|secret|npm test/);
+  assert.equal(teamOfPage({ project: { code: 'LS' }, local: { teamSessions: sessions, found: true, briefs: [], requests: [], testRuns: [testRun('t', 'waits', 4)] }, cards: CARDS, now: NOW }).agents[1].state, 'test');
+});

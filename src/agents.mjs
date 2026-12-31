@@ -91,12 +91,32 @@ export function stateOf(s, cards = [], now = Date.now()) {
   return unfinished(s, said, cards) ? 'quiet' : null;
 }
 
-const ORDER = ['waits', 'work', 'coder', 'quiet'];
+/**
+ * The run of a session that counts: the one that goes on, else the one that waits longest, as { state, since }, or null.
+ * Nothing else of a run goes to the page: no command, folder or output.
+ */
+function testOf(s, testRuns) {
+  const mine = testRuns.filter((r) => r.session === s.id && (r.state === 'goes' || r.state === 'waits'));
+  const at = (r) => Date.parse(r.state === 'goes' ? r.since : r.askedAt) || 0;
+  const [run] = mine.sort((a, b) => (b.state === 'goes') - (a.state === 'goes') || at(a) - at(b));
+  return run ? { state: run.state, since: at(run) } : null;
+}
+
+/**
+ * The state with a test run: a run that goes on is work, and a run that waits is 'test' for whoever does nothing else.
+ * Whoever waits for you stays so, with the run said behind it.
+ */
+function withTest(state, test) {
+  if (!test || state === 'waits') return state;
+  return test.state === 'goes' || state === 'work' ? 'work' : 'test';
+}
+
+const ORDER = ['waits', 'work', 'test', 'coder', 'quiet'];
 
 /**
  * The agents of one project: { found, agents, last }. An agent is { id, name, link, role, state, since, work }, `role` and `work` null
- * when they are not known. Who waits for the user comes first, then who is at work, then who waits for the coder, then who is
- * quiet, the newest first in each.
+ * when they are not known. Who waits for the user comes first, then who is at work, then who waits for a turn to test, then who
+ * waits for the coder, then who is quiet, the newest first in each.
  * The lead comes first among those of its state, and is listed also with nothing to do: of the chats of the lead that would not be
  * listed, the one active last stands there as quiet. `last` is the session that was active last, only when nobody is listed. `found: false`: there were no sessions to look at.
  *
@@ -105,8 +125,10 @@ const ORDER = ['waits', 'work', 'coder', 'quiet'];
  * - `turnOpenAt`: since when a turn runs, or null; `writtenAt`: when its transcript was written last, only the time;
  * - `lastTurn`: how Claude desktop says its last turn ended ('completed', 'review_ready', 'blocked'), null when it does not say;
  * - `waiting`: whether it waits for the user, yes or no and never the line.
+ *
+ * `testRuns` are those of the project (`readRuns` in src/test-runs.mjs). An agent with one has `test`: { state, since }.
  */
-export function agentsOf({ sessions = [], found = true, cards = [], briefs = [], designs = [], requests = [], code = null, now = Date.now() }) {
+export function agentsOf({ sessions = [], found = true, cards = [], briefs = [], designs = [], requests = [], testRuns = [], code = null, now = Date.now() }) {
   if (!found) return { found: false, agents: [], last: null };
   const leads = (s) => isLead(s, roleOf(s), code);
   const read = (s) => {
@@ -116,11 +138,12 @@ export function agentsOf({ sessions = [], found = true, cards = [], briefs = [],
     // Only these go to the page.
     return { id: s.id, name: s.title, link: s.link, role, since: lastSign(s), work: lead ? { kind: 'several' } : workOf(s, said, { cards, briefs, designs, requests }) };
   };
-  const resting = sessions.filter((s) => !s.isArchived && leads(s) && !stateOf(s, cards, now)).sort((a, b) => lastSign(b) - lastSign(a))[0];
+  const resting = sessions.filter((s) => !s.isArchived && leads(s) && !stateOf(s, cards, now) && !testOf(s, testRuns)).sort((a, b) => lastSign(b) - lastSign(a))[0];
   const agents = sessions
     .flatMap((s) => {
-      const state = s === resting ? 'quiet' : stateOf(s, cards, now);
-      return state ? [{ ...read(s), state }] : [];
+      const test = s.isArchived ? null : testOf(s, testRuns);
+      const state = s === resting ? 'quiet' : withTest(stateOf(s, cards, now), test);
+      return state ? [{ ...read(s), state, ...(test && { test }) }] : [];
     })
     .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || (b.role === 'lead') - (a.role === 'lead') || b.since - a.since);
   const newest = agents.length ? null : [...sessions].sort((a, b) => lastSign(b) - lastSign(a))[0];
@@ -132,7 +155,7 @@ export function agentsOf({ sessions = [], found = true, cards = [], briefs = [],
  * gave (src/project.mjs).
  */
 export const teamOfPage = ({ project, local, cards, designs, now }) => ({
-  ...agentsOf({ sessions: local.teamSessions, found: local.found, cards, briefs: local.briefs, designs, requests: local.requests, code: project.code, now }),
+  ...agentsOf({ sessions: local.teamSessions, found: local.found, cards, briefs: local.briefs, designs, requests: local.requests, testRuns: local.testRuns, code: project.code, now }),
   ...(local.unreadAt && { unread: true }),
 });
 

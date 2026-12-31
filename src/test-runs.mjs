@@ -111,8 +111,9 @@ function queueText(runs) {
   const per = new Map();
   for (const r of runs) if (r.state === 'waits') per.set(r.project, (per.get(r.project) ?? 0) + 1);
   if (!per.size) return '';
+  const order = expectedOrder(runs);
   const next = [['Next', false], ['Next light run', true]].flatMap(([label, light]) => {
-    const r = nextOf(runs.filter((r) => Boolean(r.light) === light), light);
+    const r = order.find((r) => Boolean(r.light) === light);
     return r ? [`${label}: ${r.ticket} of ${r.project}.`] : [];
   });
   return [`Waiting on this computer, per project: ${[...per].map(([id, n]) => `${id} ${n}`).join(', ')}.`, ...next].join(' ');
@@ -205,6 +206,31 @@ function nextOf(runs, light) {
   return waits.filter((r) => r.same).reduce((a, b) => (last(b) < last(a) ? b : a));
 }
 
+/** The waiting runs of one kind in the order `nextOf` would choose them, each taken as begun before the next is chosen. */
+function laneOrder(runs, light) {
+  let left = runs.filter((r) => Boolean(r.light) === light);
+  const order = [];
+  for (let next = nextOf(left, light); next; next = nextOf(left, light)) {
+    order.push(next);
+    // A time later than any real one, so this project counts as the one that began last.
+    const since = `9999-${String(order.length).padStart(6, '0')}`;
+    left = left.map((r) => (r === next ? { ...r, state: 'goes', since } : r));
+  }
+  return order;
+}
+
+/**
+ * The runs that wait on this computer, in the order in which they are expected to begin. `runs` are those of the whole
+ * computer, in the order they were asked for. Heavy and light runs have a turn of their own, each in the order `nextOf`
+ * would choose; of the two that are up next the one asked first stands first. A new run or a busy computer can change it.
+ */
+export function expectedOrder(runs) {
+  const [heavy, light] = [false, true].map((kind) => laneOrder(runs, kind));
+  const order = [];
+  while (heavy.length && light.length) order.push((light[0].askedAt < heavy[0].askedAt ? light : heavy).shift());
+  return [...order, ...heavy, ...light];
+}
+
 /** Whether a run may begin: `runs` are those of the whole computer, `me` waits among them. */
 export function mayBegin({ runs, me, max, busy, processors, now = Date.now() }) {
   const same = runs.filter((r) => Boolean(r.light) === me.light);
@@ -251,7 +277,8 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
   const self = { pid: process.pid, born: await bornAt(process.pid) };
   // Which command in which folder, without writing either down.
   const same = createHash('sha256').update(JSON.stringify([cwd, command])).digest('hex').slice(0, 16);
-  const record = { ticket, ...(await folderOf(cwd)), light, same, state: 'waits', askedAt: new Date().toISOString(), ...self };
+  // The session is what the tab Team shows the run at (AB-303): only its id.
+  const record = { ticket, ...(session && { session }), ...(await folderOf(cwd)), light, same, state: 'waits', askedAt: new Date().toISOString(), ...self };
   const file = join(runsDir(root, project.id), `${id}.json`);
   let written = true;
   /** Writing down is for the board; it never stops the run. */

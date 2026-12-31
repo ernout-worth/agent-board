@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
-import { commandOf, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { commandOf, expectedOrder, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -658,4 +658,30 @@ test('a run that ended with 0 never opens the button to merge and changes nothin
   assert.equal(await takeTurn({ root: b.dir, project: { id: 'p', name: 'Invented' }, ticket: 'A-1', command: [process.execPath, '-e', ''], cwd: b.dir, say: () => {}, stdio: 'ignore', signals: new EventEmitter() }), 0);
   assert.deepEqual((await b.get()).cards, before);
   assert.deepEqual(await readMerging(b.dir, 'p'), merging);
+});
+
+test('the expected order is what a turn would choose, one after the other, over projects and light runs', () => {
+  const at = (n) => `2026-05-04T10:${String(n).padStart(2, '0')}:00.000Z`;
+  const waits = (name, project, n, light = false) => ({ name, project, light, same: name, state: 'waits', askedAt: at(n) });
+  const names = (runs) => expectedOrder(runs).map((r) => r.name);
+  assert.deepEqual(names([]), []);
+  // Project a began last, so b is first; then they take turns.
+  const runs = [{ name: 'gone', project: 'a', state: 'ended', since: at(1), askedAt: at(0) }, waits('a1', 'a', 2), waits('a2', 'a', 3), waits('b1', 'b', 4), waits('b2', 'b', 5)];
+  assert.deepEqual(names(runs), ['b1', 'a1', 'b2', 'a2']);
+  // Light runs have their own turn, in the order asked; up next, the one asked first stands first.
+  assert.deepEqual(names([waits('h1', 'a', 2), waits('h2', 'a', 3), waits('l1', 'a', 1, true), waits('l2', 'b', 4, true)]), ['l1', 'h1', 'h2', 'l2']);
+});
+
+test('a run keeps the id of the session that asked it, and nothing else of it', async (t) => {
+  const q = await queue(t);
+  const first = q.start('first', { session: 'local_one' });
+  const second = q.start('second');
+  await until(async () => (await readRuns(q.root, 'p')).runs.length === 2, 'two runs');
+  const { runs } = await readRuns(q.root, 'p');
+  assert.deepEqual(runs.map((r) => r.session).sort(), ['local_one', undefined].sort());
+  await q.starts('first');
+  await q.end('first');
+  await q.starts('second');
+  await q.end('second');
+  await Promise.all([first.done, second.done]);
 });
