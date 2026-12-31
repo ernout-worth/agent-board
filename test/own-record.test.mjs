@@ -128,8 +128,8 @@ test('with the record missing, broken, of another copy or not to be read, both a
     'the board moved to another folder': async () => {},
   };
   for (const [what, spoil] of Object.entries(ways)) {
-    await rm(recordDir(), { recursive: true, force: true });
-    await rm(join(root, 'data'), { recursive: true, force: true });
+    await removeTempDir(recordDir());
+    await removeTempDir(join(root, 'data'));
     await bothOn(root);
     const file = await recordOf(root);
     assert.ok(file, what);
@@ -150,7 +150,7 @@ test('both off already: nothing is said, with or without a record', () => inFold
 }));
 
 test('the record holds a fingerprint and a time, and no name and no path', () => inFolder(async (root) => {
-  await rm(recordDir(), { recursive: true, force: true });
+  await removeTempDir(recordDir());
   await bothOn(root);
   const [file, ...more] = await records();
   assert.deepEqual(more, []);
@@ -186,7 +186,7 @@ async function failing(root, which, fn) {
 
 test('"on" counts only when the file and the record are both saved', readOnly, () => inFolder(async (root) => {
   for (const which of ['file', 'record']) {
-    await rm(join(root, 'data'), { recursive: true, force: true });
+    await removeTempDir(join(root, 'data'));
     const switches = start(root);
     await switches.set('shop', 'fix', true);
     await failing(root, which, async () => {
@@ -199,7 +199,7 @@ test('"on" counts only when the file and the record are both saved', readOnly, (
 
 test('"off" counts at once, and no restart turns it on again', readOnly, () => inFolder(async (root) => {
   for (const which of ['file', 'record']) {
-    await rm(join(root, 'data'), { recursive: true, force: true });
+    await removeTempDir(join(root, 'data'));
     const switches = await bothOn(root);
     const older = await readFile(fileOf(root), 'utf8');
     await failing(root, which, async () => {
@@ -218,7 +218,7 @@ test('"off" counts at once, and no restart turns it on again', readOnly, () => i
 test('a stop between the file and the record leaves off, for "on" and for "off"', () => inFolder(async (root) => {
   // What a board that stopped halfway leaves: the new file, and the record of before (for "on") or none (for "off").
   for (const to of [true, false]) {
-    await rm(join(root, 'data'), { recursive: true, force: true });
+    await removeTempDir(join(root, 'data'));
     const switches = start(root);
     await switches.set('shop', 'fix', true);
     await switches.set('shop', 'merge', !to);
@@ -260,7 +260,7 @@ test('when the board cannot save that it turned them off, it keeps saying that i
 test('no test reads or writes the record in the user’s own folder, and the demo writes none at all', () => inFolder(async (root) => {
   assert.ok(GUARDED, 'test/no-github.mjs sets it');
   for (const home of [homedir(), userInfo().homedir]) assert.ok(!GUARDED.startsWith(join(home, '.agent-board')));
-  await rm(recordDir(), { recursive: true, force: true });
+  await removeTempDir(recordDir());
   const demo = createSwitches({ root, demo: true });
   await demo.set('shop', 'fix', true);
   await demo.look('shop');
