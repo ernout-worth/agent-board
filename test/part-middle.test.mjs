@@ -92,3 +92,13 @@ test('names and texts in the head and the flows are escaped', () => {
     assert.doesNotMatch(middle(html), /A<b|Sto<re|<i>one|<u>x|When <b>/, view);
   }
 });
+
+test('the small drawing gives the parts it talks to an edge of their own, and no part of itself', () => {
+  const marks = (at, text) => Object.fromEntries([.../<span class="s-mini">.*?<\/svg>/s.exec(page(at, null, text))[0].matchAll(/<rect class="(?:s-block|d-frame) ([^"]*)" data-part="([^"]*)"/g)].map((m) => [m[2], m[1]]));
+  assert.deepEqual(marks({ part: 'cart' }), { shop: 'd-calm', cart: 'd-chosen', till: 'd-near', bank: 'd-calm' });
+  // Of a group: what its parts talk to outside it.
+  assert.deepEqual(marks({ part: 'shop' }), { shop: 'd-chosen', cart: '', till: '', bank: 'd-near' });
+  // Also when it has a line with one of them itself.
+  assert.equal(marks({ part: 'shop' }, TEXT.replace('- place: middle', '- place: middle\n- to Cart: a note')).cart, '');
+  assert.match(readFileSync(new URL('../public/drawing.css', import.meta.url), 'utf8'), /\.s-mini \.d-near \{ stroke: var\(--link\); stroke-width: 8; \}/);
+});

@@ -376,6 +376,28 @@ test('where it runs and where the work is say the same at 390 wide, without a pa
   expect(await sideways(page)).toBe(0);
 });
 
+test('what waits in a narrow group with a longer name stands on its edge, on one line and on no block', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const part = (name, ...lines) => `## ${name}\nDoes its thing.\n${lines.map((l) => `- ${l}\n`).join('')}`;
+  const map = ['# Parts\n', part('Orders and stock', 'place: middle, module'), part('Till', 'place: in Orders and stock'), ...['A', 'B', 'C', 'D', 'E', 'F'].map((n) => part(`Part ${n}`, 'place: middle', 'to Till: x')),
+    '# Open questions\n- Orders and stock: Which one?\n  - All.\n  - Few.\n'].join('\n');
+  await page.route('**/api/projects/demo', async (route) => {
+    const res = await route.fetch();
+    const data = await res.json();
+    data.map.text = map;
+    await route.fulfill({ response: res, json: data });
+  });
+  await page.goto('/#/demo/specs?view=work');
+  const note = page.locator('.d-low');
+  await expect(note).toHaveText('For you');
+  const box = await note.boundingBox();
+  expect(box.height).toBeLessThan(20);
+  for (const block of await page.locator('.d-box').all()) {
+    const b = await block.boundingBox();
+    expect(box.x < b.x + b.width && b.x < box.x + box.width && box.y < b.y + b.height - 1 && b.y < box.y + box.height).toBe(false);
+  }
+});
+
 test('with fifteen other parts on one place no text falls out of a block, and no block moves between the views', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const names = Array.from({ length: 16 }, (_, i) => `Service number ${i + 1}`);

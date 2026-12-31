@@ -119,3 +119,17 @@ test('a question you answered no longer counts, as on Home, and the words do not
   assert.doesNotMatch(above(specs({ view: 'io', part: 'till' })), /No question/);
   assert.match(above(specs({ view: 'io', part: 'stock' })), /No question and no ticket going on/);
 });
+
+test('a narrow group with a longer name still shows what waits in it, and the whole sentence is read', () => {
+  // The frame of the group is as narrow as one block, and its name takes that one line.
+  const map = (name) => `# Parts\n\n${part(name, 'place: middle, module')}\n${part('Till', `place: in ${name}`)}\n${['A', 'B', 'C', 'D', 'E', 'F'].map((n) => part(`Part ${n}`, 'place: middle', 'to Till: x')).join('\n')}`;
+  const group = (name, cards) => /<li class="d-holder"><button.*?<\/button>/s.exec(page(project({ cards, map: { text: map(name), base: null } })))[0];
+  const edge = (html) => words(/<span class="d-edge.*$/s.exec(html)?.[0].replace(/<span class="visually-hidden">.*$/s, '') ?? '').trim();
+  const waiting = (name) => [card('a', 'review', [name]), card('b', 'building', [name])];
+  assert.equal(edge(group('Desk', waiting('Desk'))), 'Waits for you');
+  const long = group('Orders and stock', waiting('Orders and stock'));
+  assert.equal(edge(long), 'For you');
+  assert.match(long, /<span class="d-edge d-low" style="--x:[\d.]+px;--y:[\d.]+px"> <span aria-hidden="true">/);
+  assert.match(long, /<span class="visually-hidden"><span class="tag waits">1 ticket for you<\/span> <span class="tag making">1 being made<\/span><\/span>/);
+  assert.equal(edge(group('Orders and stock', [card('b', 'building', ['Orders and stock'])])), 'Making');
+});

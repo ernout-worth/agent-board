@@ -6,7 +6,7 @@
 import { esc } from './markdown.js';
 import { runsOfOne } from './part-runs.js';
 import { whenOfPart } from './part-when.js';
-import { miniHtml, setOf } from './specs-panel.js';
+import { linesOf, miniHtml, setOf } from './specs-panel.js';
 import { ioOfPart } from './view-io.js';
 import { aboveHtml } from './view-work.js';
 
@@ -16,8 +16,9 @@ const BODY = { io: ioOfPart, when: whenOfPart, runs: runsOfOne };
 function headHtml(map, c, part, kind, places) {
   const around = map.parts.find((p) => p.slug === part.parent);
   const set = setOf(map, part.slug);
+  const near = new Set(linesOf(map, part.slug).map((l) => l.near).filter((slug) => !set.has(slug)));
   const whole = `view=made&mark=${part.slug}`;
-  const mini = miniHtml(places, c.name, (slug) => (slug === part.slug ? 'd-chosen' : set.has(slug) ? '' : 'd-calm'), `${part.name} in the whole drawing.`);
+  const mini = miniHtml(places, c.name, (slug) => (slug === part.slug ? 'd-chosen' : near.has(slug) ? 'd-near' : set.has(slug) ? '' : 'd-calm'), `${part.name} in the whole drawing.`);
   return `<nav class="pm-path" aria-label="Where you are"><button type="button" class="quiet" id="chosen-back" data-specs-go="${esc(whole)}" data-focus="part-${esc(part.slug)}">← The whole product</button>${
     around ? `<span aria-hidden="true">›</span>${c.who(around, `part-up-${around.slug}`)}` : ''}<span aria-hidden="true">›</span><span aria-current="page">${esc(part.name)}</span></nav>
     <div class="pm-head"><div><p class="muted s-kind">${esc(kind[0].toUpperCase() + kind.slice(1))}${around ? ` in ${esc(around.name)}` : ''}</p><h2 id="chosen-title" tabindex="-1">${esc(part.name)}</h2>${part.about ? `<p>${c.inl(part.about)}</p>` : ''}${c.runsOn(part)}

@@ -1,6 +1,6 @@
 // "What goes in and out?", of one part and of the whole product: who gives on the left, what it is about in the middle,
 // who gets on the right. Text in, text out. Only CSS draws the lines (public/drawing.css), so every line is text too.
-import { inReading } from './drawing-view.js';
+import { inReading, linesIn } from './drawing-view.js';
 import { esc } from './markdown.js';
 import { linesOf, setOf, stepLink } from './specs-panel.js';
 
@@ -75,6 +75,14 @@ export function ioOfPart(map, c, part, places) {
     sideHtml(map, c, goesOut, false, part.slug, `The map names nothing that comes out of ${part.name}.`)}</div>`;
 }
 
+/** How many lines run between the parts of the product, as the drawing of that view counts them, and the way to it. */
+function betweenHtml(map, places) {
+  const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
+  const lines = linesIn(places, (road) => !outside.has(road.a) && !outside.has(road.b));
+  if (!lines) return '<p class="muted">No lines run between its own parts.</p>';
+  return `<p class="muted">${many(lines, 'line')} between its own parts ${lines === 1 ? 'is' : 'are'} in <button type="button" class="d-link" data-specs-view="made" data-focus="view-made">What is it made of?</button></p>`;
+}
+
 /** The view of the whole product. */
 export function ioOfProduct(map, c, places) {
   if (!map.parts.some((p) => p.outside)) return '<p class="muted">The map names nobody and nothing outside the product yet.</p>';
@@ -83,6 +91,6 @@ export function ioOfProduct(map, c, places) {
   const rest = apart.length
     ? `<h3>Between two outside (${apart.length})</h3><ul class="m-plain">${apart.map((l, i) => `<li class="m-mini">${c.who(part(l.from), `part-apart-from-${i}`)} <span aria-hidden="true">→</span><span class="visually-hidden">to</span> ${c.who(part(l.to), `part-apart-to-${i}`)}${l.text ? `: ${c.inl(l.text)}` : ''}${stepLink(map, c, l.step, `step-apart-${i}`)}</li>`).join('')}</ul>`
     : '';
-  return `<div class="io">${sideHtml(map, c, goesIn, true, null, 'Nothing comes in from outside.')}<div class="io-mid"><p class="io-name">${esc(c.name)}</p><p class="muted">The whole product.</p></div>${
+  return `<div class="io">${sideHtml(map, c, goesIn, true, null, 'Nothing comes in from outside.')}<div class="io-mid"><p class="io-name">${esc(c.name)}</p><p class="muted">The whole product.</p>${betweenHtml(map, places)}</div>${
     sideHtml(map, c, goesOut, false, null, 'Nothing goes to the outside.')}</div>${rest}`;
 }

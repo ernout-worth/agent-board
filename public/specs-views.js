@@ -3,7 +3,7 @@
 // and a line of the map.
 import { firstParagraph, readBrief, storyOf } from './brief.js';
 import { draw } from './drawing.js';
-import { drawingHtml, inReading } from './drawing-view.js';
+import { drawingHtml, inReading, linesIn } from './drawing-view.js';
 import { modulesOf, slugOf } from './map.js';
 import { esc, markdown } from './markdown.js';
 import { partMiddleHtml } from './part-middle.js';
@@ -253,9 +253,7 @@ function wordsHtml(map, c) {
 function madeView(map, c, { places, modules, marks }) {
   const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
   const inside = (road) => !outside.has(road.a) && !outside.has(road.b);
-  // With a group the drawing has numbers, and they add up to this: every line counts. Without one, two lines between
-  // the same two parts are one.
-  const lines = places.roads.filter(inside).reduce((sum, r) => sum + (places.frames.size ? r.links.length : 1), 0);
+  const lines = linesIn(places, inside);
   // Counted as they are seen: a frame that is no module is a group, not one of the parts.
   const inner = map.parts.filter((p) => !p.outside && (modules.has(p.slug) || !places.frames.has(p.slug)));
   const groups = map.parts.length - outside.size - inner.length;
