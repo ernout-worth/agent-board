@@ -6,23 +6,24 @@ import { readSessions } from './local.mjs';
 import { buildWithReports, dirOf, readLocal } from './project.mjs';
 import { refusedReports } from './refused-reports.mjs';
 
-/** The least time between two readings of one project's board: a notice waits two minutes anyway. */
+/** The least time between two looks at one project, at the sessions and so at GitHub: a notice waits two minutes anyway. */
 export const LOOK_EVERY = 30_000;
 
 /** A reader for `watch`: the notices that are due for one project. `read` gives what GitHub has, asking for what changed. */
-export function refusedReader({ root, projects, read = createMemory().read, now = Date.now }) {
+export function refusedReader({ root, projects, read = createMemory().read, now = Date.now, sessions = readSessions, unheard = unheardReports, build = buildWithReports }) {
   const closed = new Map(); // project id -> the pull requests that were not open any more
-  const looked = new Map(); // project id -> when its board was last built
+  const looked = new Map(); // project id -> when it was last looked at
   return async (project) => {
     if (!project.repo) return [];
-    const { reviewSessions } = await readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root)));
-    const unheard = await unheardReports({ root, id: project.id, sessions: reviewSessions, now: now() });
-    if (!unheard.some((n) => !closed.get(project.id)?.has(n))) return [];
+    // Before the sessions are read: `watch` looks every 2 seconds, and there are many session files.
     if (now() - looked.get(project.id) < LOOK_EVERY) return [];
     looked.set(project.id, now());
+    const { reviewSessions } = await sessions(dirOf(project, root), projects.map((p) => dirOf(p, root)));
+    const numbers = await unheard({ root, id: project.id, sessions: reviewSessions, now: now() });
+    if (!numbers.some((n) => !closed.get(project.id)?.has(n))) return [];
     const gh = await read(project);
     closed.set(project.id, new Set(gh.prs.filter((p) => p.state !== 'OPEN').map((p) => p.number)));
-    const { cards } = await buildWithReports({ project, root, gh, local: await readLocal(project, root, projects) });
+    const { cards } = await build({ project, root, gh, local: await readLocal(project, root, projects) });
     return refusedReports({ root, id: project.id, cards, now: now() });
   };
 }
