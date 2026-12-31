@@ -1,6 +1,6 @@
 // "The last 14 days" on Team (AB-127), in the invented project with many finished tickets: with the keyboard only, wide
 // and 390 wide.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const press = async (page, locator) => {
   await locator.focus();
