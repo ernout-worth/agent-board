@@ -214,7 +214,7 @@ test('the message for the coder says who asks, and only for the board gives the 
   assert.match(asked, /They give no permission for anything\./);
   assert.doesNotMatch(asked, /Commit and push only if/);
   const own = say({ ...boardFix(), by: undefined });
-  assert.match(own, /\nCommit and push only if the go you already have covers it\. Otherwise stage and stop\. After such a push you may also change the text of this pull request, not its title, where the repair made it untrue or a point below asks it\.\n/);
+  assert.match(own, /\nCommit and push only if the go you already have covers it\. Otherwise stage and stop\. If that go covers a push, you may also change the text of this pull request, not its title, where the repair made it untrue or a point below asks it\.\n/);
   assert.doesNotMatch(own, /turned on auto-fix/);
 });
 
