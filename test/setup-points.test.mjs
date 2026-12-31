@@ -49,6 +49,13 @@ test('what is there wins over the answer, and a role that is on while the answer
   assert.equal(at('environments', { releases: releases('- `sandbox`: to try') }, { answer: 'no' }).state, 'there');
 });
 
+test('the environments are there with and without their kind, and the note names those that do not say it', () => {
+  const unsaid = at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `production`: y\n- `trial`: z\n  - kind: maybe') });
+  assert.equal(unsaid.state, 'there');
+  assert.equal(unsaid.note, 'What kind is not said for: production, trial. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under it in docs/releases.md.');
+  assert.deepEqual(at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `trial`: z\n  - kind: sandbox') }), { state: 'there' });
+});
+
 test('a security specialist without docs/security.md is there, with the first picture still to be made', () => {
   assert.match(at('security', { roles: ['security'] }).note, /first picture .* still to be made/);
   assert.match(at('security', { roles: ['security'], securityDoc: null }).note, /could not be read/);

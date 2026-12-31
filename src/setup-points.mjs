@@ -139,7 +139,10 @@ export const POINTS = [
     covers: { roles: [], settings: ['addresses'], documents: ['docs/releases.md'], data: [] },
     look({ releases }) {
       if (releases?.unread) return { unknown: releases.unread };
-      if (environmentsOf(releases).length) return { there: true };
+      const environments = environmentsOf(releases);
+      const unsaid = environments.filter((env) => !env.kind).map((env) => env.name);
+      if (unsaid.length) return { there: true, note: `What kind is not said for: ${unsaid.join(', ')}. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under it in docs/releases.md.` };
+      if (environments.length) return { there: true };
       return saysNone(releases) ? { none: true } : {};
     },
   },

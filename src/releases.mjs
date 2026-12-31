@@ -10,6 +10,9 @@ export const HISTORY = 30;
 
 const unquote = (s) => s.replace(/^`+|`+$/g, '').trim();
 
+/** What an environment can be said to be, with the line `- kind:`. */
+const KINDS = ['production', 'test', 'sandbox'];
+
 /** An address as people write it: bare, in backticks, between < and >, or as a link. */
 const addressIn = (s) => unquote(s).replace(/^\[[^\]]*\]\((.*)\)$/, '$1').replace(/^<(.*)>$/, '$1').trim();
 
@@ -21,9 +24,14 @@ export function withAddresses(rel, addresses) {
 }
 
 /**
- * The environments in the list under `## Environments` of the releases document: [{ name, what, path, address? }].
+ * The environments in the list under `## Environments` of the releases document: [{ name, what, path, kind, address? }].
  * A line is `- `name`: what it is` (the name may be without backticks), with under it an indented `- path: `the path``.
  * `path` is null when the document names none. An indented `- address: <where it is>` gives `address`. `None.`, no list or no such heading gives no environment.
+ *
+ * An indented `- kind: production`, `test` or `sandbox` gives `kind`; it is null without that line, with another word or with lines that differ.
+ * It is never filled in from the name. Whoever uses it reads null the safe way, in both directions:
+ * - for something the board advises about production, null is not production;
+ * - for something that may happen without asking, null counts as production, so it doesn't happen.
  */
 export function environmentsOf(text) {
   const out = [];
@@ -41,18 +49,23 @@ export function environmentsOf(text) {
     const top = line.match(/^[-*+] +(.+)$/);
     if (top) {
       const m = top[1].match(/^(`[^`]+`|[^:`]+?) *:(?: +(.*))?$/) ?? top[1].match(/^(`[^`]+`|\S+)()$/);
-      if (m) out.push({ name: unquote(m[1]), what: (m[2] ?? '').trim(), path: null });
+      if (m) out.push({ name: unquote(m[1]), what: (m[2] ?? '').trim(), path: null, kinds: new Set() });
       else out.push(null); // a list item that is no environment: its sub-lines are not an environment's
       continue;
     }
     const sub = line.match(/^\s+[-*+] +path *: *(.*?) *$/i);
     const last = out.at(-1);
     if (sub && last && last.path === null) last.path = unquote(sub[1]).replace(/^\/+/, '') || null;
+    const kind = line.replace(/`/g, '').match(/^\s+[-*+] +kind *:(.*)$/i);
+    if (kind && last) last.kinds.add(kind[1].trim().toLowerCase());
     const at = line.match(/^\s+[-*+] +address *: *(.*?) *$/i);
     const address = at && addressIn(at[1]);
     if (address && last && !last.address) last.address = address;
   }
-  return out.filter((e) => e && e.name && !/^none\.?$/i.test(e.name));
+  return out.filter((e) => e && e.name && !/^none\.?$/i.test(e.name)).map(({ kinds, ...env }) => {
+    const [word, ...others] = kinds;
+    return { ...env, kind: !others.length && KINDS.includes(word) ? word : null };
+  });
 }
 
 /** The one GraphQL question for the environments `askedEnvironments` gives (each with its `i`), with a part of its own for each: the commits that changed that path, with their merged pull request. Only a question, never a mutation. */
