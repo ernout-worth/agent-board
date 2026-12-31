@@ -226,7 +226,9 @@ test('the baselines are asked once as soon as the specialist is on, also with ti
   assert.deepEqual(ask({}, { baselines: file }), ['baselines']);
   assert.deepEqual(ask({}, { baselines: baselineFile('None.') }), ['baselines']);
   for (const answer of ['yes', 'no', 'later']) assert.deepEqual(ask({ baselines: saved(answer, 'repository') }, { baselines: file }), []);
-  assert.deepEqual(ids({ reached: 'finished', hasTickets: true, answers: { baselines: saved('later', 'repository') }, over: on }), []);
+  // Also not in a project that got the questions at its start, where “later” does come back for other points.
+  const begun = { tester: saved('no', 'start'), environments: saved('no', 'finished') };
+  assert.deepEqual(ids({ reached: 'finished', hasTickets: true, answers: { ...begun, baselines: saved('later', 'repository') }, over: on }), []);
   assert.deepEqual(ask({}, { roles: [] }), []);
   assert.deepEqual(ask({}, { baselines: { unread: 'no answer' } }), []);
   // A broken answer is not "no answer".
