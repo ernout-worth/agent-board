@@ -56,6 +56,8 @@ test('a pull request from another repository needs that owner to be yours too', 
 });
 
 test('a report that became a ticket is yours in a private repository only', () => {
+  // What GitHub says of the repository is what counts, and only a plain yes.
+  for (const [said, got] of [[true, true], [false, false], ['yes', false], [undefined, false]]) assert.equal(writersOf(PROJECT, { viewer: 'The-Owner', isPrivate: said }).isPrivate, got);
   const report = { author: 'the-app[bot]', labels: ['feedback', 'status:ticket'] };
   assert.equal(issueWriter(report, PRIVATE), 'yours');
   assert.equal(issueWriter(report, WRITERS), 'other');
@@ -232,4 +234,19 @@ test('prototype-build counts the tickets that the page counts, not the work of s
   });
   const { issues } = await freshTickets({ id: 'p', name: 'Invented', repo: 'o/r' });
   assert.deepEqual(issues.map((i) => i.number), [1]);
+});
+
+test('add-idea and sort-idea know the epics and ideas of your own only', async (t) => {
+  const labels = (...names) => ({ nodes: names.map((name) => ({ name })) });
+  const epic = (number, over) => anyIssue(number, { title: `Invented epic ${number}`, labels: labels('epic'), ...over });
+  const b = await board(t, { start: { isPrivate: true, issues: [epic(1), epic(2, { author: STRANGER }), anyIssue(3, { labels: labels('idea') })], prs: [] } });
+  const team = (...args) => spawnSync(process.execPath, ['team.mjs', ...args], { cwd: b.dir, encoding: 'utf8', env: b.env });
+  const added = team('add-idea', 'p', 'An invented idea');
+  assert.equal(added.status, 0, added.stderr);
+  assert.match(added.stdout, /- #1 /);
+  assert.doesNotMatch(added.stdout, /- #2 /);
+  const refused = team('sort-idea', 'p', '3', '2');
+  assert.match(refused.stderr, /#2 is not an open epic/);
+  const sorted = team('sort-idea', 'p', '3', '1');
+  assert.equal(sorted.status, 0, sorted.stderr);
 });
