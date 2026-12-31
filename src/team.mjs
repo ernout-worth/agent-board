@@ -335,7 +335,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       if (securityDoc) throw new Error(`${project.name} already has docs/security.md on its default branch. Start the security specialist with a ticket, a pull request or a brief.`);
       title = titleOf('security', project.name);
       lines.push(`Your job now is the first docs/security.md: "First job" in your role file. Format: \`${boardDir}/team/templates/security.md\``, 'Write it as `docs/security.md` on a branch of its own.');
-      lines.push(`The baselines the user chose: "<each with its edition and link, or None.>". Put them in \`docs/security-baselines.md\` on the same branch, a heading for each with "Not compared yet.", or \`None.\` (format: \`${boardDir}/team/templates/security-baselines.md\`). Nothing is compared now. No choice yet? Then write no such file. Is it there already? Leave it as it is.`);
+      lines.push(`The baselines the user chose: "<each with its edition and link, or None.>". Put them in \`docs/security-baselines.md\` on the same branch, a heading for each with "Not compared yet.", or \`None.\` (format: \`${boardDir}/team/templates/security-baselines.md\`). Nothing is compared now. Check that file with \`node team.mjs baselines ${project.id} <its full path>\`, in \`${boardDir}\`. No choice yet? Then write no such file. Is it there already? Leave it as it is.`);
     }
     if (ofJob) lines.push('This job has a model of its own. Say in the text of the pull request and in your report which model did the work. What that model declines is `not looked at`: "When the model declines" in your role file.');
     lines.push(go);

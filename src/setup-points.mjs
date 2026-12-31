@@ -73,9 +73,11 @@ export const POINTS = [
     moment: 'start',
     once: true,
     covers: { roles: [], settings: [], documents: ['docs/security-baselines.md'], data: [] },
-    look({ roles, baselines }) {
+    look({ roles, hasRepo, isPrivate, baselines }) {
       if (!roles.includes('security')) return { impossible: 'The security specialist is off.' };
       if (baselines?.unread) return { unknown: baselines.unread };
+      // The choice goes into the repository, so never ask for it once that is not private.
+      if (hasRepo && isPrivate !== true) return { impossible: 'The repository is not private.' };
       if (baselines === null) return {};
       const model = parseBaselines(baselines);
       const used = inUse(model);

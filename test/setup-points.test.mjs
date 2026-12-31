@@ -213,6 +213,9 @@ test('the baselines: there with a list in use, not needed with none, off with th
   assert.equal(at('baselines', { ...on, baselines: 'Nothing here\n' }).state, 'not-set-up');
   assert.deepEqual(at('baselines', { ...on, baselines: { unread: 'no answer' } }, { answer: 'yes' }), { state: 'unknown', note: 'no answer' });
   for (const answer of [null, 'yes']) assert.deepEqual(at('baselines', { baselines: two }, { answer }), { state: 'impossible', note: 'The security specialist is off.' });
+  // A repository that was made public with the specialist on: the choice would be written there.
+  for (const isPrivate of [false, undefined]) assert.deepEqual(at('baselines', { ...on, isPrivate, baselines: two }), { state: 'impossible', note: 'The repository is not private.' });
+  assert.equal(at('baselines', { ...on, hasRepo: false, isPrivate: undefined, baselines: null }).state, 'not-set-up');
   assert.equal(at('baselines', { ...on, baselines: null }, { answer: 'yes' }).state, 'agreed');
 });
 

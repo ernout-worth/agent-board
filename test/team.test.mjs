@@ -374,7 +374,7 @@ test('a comparison is refused without a choice, each reason in its own words', (
 test('the first job has the line for the chosen baselines, says that nothing is compared and names both files in the go', () => {
   const on = { ...project, roles: ['security'] };
   const { message } = start({ role: 'security', project: on, settings: invented, target: {} }).then;
-  assert.match(message, /The baselines the user chose: "<each with its edition and link, or None\.>"\. Put them in `docs\/security-baselines\.md` on the same branch.*"Not compared yet\.".*Nothing is compared now\./);
+  assert.match(message, /The baselines the user chose: "<each with its edition and link, or None\.>"\. Put them in `docs\/security-baselines\.md` on the same branch.*"Not compared yet\.".*Nothing is compared now\. Check that file with `node team\.mjs baselines demo <its full path>`/);
   assert.deepEqual(message.match(/\(for a pull request with [^)]*\)/g), ['(for a pull request with docs/security.md and docs/security-baselines.md)']);
 });
 

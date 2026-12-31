@@ -91,6 +91,8 @@ An existing project without a README: offer to write one the same way. One witho
 ## What a project needs
 You ask a new project what it needs, at the moment it matters. `node team.mjs open <project>` says what to ask now, with the question and your advice; `status` names it too, so run it after each moment below. Is there nothing to ask, ask nothing.
 
+One point is asked once in every project, also one with tickets and also when its document is there: the baselines, while the security specialist is on ("Baselines of a project").
+
 - **One question at a time**, in the user's language, with your advice and why, from the brief. "Later" and "not needed" are always answers. Skip what the brief already answers, and say what you filled in.
 - **Arrange a yes at once and save every answer:** `node team.mjs setup <project> <point> yes|later|no`. `open` says how each point is arranged, `node team.mjs setup <project>` for what was agreed. What can't be done yet, such as a role before there is a repository, you save as `yes`, and you do it right after `connect`.
 - **When you ask:**
