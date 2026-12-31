@@ -160,3 +160,21 @@ test('at 1440 the switches and their sentence take one row', async ({ page }, in
   const middles = await page.locator('#auto-fix, .switches .three > *').evaluateAll((all) => all.map((e) => { const box = e.getBoundingClientRect(); return Math.round(box.y + box.height / 2); }));
   expect(Math.max(...middles) - Math.min(...middles), `${middles}`).toBeLessThanOrEqual(2);
 });
+
+test('on a real board at 1280, where the line takes two rows, auto-fix stays level with auto-merge', async ({ page }, info) => {
+  test.skip(info.project.name !== 'wide', 'on a phone they stand below each other');
+  // What the demo doesn't have: the widest position is still to come, and both switches are on since an earlier year.
+  await page.route('**/api/projects/planner', async (route) => {
+    const response = await route.fetch();
+    const d = await response.json();
+    const since = '2020-12-10T10:00:00Z';
+    d.auto = { ...d.auto, fix: { ...d.auto.fix, on: true, since }, merge: { ...d.auto.merge, on: true, since, allBuilt: false } };
+    await route.fulfill({ response, json: d });
+  });
+  await page.goto('/#/planner/board');
+  await expect(page.locator('#auto-merge-all-later')).toBeVisible();
+  const [fix, merge, later] = [await page.locator('#auto-fix').boundingBox(), await page.locator('.switches .seg').boundingBox(), await page.locator('#auto-merge-all-later').boundingBox()];
+  expect(later.y, 'the line has a second row').toBeGreaterThanOrEqual(merge.y + merge.height);
+  expect(Math.abs(merge.y - fix.y)).toBeLessThanOrEqual(1);
+  await fits(page);
+});
