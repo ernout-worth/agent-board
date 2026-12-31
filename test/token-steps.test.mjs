@@ -180,6 +180,13 @@ test('a session that is gone makes a step "at least", and a step with nothing el
   assert.deepEqual([some.last.gone, some.before.gone], [1, 1]);
 });
 
+test('a session that Claude does not have any more is missing up to when its file was last written, and then falls out', () => {
+  for (const more of [{ gone: true }, { broken: 1 }]) {
+    const at = (last) => row(count([session('designer', 'design', { mark: 'x' }, [], { ...more, createdAt: undefined, lastActivityAt: last })]), 'design');
+    assert.deepEqual([day(15), day(5), day(-1)].map((last) => [at(last).last.atLeast, at(last).before.atLeast]), [[true, true], [false, true], [false, false]]);
+  }
+});
+
 test('a coder that is gone is missing only in the steps it can have been in, and once in the total', () => {
   const byPr = { 101: reviewed(20) };
   const at = (from, to) => {
@@ -313,8 +320,12 @@ test('tokens from when the board did not see the work count where they are, and 
   // Only from memory, and nothing at all.
   const more = (tens) => row(count([inTurn([[...ticket(1), 15]], tens)], { cards }), 'build').last;
   assert.deepEqual([doubt(more([[14, 0, 9]])), doubt(more([[16, 5]]))], [[0, 1, 1, 0, 0], [5, 0, 0, 0, 0]]);
-  // When it was made is not known: then it can have been there before.
-  assert.equal(row(count([inTurn([[...ticket(1), 15]], [[14, 5]], { createdAt: undefined })], { cards }), 'build').last.early, 1);
+  // When it was made is not known: then its first tokens say how long it was there.
+  const unknown = (minutes) => row(count([inTurn([[...ticket(1), 15]], [[14, 5, 0, minutes], [16, 5]], { createdAt: undefined })], { cards }), 'build').last.early;
+  assert.deepEqual([unknown(0), unknown(1410), unknown(1420)], [1, 1, 0]);
+  // It is known, and long before: then that counts.
+  assert.equal(row(count([inTurn([[...ticket(1), 15]], [[14, 5, 0, 1420]])], { cards }), 'build').last.early, 1);
+  assert.equal(count([inTurn([[...ticket(1), 15]], [], { createdAt: undefined, tens: undefined })], { cards }).total.last.unsure, 0);
   // What the lead worked on does not matter: it stays whole.
   const lead = count([inTurn([[...ticket(1), 15]], [[14, 5]], { lead: true })], { cards }).lead.last;
   assert.deepEqual(doubt(lead), [5, 0, 0, 0, 0]);

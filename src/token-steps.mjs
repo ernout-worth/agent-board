@@ -90,8 +90,8 @@ export function partsOf(session, cards, byPr = {}) {
 /** What a session worked on after each other, as `workParts` gives it, each with why it is not sure: 'early', 'off' or null. The lead is one whole. */
 function worksOf(s) {
   if (s.lead) return [{ from: ALWAYS[0], to: ALWAYS[1], doubt: null }];
-  // Not known when it was made: then it can have been there long before the board saw its work.
-  return workParts(s, time(s.createdAt) ?? 0).map((w) => ({ ...w, doubt: w.sure ? null : w.from === ALWAYS[0] ? 'early' : 'off' }));
+  // Not known when it was made: then it was there from its first tokens on, and before that nothing can be in doubt.
+  return workParts(s, time(s.createdAt) ?? Math.min(...Object.keys(s.tens ?? {}).map(Date.parse))).map((w) => ({ ...w, doubt: w.sure ? null : w.from === ALWAYS[0] ? 'early' : 'off' }));
 }
 
 const cell = () => ({ fresh: 0, memory: 0, doubt: 0, sessions: new Set(), gone: new Set(), part: new Set(), split: new Set(), early: new Set(), off: new Set() });
@@ -136,7 +136,8 @@ function standsOut(rows, finished, cards, byPr, doubt) {
 /**
  * `sessions` are what src/tokens.mjs keeps of each session of the project, with its `id`, `createdAt`, `lastActivityAt` and
  * `lead` (whether it is the lead). `finished` are the ids of the tickets finished in the last period, `periods` as
- * `periodsAt` gives them, `counting` whether the first count is still going on.
+ * `periodsAt` gives them, `counting` whether the first count is still going on. For a session that Claude does not have any more
+ * `lastActivityAt` is when its file was last written: without a time, what is missing of it would be missing in every period for ever.
  *
  * Gives { counting, steps: [{ step, last, before }], total, lead, other: { last, before }, most, tickets }. Each last and before is
  * { fresh, memory, sessions, gone, part, split, unsure, early, off, doubt, atLeast, measured }: `gone` sessions were never counted,
