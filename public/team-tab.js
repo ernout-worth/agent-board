@@ -1,5 +1,6 @@
 // The tab Team: who of the team works now, and on what. Text in, text out. It shows the role, the state, the work and the name of a
 // session, never a line of what is said in it. What the board does not know it says, and never guesses (docs/design/not-known.md).
+import { atWork } from './at-work.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { screenHeadHtml } from './screen-head.js';
@@ -77,7 +78,8 @@ const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** "3 agents at work, 1 waits for you, 1 is quiet". */
 function countsHtml(agents) {
   const n = (state) => agents.filter((a) => a.state === state).length;
-  const [work, waits, test, coder, quiet] = ['work', 'waits', 'test', 'coder', 'quiet'].map(n);
+  const work = atWork(agents);
+  const [waits, test, coder, quiet] = ['waits', 'test', 'coder', 'quiet'].map(n);
   return [`<strong>${work ? `${many(work, 'agent')} at work` : 'No agent is at work'}</strong>`, test && `${test} ${test === 1 ? 'waits' : 'wait'} to test`, waits && `${waits} ${waits === 1 ? 'waits' : 'wait'} for you`, coder && `${coder} ${coder === 1 ? 'waits' : 'wait'} for the coder`, quiet && `${quiet} ${quiet === 1 ? 'is' : 'are'} quiet`].filter(Boolean).join(', ');
 }
 

@@ -145,5 +145,5 @@ export function waitingHtml(d, waiting, link, { folds = {} } = {}) {
   const steps = last.measured || before.measured ? stepsHtml(last, before, folds) : '';
   if (!period && !still && !steps) return '';
   const doubt = doubtText(waiting);
-  return `<div class="tm-waiting"><h3 id="team-waiting">What work waits on</h3>${doubt ? `<p class="notice">${doubt}</p>` : ''}${period}${still}${steps}</div>`;
+  return `<div class="tm-waiting"><h3 id="team-waiting" tabindex="-1">What work waits on</h3>${doubt ? `<p class="notice">${doubt}</p>` : ''}${period}${still}${steps}</div>`;
 }
