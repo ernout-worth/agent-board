@@ -44,7 +44,8 @@ test('who says nothing is quiet only while the work is not finished', () => {
   assert.equal(state('LS-2, LS-5 · Two things'), 'quiet', 'one of the two is still being built');
   assert.equal(state('LS-99 · Not on this board'), null);
   assert.equal(state('Review of PR #30', { lastTurn: 'completed' }), 'quiet');
-  assert.equal(state('Security review of PR #30'), 'quiet');
+  for (const lastTurn of [null, 'completed']) assert.equal(state('Security review of PR #30', { lastTurn }), 'quiet');
+  for (const lastTurn of [null, 'completed']) assert.equal(state('Security review of PR #40', { lastTurn }), null);
   assert.equal(state('Review of PR #40'), null);
   assert.equal(state('Reviewer standing by (ticket 3)'), 'quiet');
   assert.equal(state('Reviewer standing by (ticket 1)'), null);
@@ -86,6 +87,15 @@ test('each title of the team gives the role and the work, also when it was cut o
     assert.equal(found, role, job);
     assert.match(name, /^The /, job);
   }
+});
+
+test('the work of a designer is the design, found by its folder too and called by its title', () => {
+  const look = (title, design) => one(title, {}, { designs: [design] }).work?.items;
+  const design = { id: 'gift-look', title: 'How gifts look', brief: null };
+  const found = [{ kind: 'design', id: 'gift-look', key: null, name: 'How gifts look' }];
+  assert.deepEqual(look('Design: gift-look', design), found);
+  assert.deepEqual(look('Design: How gifts look', design), found);
+  assert.deepEqual(look('Design: gift-look', { id: 'gift-look' }), [{ ...found[0], name: 'gift-look' }], 'a design without a title');
 });
 
 test('a role or a work that the title and the branch do not say is not known, never guessed', () => {
@@ -153,10 +163,13 @@ test('the number at work counts who is at work on Team, and without the sessions
 });
 
 test('the page gets the agents of the project, and hears when a session could not be read', () => {
-  const local = { found: true, teamSessions: [session('a', 'Team LS', { chat: true, turnOpenAt: ago(1) }), session('b', 'Plan: Gifts'), session('c', 'Request 4: Colours')], briefs: [{ slug: 'gifts', name: 'Gifts' }], requests: [{ n: 4, tab: 'design', title: 'Colours' }], unreadAt: 0 };
-  const read = (over) => teamOfPage({ project: { code: 'LS' }, local: { ...local, ...over }, cards: CARDS, designs: [], now: NOW });
-  assert.deepEqual(read().agents.map((a) => [a.role, a.state]), [['lead', 'work'], ['architect', 'quiet'], ['designer', 'quiet']]);
+  const local = { found: true, teamSessions: [session('a', 'Team LS', { chat: true, turnOpenAt: ago(1) }), session('b', 'Plan: Gifts'), session('c', 'Request 4: Colours'), session('d', 'Design: How gifts look', { lastActivityAt: ago(30), writtenAt: ago(30) })], briefs: [{ slug: 'gifts', name: 'Gifts' }], requests: [{ n: 4, tab: 'design', title: 'Colours' }], unreadAt: 0 };
+  const read = (over) => teamOfPage({ project: { code: 'LS' }, local: { ...local, ...over }, cards: CARDS, designs: [{ id: 'gift-look', title: 'How gifts look' }], now: NOW });
+  assert.deepEqual(read().agents.map((a) => [a.role, a.state]), [['lead', 'work'], ['architect', 'quiet'], ['designer', 'quiet'], ['designer', 'quiet']]);
   assert.equal(read().agents[1].work.items[0].id, 'gifts');
+  assert.equal(read().agents[3].work.items[0].id, 'gift-look');
+  // Without sessions on this computer it is not known who works, which is not the same as nobody.
+  assert.deepEqual(read({ found: false, teamSessions: [] }), { found: false, agents: [], last: null });
   assert.equal('unread' in read(), false);
   assert.equal(read({ unreadAt: 5 }).unread, true);
 });

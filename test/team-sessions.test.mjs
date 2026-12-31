@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentsOf } from '../src/agents.mjs';
 import { readSessions } from '../src/local.mjs';
+import { board } from './board-on-fake.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const MINUTE = 60_000;
@@ -70,10 +71,10 @@ test('how the last turn ended counts only when the summary is about the last ans
 
 test('the chat of the lead counts where most of the sessions it started run, and each session at one project', async (t) => {
   const by = (id) => ({ spawnedFrom: { sessionId: `local_${id}` } });
-  const { of } = await reading(t, { lead: { cwd: '/work/elsewhere' }, a: by('lead'), b: { ...by('lead'), cwd: BLOG }, c: by('lead'), chat: {}, blog: { cwd: BLOG } });
+  const { of } = await reading(t, { lead: { cwd: '/work/elsewhere' }, a: by('lead'), b: { ...by('lead'), cwd: BLOG }, c: by('lead'), chat: {}, away: { ...by('chat'), cwd: '/work/of-no-project' }, blog: { cwd: BLOG } });
   const [shop, blog] = [byId(await of()), byId(await of(BLOG))];
   assert.deepEqual([Object.keys(shop).sort(), Object.keys(blog).sort()], [['a', 'c', 'chat', 'lead'], ['b', 'blog']]);
-  assert.deepEqual(['lead', 'a', 'chat'].map((id) => [shop[id].chat, shop[id].startedSessions]), [[true, true], [false, false], [true, false]]);
+  assert.deepEqual(['lead', 'a', 'chat'].map((id) => [shop[id].chat, shop[id].startedSessions]), [[true, true], [false, false], [true, false]], 'a chat that only started sessions elsewhere is not the lead here');
 });
 
 test('of a session that waits only that it waits goes along, and no folder or branch', async (t) => {
@@ -81,4 +82,18 @@ test('of a session that waits only that it waits goes along, and no folder or br
   const [coder] = await of();
   assert.equal(coder.waiting, true);
   assert.doesNotMatch(JSON.stringify(coder), new RegExp(`${SAID}|invented-branch|/work/`));
+});
+
+test('the server gives Team the designs of the project, so a designer shows with the design', async (t) => {
+  const b = await board(t, {
+    prepare: async (dir) => {
+      const cwd = join(dir, 'data', 'p');
+      await mkdir(join(cwd, 'designs', 'invented-look'), { recursive: true });
+      await writeFile(join(cwd, 'designs', 'invented-look', 'one.html'), '<title>Invented</title>');
+      await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, projects: [{ id: 'p', name: 'p', code: 'P1AB', dir: cwd }] }));
+      await writeFile(join(dir, 'sessions', 'local_look.json'), JSON.stringify({ sessionId: 'local_look', title: 'Design: invented-look', cwd, lastActivityAt: Date.now(), turnOpenAt: Date.now() }));
+    },
+  });
+  const { team } = await b.get();
+  assert.deepEqual(team.agents.map((a) => [a.role, a.work]), [['designer', { kind: 'items', items: [{ kind: 'design', id: 'invented-look', key: null, name: 'invented-look' }] }]]);
 });

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { overviewHtml } from '../public/overview.js';
-import { pauseButtonHtml, pauseLineHtml, signHtml } from '../public/pause.js';
+import { pauseButtonHtml, pauseLineHtml, signHtml, standsText } from '../public/pause.js';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { createSwitches } from '../src/auto.mjs';
 import { createPauses, readPause } from '../src/pause.mjs';
@@ -515,6 +515,10 @@ test('on pause the page never says that nobody is at work while Team shows someo
   assert.equal((await b.post('pause', { paused: true })).status, 200);
   const { pause, atWork } = await b.get();
   assert.deepEqual([pause.paused, atWork, pause.stands.kind, pause.stands.at.map((s) => s.title)], [true, 1, 'work', ['Invented long step']]);
+  // `status` goes by the rule of the pause itself, which counts nobody after half an hour of silence.
+  const status = (await run(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env, timeout: 30_000 })).stdout;
+  assert.match(status, new RegExp(standsText({ kind: 'still' })));
+  assert.doesNotMatch(status, /Invented long step/);
 });
 
 test('Overview has the button and the mark for a project with work, one without and one that can’t be read', () => {

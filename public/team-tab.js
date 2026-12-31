@@ -86,6 +86,7 @@ function nowHtml(d) {
 const COUNTED = `<h3>Now</h3>
   <p>“At work” means that a turn of the session is running, or that it did something in the last 5 minutes. “Waits for you” means that its last turn ended with a question. The lead may answer it too.</p>
   <p>“Quiet” means neither, while its work is not finished: it can be stopped, or waiting for something. The board can’t see which. A reviewer or security specialist who is “Quiet” can still hold a merge: there the board waits longer, to be safe.</p>
+  <p>On a pause the line under the tabs also names whoever is at work here. The command <code>status</code> goes by the older rule of the pause, so for a while it can name fewer.</p>
   <p>The role and the work come from the name and the branch of a session. If they don’t say it, the board does not guess. You see the name of a session, never what is said in it.</p>`;
 
 /** The tab. `d` is the project; `d.team` is what `agentsOf` gave (src/agents.mjs), with `unread` when a session could not be read. */

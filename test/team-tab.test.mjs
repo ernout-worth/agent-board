@@ -118,4 +118,7 @@ test('how it is counted is folded, and stays open when you opened it', () => {
   assert.match(words(html), /it can be stopped, or waiting for something/);
   assert.match(words(html), /The lead may answer it too/);
   assert.match(words(html), /never what is said in it/);
+  assert.match(words(html), /can still hold a merge/);
+  // The page and `status` can say something else for a while, so that is said.
+  assert.match(words(html), /On a pause the line under the tabs also names whoever is at work here\. The command status goes by the older rule/);
 });
