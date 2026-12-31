@@ -36,6 +36,9 @@ import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer 
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, readConfig, saveProjects, turnRole } from './src/setup.mjs';
 import { checkStories, storiesJob } from './src/prototype.mjs';
+import { partsFor } from './src/added-parts.mjs';
+import { reportTold } from './src/refused-reports.mjs';
+import { refusedReader } from './src/refused-watch.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
@@ -54,6 +57,7 @@ node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
 node team.mjs start coder <project> <ticket> <ticket> [...]   one coder builds a bundle
 node team.mjs check-report <project> <PR number> [security] [--in <folder of the reviewer>]
+node team.mjs report-told <project> <PR number>-<review|security> <mark>   the lead has the notice of a refused report
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs check-test-report <project> <n>   checks the report of the tester
 node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
@@ -76,7 +80,7 @@ node team.mjs setup <project> <point> yes|later|no|open   saves your answer; ope
 node team.mjs role <project> <role> on|off  turns a per-project role on or off: security (private repository only), tester (on until off)
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, or the board merged by itself
+node team.mjs watch [project]            waits until a report of a reviewer lies refused, or the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, or the board merged by itself
 node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what the board merged, or did not merge, by itself
 node team.mjs fix-sent <project> <PR number>
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
@@ -386,7 +390,12 @@ async function main() {
     const card = board.cards.find((c) => c.pr?.number === number);
     const pr = card?.pr;
     if (!pr) throw new Error(`PR #${number} is not on the board of ${project.name}.`);
-    const wrong = reportProblems(report, pr, { security: Boolean(rest[2]), parts: partNames(board, card) });
+    // As the board does (AB-300): also a part the pull request itself adds to the map.
+    let parts = partNames(board, card);
+    if (!rest[2] && report?.headSha === pr.headSha) {
+      parts = await partsFor({ project, pr, report, parts }).catch((e) => { throw e.partsUnread ? new Error(`The report is not right yet:\n- ${e.message}`) : e; });
+    }
+    const wrong = reportProblems(report, pr, { security: Boolean(rest[2]), parts });
     // The report of the security specialist has no part.
     const unchecked = !rest[2] && board.mapUnread ? `"part" could not be checked. ${board.mapUnread}\nRun the command again to check it.` : '';
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}${unchecked && `\n${unchecked}`}`);
@@ -394,6 +403,10 @@ async function main() {
     // A report in another folder is not the board's yet: nothing of it is kept here.
     const notKept = own ? '' : await keepReport(here, project.id, number, report, Boolean(rest[2])).then(() => '', (e) => `\nBut the board could not keep a copy of it: ${e.message}`);
     console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}${notKept}`);
+  } else if (command === 'report-told') {
+    if (rest.length !== 3) throw new Error('Use: node team.mjs report-told <project> <PR number>-<review|security> <mark>, as the notice gives it.');
+    await reportTold({ root: here, id: projectOf(rest[0]).id, key: rest[1], mark: rest[2] });
+    console.log('Noted: that notice does not come again.');
   } else if (command === 'check-test-report') {
     const project = projectOf(rest[0]);
     if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');
@@ -488,6 +501,8 @@ async function main() {
         return found;
       }),
       async (project) => testTicketRequests(here, project, lines, here.replaceAll('\\', '/')),
+      // A report of a reviewer that the board refuses (AB-300).
+      githubReader(refusedReader({ root: here, projects })),
       // Read for their lines only: the readers that ask GitHub wait after an error of GitHub, and would name these late.
       // `readBriefs` takes a folder it can't open for an empty one, and then an answer or approval waits without a word.
       async (project) => {

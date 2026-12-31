@@ -21,6 +21,7 @@ import { readSetupAnswers, saveSetupAnswer } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { roleOf } from './session-titles.mjs';
 import { proveReports, takeReports } from './found-reports.mjs';
+import { partsFor } from './added-parts.mjs';
 import { readAttempts, readMerges, readSensitive, readStuck, readSwitches, remember } from './auto.mjs';
 import { applyAutoFix } from './auto-fix.mjs';
 import { autoMergeBlocks, bodyNamesMergingRules, mainBlock } from './actions.mjs';
@@ -247,7 +248,8 @@ export async function buildWithReports({ project, root, gh, local, memory = {}, 
   // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
   const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), memory, ...more });
   const board = build();
-  const partsOf = (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card);
+  // Also a part the pull request itself adds to the map (AB-300).
+  const partsOf = (card, report) => partsFor({ project, pr: card.pr, report, parts: partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
   // Who wrote each report, for auto-merge (D77).
   const proven = async (made, notes) => {
     await proveReports({ root, id: project.id, cards: made.cards, notes, sessions: local.folderSessions, partsOf, renew: take });

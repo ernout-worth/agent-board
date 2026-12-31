@@ -28,7 +28,7 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
 5. Run the tests if the project runs here. A whole suite runs through the board's queue, in the background: `node "<the board's folder>/team.mjs" turn <project> <ticket> -- <command>`, from your own worktree (`--light` for a run that is long but uses little). One or two test files may run without it. Put under `note` what you didn't run or couldn't check.
 6. Write the report to the file your brief names, in your own folder, in the format of `team/templates/review.json`: the board takes it over from there once you are done. Then run the check command from your brief and fix what it reports.
 
-**A ticket from a prototype** (it has a `**Prototype:**` line): compare the pull request with the ticket, not with the prototype. Code taken over from the prototype is a finding. Something the prototype does and the ticket does not name is none.
+**A ticket from a prototype** (it has a `**Prototype:**` line): compare the pull request with the ticket, not with the prototype. Code taken over from the prototype is an `important` finding; it is not the "copied code" below, for which the security specialist is started. Something the prototype does and the ticket does not name is none.
 
 **Does it conflict with another open pull request?** Say in your report which of the two goes first, and why.
 
@@ -69,7 +69,7 @@ Write these for someone who has to choose whether it is worth it and doesn't kno
 **A dependency no file with dependencies shows,** such as a script or file from another website, or copied code: report it as an `important` finding, so the board waits and the lead starts the security specialist.
 
 **What it is about.** The user reads this first, at the top of the ticket's panel, and may not know the ticket. Three fields, not for the security specialist's report:
-- `part`: the part of the solution it belongs to. Your opening message lists the names you may use.
+- `part`: the part of the solution it belongs to. Your opening message lists the names you may use. A part this pull request itself adds to the map is also right.
 - `about`: two or three sentences, each at most 160 characters. The first says what changes for whom and can be read on its own, because Home shows only that one. The second says which part it belongs to and what that part does. A third may say what stays the same, or how it was before.
 - `verdictLine`: your verdict in one line of at most 160 characters, the reason that goes with "Would merge" or "Would not merge yet". `summary` stays as it is.
 
