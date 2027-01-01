@@ -192,3 +192,10 @@ test('that stories are back is said for a week, and not for one that is chosen a
   assert.deepEqual(at('2026-03-02T00:00:00Z', { asks: [dropped, { n: 2, status: 'new', at: 'c', stories: ['P1', 'P2'], free: [] }] }).back, []);
   assert.equal(withChoices({ note: 'x' }).note, 'x');
 });
+
+test('the view says that the stories are being updated, also when there are none, and no longer once that is done', () => {
+  const running = { n: 1, kind: 'update', status: 'taken', at: 'a', stories: [], free: [], done: false };
+  assert.deepEqual(withChoices({ epics: null }, { asks: [running] }).updating, { at: 'a' });
+  assert.deepEqual(withChoices({ epics: [] }, { asks: [running] }).updating, { at: 'a' });
+  for (const over of [{ done: true }, { status: 'dropped' }]) assert.equal(withChoices({ epics: [] }, { asks: [{ ...running, ...over }] }).updating, undefined);
+});

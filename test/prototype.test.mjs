@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { changeOf, portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
+import { changeOf, portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesJob, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
 import { lookInGit } from '../src/prototype-git.mjs';
 import { fakeGh, issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -591,4 +591,81 @@ test('what the page gets of a change: the stories it touches, the first files an
   const changedFiles = Array.from({ length: 203 }, (_, i) => `prototype/invented-${i}.js`);
   const found = changeOf(stories, { compared: true, branch: 'main', from: 1, to: 2, dirty: true, changed: changedFiles });
   assert.deepEqual([found.compared, found.branch, found.from, found.to, found.dirty, found.added, found.files.length, found.more], [true, 'main', 1, 2, true, 203, 200, 3]);
+});
+
+// AB-118: what changed, per story, and what an update reads.
+const changedStory = (id, more = {}) => ({ id, title: `Invented ${id}`, does: [`Does a thing of ${id}.`], where: 'Screen', files: [], part: null, product: { state: 'none', tickets: [], where: '', note: '' }, gone: false, ...more });
+const versionOf = (stories, commit = 'a'.repeat(40)) => ({ commit, createdAt: '2026-01-02T00:00:00Z', model: 'm', start: { steps: [{ text: 'Start it.', command: null }], port: null, note: '' }, epics: [{ name: 'Orders', about: 'Invented.', stories }], shared: [], quiet: [], note: '' });
+const line = (more = {}) => ({ in: 2, kind: 'prototype', was: ['As it was.'], now: ['As it is.'], ...more });
+const against = (before, after) => storiesProblems(versionOf(after, 'b'.repeat(40)), { previous: versionOf(before), number: 2 });
+
+test('a new version with the same stories and another commit is right', () => {
+  assert.deepEqual(against([changedStory('P1')], [changedStory('P1')]), []);
+  assert.deepEqual(against([changedStory('P1', { changes: [line({ in: 1 })] })], [changedStory('P1', { changes: [line({ in: 1 })] })]), []);
+});
+
+test('what does something else, or went, says so in "changes"', () => {
+  const other = { does: ['Does something else.'] };
+  assert.match(against([changedStory('P1')], [changedStory('P1', other)]).join(), /Story P1: "does" is different, so "changes" gets a line with "in": 2/);
+  assert.match(against([changedStory('P1')], [changedStory('P1', { gone: true })]).join(), /it is gone since this version, so "changes"/);
+  assert.deepEqual(against([changedStory('P1')], [changedStory('P1', { ...other, changes: [line()] })]), []);
+  assert.deepEqual(against([changedStory('P1')], [changedStory('P1', { gone: true, changes: [line({ now: [] })] })]), []);
+  assert.match(against([changedStory('P1')], [changedStory('P1', { ...other, changes: [line({ in: 1 })] })]).join(), /a new line of "changes" has "in": 2/);
+});
+
+test('an old line of "changes" stays as it was', () => {
+  const old = [changedStory('P1', { changes: [line({ in: 1 })] })];
+  for (const changes of [[], [line({ in: 1, now: ['Rewritten.'] })], [line(), line({ in: 1 })]]) {
+    assert.match(against(old, [changedStory('P1', { changes })]).join(), /an earlier version is gone or different/);
+  }
+  assert.deepEqual(against(old, [changedStory('P1', { does: ['Else.'], changes: [line({ in: 1 }), line()] })]), []);
+});
+
+test('"was" and "now" are there, and "now" is empty only for a story that is gone since this version', () => {
+  const p1 = [changedStory('P1')];
+  assert.match(against(p1, [changedStory('P1', { changes: [line({ now: [] })] })]).join(), /"now" of "changes" is empty/);
+  const went = [changedStory('P1', { gone: true })];
+  assert.match(against(went, [changedStory('P1', { gone: true, changes: [line({ now: [] })] })]).join(), /"now" of "changes" is empty/);
+  const form = (change) => storiesProblems(versionOf([changedStory('P1', { changes: [change] })])).join('; ');
+  assert.match(form(line({ was: [] })), /"was" must have one to five lines/);
+  assert.match(form(line({ now: Array(6).fill('x') })), /"now" must have one to five lines/);
+  assert.match(form({ in: 2, kind: 'prototype', was: ['x'] }), /"now" is missing/);
+  assert.match(form(line({ was: ['a\nb'] })), /"was" line 1 must be one line/);
+  assert.match(form(line({ now: ['x'.repeat(201)] })), /use at most 200/);
+  assert.match(form(line({ kind: 'other' })), /"kind" must be prototype or text/);
+  assert.match(form(line({ in: 0 })), /"in" must be the number of a version/);
+});
+
+test('the job of an update has both commits and only the touched stories, and everything without them', async (t) => {
+  const { dir, at, commit } = await repository(t, { files: ['proto/a.js', 'proto/b.js', 'proto/data.js'] });
+  const root = await mkdtemp(join(tmpdir(), 'prototype-job-'));
+  t.after(() => removeTempDir(root));
+  const shop = { id: 'shop', name: 'Shop', dir, prototype: 'proto' };
+  assert.equal((await storiesJob(root, shop)).changed, undefined);
+
+  await mkdir(storiesDir(root, 'shop'), { recursive: true });
+  const write = (on) => writeFile(join(storiesDir(root, 'shop'), '1.json'), JSON.stringify({ ...versionOf([changedStory('P1', { files: ['proto/a.js'] }), changedStory('P2', { files: ['proto/b.js'] })], on), shared: ['proto/data.js'] }));
+  await write(commit);
+  await writeFile(join(dir, 'proto/a.js'), 'else');
+  await writeFile(join(dir, 'proto/new.js'), 'new');
+  await writeFile(join(dir, 'proto/data.js'), 'else');
+  at('add', '.');
+  at('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-q', '-m', 'invented');
+  assert.deepEqual((await storiesJob(root, shop)).changed, { from: commit, to: at('rev-parse', 'HEAD'), stories: ['P1'], added: ['proto/new.js'], shared: ['proto/data.js'] });
+
+  await write('f'.repeat(40));
+  assert.equal((await storiesJob(root, shop)).changed, undefined);
+  await write(null);
+  assert.equal((await storiesJob(root, shop)).changed, undefined);
+});
+
+test('the page gets what changed per story, with the day of the version that says so', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'prototype-days-'));
+  t.after(() => removeTempDir(root));
+  await mkdir(storiesDir(root, 'shop'), { recursive: true });
+  const put1 = (n, createdAt, changes) => writeFile(join(storiesDir(root, 'shop'), `${n}.json`), JSON.stringify({ ...versionOf([changedStory('P1', changes && { changes })]), createdAt }));
+  await put1(2, '2026-02-02T00:00:00Z', [line()]);
+  await put1(3, '2026-03-03T00:00:00Z', [line(), line({ in: 3, kind: 'text' }), line({ in: 9 })]);
+  const view = prototypeView(await readPrototype(root, { id: 'shop', prototype: 'proto' }));
+  assert.deepEqual(view.epics[0].stories[0].changes.map((c) => [c.kind, c.at]), [['prototype', '2026-02-02T00:00:00Z'], ['text', '2026-03-03T00:00:00Z'], ['prototype', null]]);
 });

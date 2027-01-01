@@ -127,10 +127,13 @@ function storyHtml(d, s, folds, gone = false, marked = [], pick = null, failed =
   const why = !leaves && failed?.id === s.id ? `<div class="wide">${failedHtml(failed)}</div>` : '';
   const id = `prototype/${s.id}`;
   const went = [s.since && day(s.since) ? `The architect no longer found it on ${day(s.since)}` : '', s.state === 'built' ? 'The product still does it' : ''].filter(Boolean).join('. ');
-  const sub = gone ? went : (s.state === 'todo' || s.state === 'plan') && s.missing ? 'The product has a piece of this already' : '';
+  const changed = lastChanges(s);
+  const updated = changed.text ? `The architect updated the description${onDay(changed.text.at) ? ` ${onDay(changed.text.at)}` : ''}` : '';
+  const piece = (s.state === 'todo' || s.state === 'plan') && s.missing ? 'The product has a piece of this already' : '';
+  const sub = [gone ? went : piece, updated].filter(Boolean).join('. ');
   const keys = s.state === 'plan' ? shortDay(s.plan.at) : s.tickets.map((t) => t.key ?? `#${t.number}`).join(', ');
   const files = s.files.length ? `<details><summary>${s.files.length === 1 ? '1 file' : `${s.files.length} files`}</summary><ul class="plain">${s.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>` : '';
-  return `<li class="pt-story">${gone ? '<span></span>' : tickHtml(s, pick?.ticks)}<details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">
+  return `<li class="pt-story">${gone ? '<span></span>' : tickHtml(s, pick?.ticks)}<details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">${changedHtml(changed)}
     <div><h3>What the prototype does</h3><ul>${s.does.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>
     <div><h3>Where you find it in the prototype</h3><p class="path">${esc(s.where)}</p>${files}<h4>In the product</h4>${productHtml(d, s)}${s.part ? `<p><span class="muted">Part</span> ${partTagHtml(s.part)}</p>` : ''}</div>${leaves ? leaveHtml(s, pick) : ''}${why}
   </div></details></li>`;
@@ -138,13 +141,29 @@ function storyHtml(d, s, folds, gone = false, marked = [], pick = null, failed =
 
 const storiesList = (d, list, folds, gone, marked, pick, more = '', failed = null) => `<ul class="pt-stories">${list.map((s) => storyHtml(d, s, folds, gone, marked, pick, failed)).join('')}${more}</ul>`;
 
+/** "today" or "on 4 Mar", or '' for a day that is not known. */
+const onDay = (at) => (at && new Date(at).toDateString() === new Date().toDateString() ? 'today' : shortDay(at) ? `on ${shortDay(at)}` : '');
+
+/** The newest line of "changes" of each kind: what the prototype does else, and a newer one about the description only. */
+function lastChanges(s) {
+  const does = s.changes?.findLast((c) => c.kind === 'prototype');
+  const last = s.changes?.at(-1);
+  return { does, text: last?.kind === 'text' ? last : null };
+}
+
+/** "It was" and "It is now" of a story, above what it does. */
+function changedHtml({ does }) {
+  if (!does) return '';
+  const lines = (list) => `<ul>${list.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`;
+  const day = shortDay(does.at);
+  return `<div class="wide pt-changed"><h3>What changed in the prototype${day ? `, ${day}` : ''}</h3><h4>It was</h4>${lines(does.was)}<h4>It is now</h4>${does.now.length ? lines(does.now) : '<p>It is not in the prototype any more.</p>'}</div>`;
+}
+
 /** The folded group of the stories of an epic that the user left out. */
 function leftHtml(epic, list, folds, pick) {
   if (!list.length) return '';
   const id = `prototype/out:${epic.name}`;
-  const today = new Date().toDateString();
-  const when = (at) => (new Date(at).toDateString() === today ? 'today' : shortDay(at) ? `on ${shortDay(at)}` : '');
-  const rows = list.map((s) => `<li><span class="ref">${esc(s.id)}</span><span>${esc(s.title)} <span class="muted">· you left it out ${when(s.at)}</span>${pick?.failed?.id === s.id ? `<span id="pt-failed" tabindex="-1" role="alert"><strong>Not brought back.</strong> ${esc(pick.failed.text)}</span>` : ''}</span><button type="button" class="quiet" id="pt-back-${esc(s.id)}" data-pt-back="${esc(s.id)}" aria-label="${esc(`Bring back ${s.id} ${s.title}`)}"${pick?.busy ? ' disabled' : ''}>Bring back</button></li>`).join('');
+  const rows = list.map((s) => `<li><span class="ref">${esc(s.id)}</span><span>${esc(s.title)} <span class="muted">· you left it out ${onDay(s.at)}</span>${pick?.failed?.id === s.id ? `<span id="pt-failed" tabindex="-1" role="alert"><strong>Not brought back.</strong> ${esc(pick.failed.text)}</span>` : ''}</span><button type="button" class="quiet" id="pt-back-${esc(s.id)}" data-pt-back="${esc(s.id)}" aria-label="${esc(`Bring back ${s.id} ${s.title}`)}"${pick?.busy ? ' disabled' : ''}>Bring back</button></li>`).join('');
   return `<li class="pt-left"><details class="pt-out" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>Left out ${list.length} · ${list.length === 1 ? 'it doesn’t' : 'they don’t'} count</summary><ul>${rows}</ul></details></li>`;
 }
 
@@ -229,16 +248,29 @@ const commitHtml = (commit) => `<code>${esc(commit.slice(0, 7))}</code>`;
 const cannot = (head, more) => `<div class="pt-cant"><p><strong>${head}</strong> ${more}</p></div>`;
 
 /** The notice that the prototype changed, or why the board can't know. Grey: nothing waits for the user (AB-117). */
-function changeHtml(view, folds) {
+/** A button that asks the architect to update or write the stories. Only on the page itself (`pick`). */
+const askButton = (words, pick) => (pick ? `<p><button type="button" id="pt-update" data-pt-update${pick.busy ? ' disabled' : ''}>${words}</button></p>` : '');
+
+/** Instead of the notice, after the click and until there is a newer version of the stories. */
+const updatingHtml = ({ at }) => `<section class="pt-note" id="pt-updating" tabindex="-1" aria-label="The stories are being updated"><p>${markHtml('making', 'With the architect')}</p><h2>The stories are being updated</h2><p>You asked for it${onDay(at) ? ` ${onDay(at)}` : ''}. The architect reads only what changed in the prototype. Until then you see the stories as they were.</p></section>`;
+
+/** Why the click on that button did nothing. */
+const notUpdatedHtml = (pick) => (pick?.update ? `<div class="not-read" id="pt-update-failed" tabindex="-1" role="alert"><p><strong>The stories are not being updated.</strong> ${esc(pick.update)}</p></div>` : '');
+
+function changeHtml(view, folds, pick) {
+  if (view.updating) return updatingHtml(view.updating);
   const c = view.change;
-  if (!c) return '';
+  if (!c) return notUpdatedHtml(pick);
+  // Without the folder the architect has nothing to read.
+  const button = (words) => (view.there ? askButton(words, pick) : '');
   if (!c.compared) {
-    if (c.why === 'not-in-git') return cannot('The board can’t see whether the prototype changed.', 'Its folder is not in Git.');
+    const again = `${button('Read the prototype again')}${notUpdatedHtml(pick)}`;
+    if (c.why === 'not-in-git') return `${cannot('The board can’t see whether the prototype changed.', 'Its folder is not in Git.')}${again}`;
     const why = c.why !== 'no-commit' ? 'Git gave an error.' : c.commit ? `The board can’t find the prototype on commit ${commitHtml(c.commit)} on this computer.` : 'The stories name no commit.';
-    return cannot('Whether the prototype changed is not known.', why);
+    return `${cannot('Whether the prototype changed is not known.', why)}${again}`;
   }
   const dirty = c.dirty ? cannot('The prototype has changes that are not committed.', 'The board sees them once they are.') : '';
-  if (!changed(view)) return dirty;
+  if (!changed(view)) return `${notUpdatedHtml(pick)}${dirty}`;
   const some = (n, one, more) => (n ? `${inWords(n)} ${n === 1 ? one : more}` : '');
   const said = [
     c.stories.length ? `${some(c.stories.length, 'story', 'stories')} may no longer say what it does: ${both(c.stories)}.` : '',
@@ -249,7 +281,7 @@ function changeHtml(view, folds) {
   const rows = c.files.map((f) => `<li><code>${esc(f.path)}</code>: ${esc([both(f.stories), f.shared ? 'shared' : ''].filter(Boolean).join(', ') || 'new')}</li>`).join('');
   const more = c.more ? `<p class="muted">And ${c.more} more.</p>` : '';
   const compared = `<details data-fold-id="prototype/compared"${folds['prototype/compared'] ? ' open' : ''}><summary>What the board compared</summary><p class="muted">The prototype on this computer, ${c.branch ? `branch <code>${esc(c.branch)}</code>` : 'no branch'}, ${on(c.to)}, with ${on(c.from)}.</p><ul>${rows}</ul>${more}</details>`;
-  return `<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written</h2>${said ? `<p>${esc(said)}</p>` : ''}<p class="muted">The lead can have the stories updated.</p>${compared}</section>${dirty}`;
+  return `<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written</h2>${said ? `<p>${esc(said)}</p>` : ''}${pick && view.there ? `${compared}${button('Update the stories')}<p class="muted">The architect reads only what changed. The other stories stay as they are.</p>` : `<p class="muted">The lead can have the stories updated.</p>${compared}`}</section>${notUpdatedHtml(pick)}${dirty}`;
 }
 
 /** Whether the stories still fit, in the block "These stories". */
@@ -305,10 +337,11 @@ export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all', pick 
   if (!view.epics) {
     const empty = view.note
       ? notice('The stories of the prototype can’t be shown.', `${esc(view.note)} Tell the lead; the architect repairs it.`)
-      : `<div class="empty-state"><p><strong>No stories yet</strong></p><p>The architect reads the prototype and writes down what it can do, story by story. You read them here.</p><p>Ask the lead for it. Paste this in a session in Claude desktop, in the agent-board folder:</p>${sayHtml(`/team ${refTo(d)} write the stories of the prototype`)}</div>`;
+      : view.updating ? updatingHtml(view.updating)
+        : `<div class="empty-state"><p><strong>No stories yet</strong></p><p>The architect reads the prototype and writes down what it can do, story by story. You read them here.</p>${view.there && pick ? askButton('Let the architect read the prototype', pick) : `<p>Ask the lead for it. Paste this in a session in Claude desktop, in the agent-board folder:</p>${sayHtml(`/team ${refTo(d)} write the stories of the prototype`)}`}</div>${notUpdatedHtml(pick)}`;
     return page(`${missing}${empty}`);
   }
   const broken = view.note ? notice('The newest version of the stories can’t be read.', `${esc(view.note)} Tell the lead; the architect repairs it.`) : '';
   const unread = view.unread ? notice('The board could not read GitHub.', 'So it doesn’t know which stories are built, and gives no number. You can read the stories.') : '';
-  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${changeHtml(view, folds)}${mainHtml(d, view, { folds, part, show, pick })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
+  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${changeHtml(view, folds, pick)}${mainHtml(d, view, { folds, part, show, pick })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
 }

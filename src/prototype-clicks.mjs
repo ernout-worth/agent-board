@@ -1,7 +1,7 @@
-// The two clicks of the tab Prototype that save something: ask a plan for the ticked stories, and leave a story out or
-// bring it back. The server has checked the host, the page and the form. Nothing here writes on GitHub. The demo keeps
+// The clicks of the tab Prototype that save something: ask a plan for the ticked stories, leave a story out or bring it
+// back, and ask to have the stories updated. The server has checked the host, the page and the form. Nothing here writes on GitHub. The demo keeps
 // what was chosen in memory and writes no file.
-import { bringBack, leaveOut, makeAsk } from './prototype-asks.mjs';
+import { askUpdate, bringBack, leaveOut, makeAsk } from './prototype-asks.mjs';
 import { withChoices } from './prototype-decisions.mjs';
 import { prototypeView } from './prototype.mjs';
 import { Refused } from './requests.mjs';
@@ -42,11 +42,16 @@ async function inDemo(demo, project, { plan, back, stories, version }, tickets) 
 }
 
 /**
- * Does a click (`what` is 'plan' or 'left-out') and gives the sentence for the page, or refuses with one. `tickets`
+ * Does a click (`what` is 'plan', 'left-out' or 'update', which takes `look` as `askUpdate` does) and gives the sentence for the page, or refuses with one. `tickets`
  * reads GitHub now and gives { issues, stillWork } of the user's own tickets; it throws when GitHub can't be read.
  */
-export async function prototypeClick(what, body, { root, project, tickets, demo = null }) {
+export async function prototypeClick(what, body, { root, project, tickets, look, demo = null }) {
   if (!project.prototype) throw new Refused(`${project.name} has no prototype.`);
+  if (what === 'update') {
+    if (demo) demo.askUpdate();
+    else await saved(project, () => askUpdate(root, project, { look }));
+    return 'Asked.';
+  }
   const click = clicked(what, body);
   const { plan, back, stories, version } = click;
   const done = plan ? 'Asked.' : back ? `Story ${stories[0]} is back.` : `Story ${stories[0]} is left out.`;
@@ -54,15 +59,22 @@ export async function prototypeClick(what, body, { root, project, tickets, demo 
     await inDemo(demo, project, click, tickets);
     return done;
   }
-  try {
+  await saved(project, async () => {
     if (plan) await makeAsk(root, project, stories, { tickets, version });
     else if (back) await bringBack(root, project, stories[0]);
     else await leaveOut(root, project, stories[0], { tickets, version });
+  });
+  return done;
+}
+
+/** Runs what saves a click, and says in words of the board when this computer could not save it. */
+async function saved(project, work) {
+  try {
+    await work();
   } catch (e) {
     // A disk that is full or a folder that can't be written: what the system says is no use to the user.
     if (e instanceof Refused || !e.code) throw e;
     console.error(`The tab Prototype of ${project.name}: ${e.message}`);
     throw new Refused(NOT_SAVED);
   }
-  return done;
 }

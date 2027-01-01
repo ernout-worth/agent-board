@@ -159,3 +159,16 @@ test('after a refused plan the keyboard goes to the button, or else to the reaso
   await press(env, 'yes');
   assert.deepEqual(env.focused.at(-1), ['pt-plan', 'pt-refused']);
 });
+
+test('"Update the stories" asks once, and the keyboard goes to the block, or to why not', async () => {
+  const env = page();
+  const first = press(env, 'update');
+  press(env, 'update');
+  await first;
+  assert.deepEqual(env.sent, [[`/api/projects/${env.id}/prototype-update`, {}, 'POST']]);
+  assert.deepEqual([env.pick.busy, env.pick.update, env.focused], [false, null, ['pt-updating']]);
+
+  const no = page({ answer: { ok: false, text: 'The stories are being updated already.' } });
+  await press(no, 'update');
+  assert.deepEqual([no.pick.update, no.focused], ['The stories are being updated already.', [['pt-update', 'pt-update-failed']]]);
+});

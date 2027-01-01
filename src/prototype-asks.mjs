@@ -3,6 +3,8 @@
 // that were given free again. A choice is the user's go for one thing only, a plan for these stories. With all of them
 // given free the plan stops: the choice is dropped (`droppedAt`) and its brief is no longer one for the board.
 // Here the user also leaves a story out and brings it back (prototype-decisions.mjs keeps that).
+// A second kind, { n, kind: "update", version, at, status }, asks the architect to bring the stories up to date. It is
+// done once there is a newer version of the stories than `version` (null: there were none).
 // The titles and lines of a story are text of someone else: they are only ever written as quoted text.
 import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -12,8 +14,8 @@ import { readBrief } from '../public/brief.js';
 import { buildBoard } from './board.mjs';
 import { readRepo } from './github.mjs';
 import { readBriefs } from './local.mjs';
-import { decisionsFile, readDecisions } from './prototype-decisions.mjs';
-import { readStories, readVersion, storyState } from './prototype.mjs';
+import { decisionsFile, readDecisions, updating } from './prototype-decisions.mjs';
+import { changeOf, readStories, readVersion, storyState } from './prototype.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, readJsonDir, saveJson } from './store.mjs';
 import { isGitHubTrouble } from './team.mjs';
@@ -26,14 +28,19 @@ export const briefName = (n) => `from-prototype-${n}`;
 const STATUSES = ['new', 'taken', 'dropped'];
 const STORY_ID = /^P[1-9]\d*$/;
 
-const isAsk = (a, name) => Boolean(a) && `${a.n}.json` === name && a.kind === 'build' && STATUSES.includes(a.status)
-  && Number.isInteger(a.version) && [a.stories, a.free ?? []].every((list) => Array.isArray(list) && list.every((s) => STORY_ID.test(s)));
+const isAsk = (a, name) => Boolean(a) && `${a.n}.json` === name && STATUSES.includes(a.status)
+  && (a.kind === 'update'
+    ? a.version === null || Number.isInteger(a.version)
+    : a.kind === 'build' && Number.isInteger(a.version) && [a.stories, a.free ?? []].every((list) => Array.isArray(list) && list.every((s) => STORY_ID.test(s))));
 
 /** All choices of a project, by number. What can't be read gets a line in `unread`. */
 export async function readAsks(root, id, unread = []) {
   const line = (name, why) => `The choice ${name} from the prototype ${why}, so it is not shown.`;
   const found = await readJsonDir(asksDir(root, id), { check: (a, name) => (isAsk(a, name) ? null : 'does not have the form of a choice'), line, unread });
-  return found.map(({ value }) => ({ ...value, free: value.free ?? [] })).sort((a, b) => a.n - b.n);
+  const asks = found.map(({ value }) => ({ ...value, stories: value.stories ?? [], free: value.free ?? [] })).sort((a, b) => a.n - b.n);
+  if (!asks.some((a) => a.kind === 'update')) return asks;
+  const newest = (await readStories(root, id))?.n ?? 0;
+  return asks.map((a) => (a.kind === 'update' ? { ...a, done: newest > (a.version ?? 0) } : a));
 }
 
 /** The stories of a choice that still wait: not given free, and named by no ticket. A ticket counts as in `storyState`. */
@@ -181,6 +188,43 @@ export async function makeAsk(root, project, ids, { tickets, stories = () => rea
 }
 
 /**
+ * Asks to have the stories brought up to date, or refuses with a sentence and saves nothing. `look` gives what
+ * `readPrototype` gives now, with `compared` from Git: the board looks again whether there is anything to do.
+ */
+export async function askUpdate(root, project, { look, now = new Date() }) {
+  if (!project.prototype) throw new Refused(`${project.name} has no prototype.`);
+  const found = await look();
+  if (!found?.there) throw new Refused('The folder of the prototype is not there, so the architect can\'t read it.');
+  const stories = found.read?.stories;
+  if (stories) {
+    const change = changeOf(stories, found.compared);
+    if (!change || (change.compared && !change.files.length)) throw new Refused('The prototype has not changed since the stories were written.');
+  }
+  const dir = asksDir(root, project.id);
+  await mkdir(dir, { recursive: true });
+  return withStories(root, project.id, async () => {
+    for (;;) {
+      const n = Math.max(0, ...await numbersIn(dir, /^(\d+)\.json$/i), ...await numbersIn(briefsDir(root, project.id), /^from-prototype-(\d+)\.md$/i)) + 1;
+      const asks = await allAsks(root, project.id, 'Nothing was asked');
+      if (asks.some(updating)) throw new Refused('The stories are being updated already.');
+      const ask = { n, kind: 'update', version: found.read?.n ?? null, at: now.toISOString(), status: 'new' };
+      if (await createJson(join(dir, `${n}.json`), ask)) return ask;
+    }
+  });
+}
+
+/** The lead picked an update up: `watch` does not hand it out again. */
+export async function takeAsk(root, id, n) {
+  const { n: number } = await findAsk(root, id, n);
+  return changeAsk(root, id, number, async (ask) => {
+    if (ask.kind !== 'update') throw new Refused(`Choice ${ask.n} is not an update of the stories: use node team.mjs prototype-brief.`);
+    if (ask.status === 'dropped') throw new Refused(`Choice ${ask.n} was dropped already.`);
+    await saveAsk(root, id, { ...ask, status: 'taken' });
+    return ask;
+  });
+}
+
+/**
  * Leaves a story out: it stays readable and no longer counts. Refused with a sentence when something of it is on the
  * board, built or in a choice that still waits. `tickets`, `stories`, `version` and `now` are as in `makeAsk`.
  */
@@ -218,7 +262,11 @@ async function findAsk(root, id, n) {
   throw new Refused(line ?? `There is no choice ${n} from the prototype.`);
 }
 
-const saveAsk = (root, id, ask) => saveJson(join(asksDir(root, id), `${ask.n}.json`), ask);
+// `done` is worked out on reading, and `stories` and `free` say nothing about an update.
+function saveAsk(root, id, { done, ...ask }) {
+  const { stories, free, ...update } = ask;
+  return saveJson(join(asksDir(root, id), `${ask.n}.json`), ask.kind === 'update' ? update : ask);
+}
 
 /** Changes a choice, one command at a time. `change` gets the choice as it is once it is this command's turn. */
 const changeAsk = (root, id, n, change) => withLock(join(asksDir(root, id), `${n}.lock`), `Choice ${n}`, async () => change(await findAsk(root, id, n)));
@@ -232,6 +280,12 @@ export async function dropAsk(root, id, n, ids = [], { now = new Date() } = {}) 
 
 async function freeStories(root, id, ask, ids, now) {
   if (ask.status === 'dropped') throw new Refused(`Choice ${ask.n} was dropped already.`);
+  if (ask.kind === 'update') {
+    if (ids.length) throw new Refused(`Choice ${ask.n} is an update of the stories: it is dropped as a whole.`);
+    const gone = { ...ask, status: 'dropped', droppedAt: now.toISOString() };
+    await saveAsk(root, id, gone);
+    return gone;
+  }
   const asked = ids.length ? [...new Set(ids.map((s) => String(s).toUpperCase()))] : ask.stories.filter((s) => !ask.free.includes(s));
   for (const s of asked) {
     if (!ask.stories.includes(s)) throw new Refused(`Story ${s.replace(/[^\w-]/g, ' ')} is not in choice ${ask.n}.`);
@@ -388,6 +442,7 @@ async function createText(file, text) {
  */
 export async function writeBrief(root, project, n, { stories = (v) => readVersion(root, project.id, v), briefs = () => briefsOf(root, project.id) } = {}) {
   const ask = await findAsk(root, project.id, n);
+  if (ask.kind === 'update') throw new Refused(`Choice ${ask.n} is an update of the stories, so it gets no brief.`);
   if (ask.status === 'dropped') throw new Refused(`Choice ${ask.n} was dropped, so it gets no brief.`);
   const dir = briefsDir(root, project.id);
   const file = join(dir, `${briefName(ask.n)}.md`);
@@ -414,13 +469,28 @@ export async function writeBrief(root, project, n, { stories = (v) => readVersio
 }
 
 /** The choices nobody picked up yet: what `watch` hands out. */
-export const newAsks = (asks) => asks.filter((a) => a.status === 'new');
+export const newAsks = (asks) => asks.filter((a) => a.status === 'new' && !a.done);
 
 /** One line per choice that waits, for `open` and `status`. */
-export const askLines = (project, asks) => newAsks(asks).map((a) => `Choice ${a.n} from the prototype (${a.stories.filter((s) => !a.free.includes(s)).join(', ')}): not picked up yet: node team.mjs prototype-brief ${project.id} ${a.n}`);
+export const askLines = (project, asks) => newAsks(asks).map((a) => (a.kind === 'update'
+  ? `Choice ${a.n}: update the stories of the prototype: not picked up yet: node team.mjs prototype-taken ${project.id} ${a.n}`
+  : `Choice ${a.n} from the prototype (${a.stories.filter((s) => !a.free.includes(s)).join(', ')}): not picked up yet: node team.mjs prototype-brief ${project.id} ${a.n}`));
 
 /** What the lead does with a new choice. `stories` is the version of the choice, or null when it can't be read. */
 export function askInstructions({ project, ask, stories, boardDir }) {
+  if (ask.kind === 'update') {
+    return {
+      kind: 'prototype',
+      project: project.id,
+      n: ask.n,
+      message: [
+        `The user asked for the stories of the prototype to be ${ask.version === null ? 'written' : 'brought up to date'}.`,
+        `This is the user's go for one thing only: the architect does that. Not for a plan, tickets, code, a push or a merge.`,
+        `Run \`after\`, then \`node team.mjs start architect ${project.id} prototype-stories\`, start that session and say in one line what you started. Follow "A prototype" in \`${boardDir}/team/roles/lead.md\`.`,
+      ].join('\n'),
+      after: `node team.mjs prototype-taken ${project.id} ${ask.n}`,
+    };
+  }
   const known = stories ? storiesIn(stories) : new Map();
   const names = ask.stories.filter((s) => !ask.free.includes(s)).map((id) => `- ${id}: ${known.has(id) ? quoted(known.get(id).title) : 'its title can\'t be read'}`);
   return {
@@ -453,10 +523,10 @@ export function ticketsIn(project, read) {
 /** The new choices of a project as `watch` hands them out. Reads this computer only, so it also works without GitHub. */
 export async function askRequests(root, project, unread, boardDir) {
   const asks = newAsks(await readAsks(root, project.id, unread));
-  return Promise.all(asks.map(async (ask) => askInstructions({ project, ask, stories: await readVersion(root, project.id, ask.version), boardDir })));
+  return Promise.all(asks.map(async (ask) => askInstructions({ project, ask, stories: ask.kind === 'update' ? null : await readVersion(root, project.id, ask.version), boardDir })));
 }
 
-/** `prototype-build`, `prototype-brief` and `prototype-drop` of team.mjs: does it and gives the line to print. */
+/** `prototype-build`, `prototype-brief`, `prototype-taken` and `prototype-drop` of team.mjs: does it and gives the line to print. */
 export async function askCommand(command, root, project, words) {
   if (command === 'prototype-build') {
     const ask = await makeAsk(root, project, words, { tickets: () => freshTickets(project) });
@@ -464,7 +534,12 @@ export async function askCommand(command, root, project, words) {
   }
   const [n, ...ids] = words;
   const brief = command === 'prototype-brief';
-  if (!/^[1-9]\d*$/.test(n ?? '') || (brief && ids.length)) throw new Error(`Use: node team.mjs ${command} <project> <n>${brief ? '' : ' [P12 …]'}`);
+  const alone = brief || command === 'prototype-taken';
+  if (!/^[1-9]\d*$/.test(n ?? '') || (alone && ids.length)) throw new Error(`Use: node team.mjs ${command} <project> <n>${alone ? '' : ' [P12 …]'}`);
+  if (command === 'prototype-taken') {
+    await takeAsk(root, project.id, n);
+    return `Choice ${n} is taken. Next: node team.mjs start architect ${project.id} prototype-stories`;
+  }
   if (brief) {
     const { file, written, noMusts, dropped } = await writeBrief(root, project, n);
     if (dropped) return `Choice ${n} was dropped just now: its stories are back and no architect starts on it.`;
@@ -472,6 +547,7 @@ export async function askCommand(command, root, project, words) {
     return `${written ? 'The brief is written' : 'The brief was there already and is not changed'}: ${file}${none}\nNext: node team.mjs start architect ${project.id} ${briefName(n)}`;
   }
   const ask = await dropAsk(root, project.id, n, ids);
+  if (ask.kind === 'update') return `Choice ${ask.n} is dropped: the button is back. Is an architect at work on the stories already? Tell it to stop.`;
   const left = ask.stories.filter((s) => !ask.free.includes(s));
   const at = 'Is an architect at work on it already?';
   return left.length

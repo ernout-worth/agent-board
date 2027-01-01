@@ -9,7 +9,7 @@ import { isLoneFeedback } from './feedback.mjs';
 import { readMap, readRepo } from './github.mjs';
 import { mapFile, mapOf } from './project.mjs';
 import { isLoneIdea } from './ideas.mjs';
-import { lastCommitOf, lookInGit, touchedBy } from './prototype-git.mjs';
+import { compareWithStories, lastCommitOf, lookInGit, touchedBy } from './prototype-git.mjs';
 
 export const storiesDir = (root, id) => join(root, 'data', id, 'prototype', 'stories');
 const VERSION = /^([1-9]\d*)\.json$/;
@@ -17,6 +17,8 @@ const VERSION = /^([1-9]\d*)\.json$/;
 // Control, format (also what turns the reading direction around), line breaks, what is drawn as nothing, and every space but the usual one.
 const HIDDEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
 const PRODUCT_STATES = ['none', 'part', 'all'];
+// What a line of "changes" is about: the prototype does something else, or only its description was not right.
+const CHANGE_KINDS = ['prototype', 'text'];
 
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
@@ -48,9 +50,9 @@ function readForm(data, { name, ports }) {
   const result = { problems, stories, paths };
 
   /** An object with these fields and no others. Gives false when it is no object. */
-  const shape = (value, where, fields) => {
+  const shape = (value, where, fields, optional = []) => {
     if (!isObject(value)) return wrong(where, 'must be an object'), false;
-    for (const k of Object.keys(value)) if (!fields.includes(k)) wrong(where, `there is no field "${k}"`);
+    for (const k of Object.keys(value)) if (!fields.includes(k) && !optional.includes(k)) wrong(where, `there is no field "${k}"`);
     for (const k of fields) if (!Object.hasOwn(value, k)) wrong(where, `"${k}" is missing`);
     return true;
   };
@@ -108,13 +110,27 @@ function readForm(data, { name, ports }) {
     list(epic, 'stories', at).forEach((story, s) => {
       const id = typeof story?.id === 'string' && /^P[1-9]\d*$/.test(story.id) ? story.id : null;
       const where = id ? `Story ${id}` : `${at}, story ${s + 1}`;
-      if (!shape(story, where, ['id', 'title', 'does', 'where', 'files', 'part', 'product', 'gone'])) return;
+      if (!shape(story, where, ['id', 'title', 'does', 'where', 'files', 'part', 'product', 'gone'], ['changes'])) return;
       if (Object.hasOwn(story, 'id') && !id) wrong(where, '"id" must be P1, P2 and so on, without a dash');
       if (id) {
         if (ids.has(id)) wrong(where, 'this id is there twice');
         else stories.push({ where, story });
         ids.add(id);
       }
+      list(story, 'changes', where).forEach((change, i) => {
+        const at = `${where}, change ${i + 1}`;
+        if (!shape(change, at, ['in', 'kind', 'was', 'now'])) return;
+        check(change, 'in', at, (x) => Number.isInteger(x) && x > 0, 'the number of a version');
+        check(change, 'kind', at, (x) => CHANGE_KINDS.includes(x), CHANGE_KINDS.join(' or '));
+        for (const [k, least] of [['was', 1], ['now', 0]]) {
+          const lines = list(change, k, at);
+          if (Array.isArray(change[k]) && (lines.length < least || lines.length > 5)) wrong(at, `"${k}" must have one to five lines`);
+          lines.forEach((d, n) => {
+            if (!oneLine(d) || d.includes('`')) wrong(at, `"${k}" line ${n + 1} must be one line of text without a backtick`);
+            else if (d.length > 200) wrong(at, `"${k}" line ${n + 1} is ${d.length} characters; use at most 200`);
+          });
+        }
+      });
       line(story, 'title', where);
       if (story.title?.length > 100) wrong(where, `"title" is ${story.title.length} characters; use at most 100`);
       const does = list(story, 'does', where);
@@ -143,10 +159,11 @@ function readForm(data, { name, ports }) {
 /**
  * What is wrong with a file of stories, one line per mistake. Only the form, unless more is given:
  * `folder` (the prototype, from the root of the repository), `files` (what Git has in it on the commit),
- * `earlier` (the ids of the versions before this one), `parts` (of the map) and `issues` (numbers).
+ * `earlier` (the ids of the versions before this one), `previous` (the version before this one, which the "changes" are
+ * checked against, with `number`, that of this one), `parts` (of the map) and `issues` (numbers).
  * What is not given (null) is not checked.
  */
-export function storiesProblems(data, { name = 'The file', ports = portsOf(), folder = null, files = null, earlier = null, parts = null, issues = null } = {}) {
+export function storiesProblems(data, { name = 'The file', ports = portsOf(), folder = null, files = null, earlier = null, previous = null, number = null, parts = null, issues = null } = {}) {
   const { problems, stories, paths } = readForm(data, { name, ports });
 
   if (earlier) {
@@ -156,6 +173,8 @@ export function storiesProblems(data, { name = 'The file', ports = portsOf(), fo
     for (const id of before) if (!now.has(id)) problems.push(`Story ${id}: it was in an earlier version and is not in ${name}. Keep it, with "gone": true if the prototype no longer has it`);
     for (const { where, story } of stories) if (!before.has(story.id) && numberOf(story.id) < highest) problems.push(`${where}: a new id must be higher than P${highest}; a number is never used again`);
   }
+
+  if (number) problems.push(...changeProblems(stories, previous, number));
 
   // A story that is gone names files that may be gone too: they are not looked for, and cover nothing.
   const live = paths.filter((p) => !p.gone);
@@ -198,6 +217,38 @@ export function storiesProblems(data, { name = 'The file', ports = portsOf(), fo
     if (parts && filled(story.part) && !parts.includes(story.part)) problems.push(`${where}: there is no part "${story.part}" on the map`);
     const tickets = Array.isArray(story.product?.tickets) ? story.product.tickets : [];
     if (issues) for (const n of tickets) if (Number.isInteger(n) && n > 0 && !issues.includes(n)) problems.push(`${where}: there is no ticket #${n}`);
+  }
+  return problems;
+}
+
+const listed = (x) => (Array.isArray(x) ? x : []);
+const lineOfChange = (c) => JSON.stringify([c?.in, c?.kind, c?.was, c?.now]);
+
+/**
+ * What is wrong with the "changes" of version `number` against `previous`, the version before it (null without one):
+ * what does something else says so, the old lines stay as they were, and only a story that is gone since this version
+ * has nothing under "now".
+ */
+function changeProblems(stories, previous, number) {
+  const problems = [];
+  const before = new Map(listed(previous?.epics).flatMap((e) => e.stories).map((s) => [s.id, s]));
+  for (const { where, story } of stories) {
+    const old = before.get(story.id);
+    const had = listed(old?.changes);
+    const has = listed(story.changes);
+    if (had.some((c, i) => lineOfChange(c) !== lineOfChange(has[i]))) {
+      problems.push(`${where}: a line of "changes" from an earlier version is gone or different. Keep each one as it was, and put new ones after them`);
+      continue;
+    }
+    const added = has.slice(had.length);
+    const goneNow = story.gone === true && old?.gone !== true;
+    for (const c of added) {
+      if (c?.in !== number) problems.push(`${where}: a new line of "changes" has "in": ${number}, the number of this version`);
+      if (Array.isArray(c?.now) && !c.now.length && !goneNow) problems.push(`${where}: "now" of "changes" is empty. Only a story that is gone since this version has nothing there`);
+    }
+    if (!old || added.some((c) => c?.in === number)) continue;
+    const why = JSON.stringify(old.does) !== JSON.stringify(story.does) ? '"does" is different' : goneNow ? 'it is gone since this version' : null;
+    if (why) problems.push(`${where}: ${why}, so "changes" gets a line with "in": ${number}`);
   }
   return problems;
 }
@@ -260,8 +311,20 @@ export async function storiesJob(root, project) {
   const versions = await versionsIn(storiesDir(root, project.id));
   // The next number comes after the highest file, also one that is not right: a file is never written over.
   const highest = versions.at(-1) ?? 0;
-  const { n, note } = highest ? await readStories(root, project.id) : {};
-  return { folder, ...git, next: highest + 1, previous: highest ? { n: n ?? highest, note } : null };
+  const { n, note, stories } = highest ? await readStories(root, project.id) : {};
+  const changed = stories ? await changedSince(project, stories) : null;
+  return { folder, ...git, next: highest + 1, previous: highest ? { n: n ?? highest, note } : null, ...(changed && { changed }) };
+}
+
+/**
+ * What changed since `stories`, so the architect reads only that: both commits, the stories it touches and the new and
+ * shared files. Null when everything has to be read: Git can't compare.
+ */
+async function changedSince(project, stories) {
+  const found = await compareWithStories(project.dir, project.prototype, stories.commit);
+  if (!found.compared) return null;
+  const { stories: touched, shared, unknown } = touchedBy(stories, found.changed);
+  return { from: found.from.commit, to: found.to.commit, stories: touched, added: unknown, shared };
 }
 
 /**
@@ -287,8 +350,10 @@ export async function checkStories(root, project, given) {
   const real = (path) => realpath(path).catch(() => path);
   const own = (await real(dirname(file))) === (await real(dir)) ? Number(VERSION.exec(name)?.[1]) || null : null;
   const earlier = [];
+  let previous = null;
   for (const n of versions.filter((v) => !own || v < own)) {
     const old = await goodVersion(dir, n, ports);
+    if (old) previous = old;
     if (old) earlier.push(...old.epics.flatMap((e) => e.stories.map((s) => s.id)));
     else unchecked.push(`the ids of ${n}.json: it is not right of form`);
   }
@@ -321,7 +386,7 @@ export async function checkStories(root, project, given) {
     else unchecked.push(`the parts: ${unread?.replace(/\.$/, '') ?? 'there is no map'}`);
   }
 
-  problems.push(...storiesProblems(data, { name, ports, folder: git.prefix, files, earlier, parts, issues }));
+  problems.push(...storiesProblems(data, { name, ports, folder: git.prefix, files, earlier, previous, number: own ?? (versions.at(-1) ?? 0) + 1, parts, issues }));
   return { file, problems, unchecked };
 }
 
@@ -389,13 +454,23 @@ async function goneSince(root, id, { n, stories }) {
   return since;
 }
 
+/** The day of each version that a line of "changes" names: { number: createdAt }. */
+async function changeDays(root, id, { n, stories }) {
+  const named = new Set(stories.epics.flatMap((e) => e.stories).flatMap((s) => listed(s.changes).map((c) => c.in)));
+  const ports = portsOf(await boardPortOf(root));
+  const days = {};
+  for (const v of named) days[v] = v === n ? stories.createdAt : (await goodVersion(storiesDir(root, id), v, ports))?.createdAt ?? null;
+  return days;
+}
+
 /** What this computer has of the prototype of a project: its folder and the stories. Null for a project without one. */
 export async function readPrototype(root, project) {
   if (!project.prototype) return null;
   const folder = project.dir && join(project.dir, project.prototype);
   const there = Boolean(folder && (await stat(folder).catch(() => null))?.isDirectory());
   const read = await readStories(root, project.id);
-  return { folder: project.prototype, dir: project.dir ?? null, there, read, since: read?.stories ? await goneSince(root, project.id, read) : {} };
+  const days = read?.stories ? await changeDays(root, project.id, read) : {};
+  return { folder: project.prototype, dir: project.dir ?? null, there, read, since: read?.stories ? await goneSince(root, project.id, read) : {}, ...(Object.keys(days).length && { days }) };
 }
 
 /** How many changed files the page names. */
@@ -421,14 +496,15 @@ export function changeOf(stories, found) {
 export function prototypeView(found, { issues = [], stillWork = [], unread = false, asOf = null } = {}) {
   const working = new Set(stillWork);
   if (!found) return null;
-  const { read, since = {}, compared = null, ...rest } = found;
+  const { read, since = {}, days = {}, compared = null, ...rest } = found;
   const stories = read?.stories;
   const view = { ...rest, unread, asOf, version: read?.n ?? null, note: read?.note ?? null, epics: null, gone: [], built: null, total: null };
   if (!stories) return view;
   const of = (story) => {
     const { id, title, does, where, files, part } = story;
     const state = unread ? { state: null, tickets: [], seen: null, missing: null } : storyState(story, issues, working);
-    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)) };
+    const changes = listed(story.changes).map(({ in: v, kind, was, now }) => ({ kind, was, now, at: days[v] ?? null }));
+    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)), ...(changes.length && { changes }) };
   };
   const count = (list) => (unread ? null : list.filter((s) => s.state === 'built').length);
   const epics = stories.epics.map((e) => {
