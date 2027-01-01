@@ -5,6 +5,7 @@ import { ideaBlocks, isIdea, isLoneIdea } from './ideas.mjs';
 import { isMergingFile } from './merging-files.mjs';
 import { mergeWithoutReviewBlocks } from './no-review.mjs';
 import { privateOnly } from './private-only.mjs';
+import { unreadItem } from './releases.mjs';
 import { saysBuild } from './releases.mjs';
 import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
@@ -124,7 +125,7 @@ export function releaseWords(files, rel, unread) {
   const under = (env) => env.path != null && (plainPath(env.path) === '' ? changed.length > 0 : changed.some((f) => isUnder(f, plainPath(env.path))));
   const lines = (rel?.environments ?? []).filter((e) => !e.odd && under(e)).map((e) => (e.kind === 'production' ? `Merging this puts it live on ${e.name}.` : `Merging this releases ${e.name}.`));
   // A path the board can't read as one folder may be anything, and so may what is no environment but has a path.
-  const doubt = (rel?.environments ?? []).some((e) => e.odd) || (rel?.unreadable ?? []).some((e) => e.odd || under(e));
+  const doubt = (rel?.environments ?? []).some((e) => e.odd) || Boolean(unreadItem(rel?.doc?.text)) || (rel?.unreadable ?? []).some((e) => e.odd || under(e));
   return doubt ? [...lines, unknown] : lines;
 }
 

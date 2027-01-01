@@ -454,6 +454,8 @@ test('what merging releases is said in words, and that the board doesn’t know'
   assert.deepEqual(releaseWords(files, { ...rel(), unreadable: [env({ kind: null })] }), [unknown]);
   assert.deepEqual(releaseWords(files, { doc: { text: null }, environments: [] }), [unknown]);
   assert.deepEqual(releaseWords(files, null, 'not read'), [unknown]);
+  // A line under “Environments” that is read as no environment may be one (AB-259).
+  assert.deepEqual(releaseWords(files, { doc: { text: '## Environments\n\n1. the shop for real\n' }, environments: [] }), [unknown]);
   const html = shown({ files: [changed()] }, {}, { noReview: { why: 'w', releases: ['Merging this releases Shop.'] } });
   assert.ok(html.indexOf('Merging this releases Shop.') > 0 && html.indexOf('Merging this releases Shop.') < html.indexOf('id="approve"'), 'above the button');
   assert.match(shown({ files: [changed()] }, { confirm: true }, { noReview: { why: 'w', releases: ['Merging this releases Shop.'] } }), /releases Shop[^]*merge-now/);
