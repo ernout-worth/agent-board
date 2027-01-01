@@ -175,6 +175,7 @@ test('both routes are for the page of the board only', async (t) => {
 
 test('a story is left out and brought back by a click, and the count goes along', async (t) => {
   const read = await board(t);
+  assert.deepEqual(await read.post('shop', 'prototype-left-out', { story: 'P2', out: true, version: 7 }), [409, 'There is a newer version of the stories. Read them again and choose again.']);
   assert.deepEqual(await read.post('shop', 'prototype-left-out', { story: 'P2', out: true, version: 1 }), [200, '{"message":"Story P2 is left out."}']);
   let view = (await read('shop')).prototypeView;
   assert.deepEqual([view.total, view.leftOut, view.epics.flatMap((e) => e.leftOut).map((s) => s.id)], [1, 1, ['P2']]);

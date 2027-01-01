@@ -15,7 +15,7 @@ function page({ answer = { ok: true }, after = null, states = { P1: 'todo', P2: 
     view: () => env.now,
     render: () => env.drawn++,
     load: async () => { if (after) env.now = view(after); },
-    focus: (id) => env.focused.push(id),
+    focus: (...ids) => env.focused.push(ids.length > 1 ? ids : ids[0]),
     settle: (story, out) => env.focused.push([story, out]),
     fetch: async (url, options) => {
       env.sent.push([url, JSON.parse(options.body), options.method]);
@@ -127,8 +127,11 @@ test('"Leave out" and "Bring back" send the story, and a refusal stays with it',
   const no = page({ answer: { ok: false, text: 'Story P2 is built already.' } });
   tick(no, { ptTick: 'P2' }, true);
   await click(no, { '[data-pt-leave]': { ptLeave: 'P2' } });
-  assert.deepEqual([no.pick.failed, no.pick.busy, [...no.pick.ticks]], [{ id: 'P2', text: 'Story P2 is built already.' }, false, ['P2']]);
-  assert.deepEqual(no.focused, ['pt-leave-P2']);
+  assert.deepEqual([no.pick.failed, no.pick.busy, [...no.pick.ticks]], [{ id: 'P2', back: false, text: 'Story P2 is built already.' }, false, ['P2']]);
+  assert.deepEqual(no.focused, [['pt-leave-P2', 'pt-failed']]);
+  // The next thing you do takes the sentence away.
+  tick(no, { ptTick: 'P1' }, true);
+  assert.equal(no.pick.failed, null);
 });
 
 test('nothing ticked that is still to do sends nothing; on another project nothing is drawn or focused', async () => {
@@ -148,4 +151,11 @@ test('nothing ticked that is still to do sends nothing; on another project nothi
     // Drawn for the tick and for "busy", not once more after you left.
     assert.deepEqual([env.drawn, env.focused, pickOf(id).busy], [2, [], false]);
   }
+});
+
+test('after a refused plan the keyboard goes to the button, or else to the reason', async () => {
+  const env = page({ answer: { ok: false, text: 'Story P1 is on the board already.' }, after: { P1: 'board' } });
+  tick(env, { ptTick: 'P1' }, true);
+  await press(env, 'yes');
+  assert.deepEqual(env.focused.at(-1), ['pt-plan', 'pt-refused']);
 });

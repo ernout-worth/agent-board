@@ -31,4 +31,6 @@
   .pt-epic { grid-template-columns: 2.4rem minmax(0, 1fr); }
   .pt-epic > .far { grid-column: 2; padding-left: 1.6rem; }
   .pt-go button, .pt-ask .actions button { width: 100%; white-space: normal; }
+  /* The strip stays at the foot: the keyboard scrolls what it is on above it. */
+  html:has(.pt-go) { scroll-padding-bottom: 13rem; }
 }

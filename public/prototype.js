@@ -96,7 +96,6 @@ function ticketHtml(d, t) {
 /** What the product has of a story, under where you find it. */
 function productHtml(d, s) {
   if (s.state === null) return '<p>Not known: the board could not read the tickets.</p>';
-  if (s.state === 'plan') return `<p>Nothing yet. You asked for a plan${shortDay(s.plan.at) ? ` on ${shortDay(s.plan.at)}` : ''}, and the architect is writing it.</p>`;
   const all = s.tickets.length === 2 ? 'both tickets are' : s.tickets.length > 2 ? `all ${s.tickets.length} tickets are` : 'the ticket is';
   const lines = [
     s.tickets.length ? `<ul class="pt-tix">${s.tickets.map((t) => ticketHtml(d, t)).join('')}</ul>` : '',
@@ -105,6 +104,8 @@ function productHtml(d, s) {
     s.seen ? `<p>The architect saw it in the product: ${esc(s.seen)}</p>` : '',
     s.state === 'built' && !s.seen && !s.tickets.length ? '<p>The architect saw it in the product, and didn’t say where.</p>' : '',
   ].join('');
+  // A plan changes nothing in what the product has already.
+  if (s.state === 'plan') return `${lines}<p>${lines ? 'You' : 'Nothing yet. You'} asked for a plan${shortDay(s.plan.at) ? ` on ${shortDay(s.plan.at)}` : ''}, and the architect is writing it.</p>`;
   return lines || '<p class="muted">Nothing yet.</p>';
 }
 
@@ -113,23 +114,29 @@ const tickHtml = (s, ticks) => (ticks && s.state === 'todo'
   ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-${esc(s.id)}" data-pt-tick="${esc(s.id)}" aria-label="${esc(`${s.id} ${s.title}`)}"${ticks.has(s.id) ? ' checked' : ''}></label>`
   : '<span></span>');
 
+/** Why a "Leave out" or "Bring back" was refused, where you clicked: the keyboard can go to it. */
+const failedHtml = (failed) => `<p id="pt-failed" tabindex="-1" role="alert"><strong>${failed.back ? 'Not brought back.' : 'Not left out.'}</strong> ${esc(failed.text)}</p>`;
+
 /** "Leave out", in an open story that is not brought over and where nothing is on the way. */
-const leaveHtml = (s, pick) => `<div class="wide"><h4>Not for your product?</h4><p><button type="button" class="quiet" id="pt-leave-${esc(s.id)}" data-pt-leave="${esc(s.id)}"${pick.busy ? ' disabled' : ''}>Leave out</button></p><p class="muted">It then no longer counts. You can bring it back.</p>${pick.failed?.id === s.id ? `<p role="alert"><strong>Not left out.</strong> ${esc(pick.failed.text)}</p>` : ''}</div>`;
+const leaveHtml = (s, pick) => `<div class="wide"><h4>Not for your product?</h4><p><button type="button" class="quiet" id="pt-leave-${esc(s.id)}" data-pt-leave="${esc(s.id)}"${pick.busy ? ' disabled' : ''}>Leave out</button></p><p class="muted">It then no longer counts. You can bring it back.</p>${pick.failed?.id === s.id ? failedHtml(pick.failed) : ''}</div>`;
 
 /** `pick`: what the user chose on the page, or null where nothing can be chosen (a story that is gone, no GitHub). */
-function storyHtml(d, s, folds, gone = false, marked = [], pick = null) {
+function storyHtml(d, s, folds, gone = false, marked = [], pick = null, failed = null) {
+  const leaves = pick && !gone && s.state === 'todo';
+  // The story moved on, so the button is gone: the reason stays with the story.
+  const why = !leaves && failed?.id === s.id ? `<div class="wide">${failedHtml(failed)}</div>` : '';
   const id = `prototype/${s.id}`;
   const went = [s.since && day(s.since) ? `The architect no longer found it on ${day(s.since)}` : '', s.state === 'built' ? 'The product still does it' : ''].filter(Boolean).join('. ');
-  const sub = gone ? went : s.state === 'todo' && s.missing ? 'The product has a piece of this already' : '';
+  const sub = gone ? went : (s.state === 'todo' || s.state === 'plan') && s.missing ? 'The product has a piece of this already' : '';
   const keys = s.state === 'plan' ? shortDay(s.plan.at) : s.tickets.map((t) => t.key ?? `#${t.number}`).join(', ');
   const files = s.files.length ? `<details><summary>${s.files.length === 1 ? '1 file' : `${s.files.length} files`}</summary><ul class="plain">${s.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>` : '';
   return `<li class="pt-story">${gone ? '<span></span>' : tickHtml(s, pick?.ticks)}<details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">
     <div><h3>What the prototype does</h3><ul>${s.does.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>
-    <div><h3>Where you find it in the prototype</h3><p class="path">${esc(s.where)}</p>${files}<h4>In the product</h4>${productHtml(d, s)}${s.part ? `<p><span class="muted">Part</span> ${partTagHtml(s.part)}</p>` : ''}</div>${pick && !gone && s.state === 'todo' ? leaveHtml(s, pick) : ''}
+    <div><h3>Where you find it in the prototype</h3><p class="path">${esc(s.where)}</p>${files}<h4>In the product</h4>${productHtml(d, s)}${s.part ? `<p><span class="muted">Part</span> ${partTagHtml(s.part)}</p>` : ''}</div>${leaves ? leaveHtml(s, pick) : ''}${why}
   </div></details></li>`;
 }
 
-const storiesList = (d, list, folds, gone, marked, pick, more = '') => `<ul class="pt-stories">${list.map((s) => storyHtml(d, s, folds, gone, marked, pick)).join('')}${more}</ul>`;
+const storiesList = (d, list, folds, gone, marked, pick, more = '', failed = null) => `<ul class="pt-stories">${list.map((s) => storyHtml(d, s, folds, gone, marked, pick, failed)).join('')}${more}</ul>`;
 
 /** The folded group of the stories of an epic that the user left out. */
 function leftHtml(epic, list, folds, pick) {
@@ -137,7 +144,7 @@ function leftHtml(epic, list, folds, pick) {
   const id = `prototype/out:${epic.name}`;
   const today = new Date().toDateString();
   const when = (at) => (new Date(at).toDateString() === today ? 'today' : shortDay(at) ? `on ${shortDay(at)}` : '');
-  const rows = list.map((s) => `<li><span class="ref">${esc(s.id)}</span><span>${esc(s.title)} <span class="muted">· you left it out ${when(s.at)}</span>${pick?.failed?.id === s.id ? `<span role="alert"><strong>Not brought back.</strong> ${esc(pick.failed.text)}</span>` : ''}</span><button type="button" class="quiet" id="pt-back-${esc(s.id)}" data-pt-back="${esc(s.id)}" aria-label="${esc(`Bring back ${s.id} ${s.title}`)}"${pick?.busy ? ' disabled' : ''}>Bring back</button></li>`).join('');
+  const rows = list.map((s) => `<li><span class="ref">${esc(s.id)}</span><span>${esc(s.title)} <span class="muted">· you left it out ${when(s.at)}</span>${pick?.failed?.id === s.id ? `<span id="pt-failed" tabindex="-1" role="alert"><strong>Not brought back.</strong> ${esc(pick.failed.text)}</span>` : ''}</span><button type="button" class="quiet" id="pt-back-${esc(s.id)}" data-pt-back="${esc(s.id)}" aria-label="${esc(`Bring back ${s.id} ${s.title}`)}"${pick?.busy ? ' disabled' : ''}>Bring back</button></li>`).join('');
   return `<li class="pt-left"><details class="pt-out" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>Left out ${list.length} · ${list.length === 1 ? 'it doesn’t' : 'they don’t'} count</summary><ul>${rows}</ul></details></li>`;
 }
 
@@ -155,7 +162,7 @@ function epicHtml(d, epic, list, { folds, filtered, open, marked, pick, rows, le
   const tick = free.length
     ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-epic-${at}" data-pt-tick-epic="${esc(free.join(' '))}" aria-label="${esc(`All ${free.length === 1 ? '1 story' : `${free.length} stories`} of ${epic.name} that ${free.length === 1 ? 'is' : 'are'} not brought over`)}"${ticked === free.length ? ' checked' : ''}${ticked && ticked < free.length ? ' data-some class="some"' : ''}></label>`
     : '<span></span>';
-  return `<section class="pt-epic">${tick}<details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked, pick, leftHtml(epic, left, folds, rows))}</section>`;
+  return `<section class="pt-epic">${tick}<details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked, pick, leftHtml(epic, left, folds, rows), rows?.failed)}</section>`;
 }
 
 /** The strip under the stories, the question in its place, or what was said after it. */
@@ -208,7 +215,11 @@ function mainHtml(d, view, { folds, part, show, pick }) {
   const gone = view.gone.filter(keeps);
   const rest = gone.length ? `<details class="pt-rest" data-fold-id="prototype/gone"${folds['prototype/gone'] ? ' open' : ''}><summary><strong>No longer in the prototype</strong> <span class="count">${gone.length}</span> <span class="muted">· they don’t count</span></summary>${storiesList(d, gone, folds, true)}</details>` : '';
 
-  return `${backHtml(view.back)}${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}${can ? chosenHtml(d, view, can) : ''}`;
+    // A filter, or the state the story has now, can keep it off the page: then the reason stands under the list.
+  const f = pick?.failed;
+  const unseen = f && !`${epics}`.includes('id="pt-failed"') ? `<div class="not-read" id="pt-failed" tabindex="-1" role="alert"><p><strong>${esc(f.id)} was not ${f.back ? 'brought back' : 'left out'}.</strong> ${esc(f.text)}</p></div>` : '';
+
+  return `${backHtml(view.back)}${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}${unseen}${can ? chosenHtml(d, view, can) : ''}`;
 }
 
 const COUNTS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];

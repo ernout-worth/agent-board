@@ -36,7 +36,7 @@ const down = async () => { throw Object.assign(new Error('gh'), { stderr: 'no ne
 const leave = (root, id, more = {}) => leaveOut(root, project, id, { tickets: tickets(), now: NOW, ...more });
 const choose = (root, ids, more = {}) => makeAsk(root, project, ids, { tickets: tickets(), ...more });
 const leftOut = async (root) => (await readDecisions(root, 'demo')).leftOut;
-const refused = (sentence, id) => (e) => e instanceof Refused && sentence.test(e.message) && e.story === id;
+const refused = (sentence) => (e) => e instanceof Refused && sentence.test(e.message);
 
 test('a story is left out with the moment, and brought back, also when GitHub is away', async () => {
   const root = await board();
@@ -47,7 +47,7 @@ test('a story is left out with the moment, and brought back, also when GitHub is
   await writeFile(join(storiesDir(root, 'demo'), '2.json'), '{');
   assert.equal(await bringBack(root, project, 'p1'), 'P1');
   assert.deepEqual(await leftOut(root), { P2: NOW.toISOString() });
-  await assert.rejects(bringBack(root, project, 'P1'), refused(/Story P1 was not left out\./, 'P1'));
+  await assert.rejects(bringBack(root, project, 'P1'), refused(/Story P1 was not left out\./));
 });
 
 test('what can\'t be left out is refused with a sentence, and nothing is saved', async () => {
@@ -59,20 +59,20 @@ test('what can\'t be left out is refused with a sentence, and nothing is saved',
     ['P1', { tickets: tickets([ticket(7, '**Prototype:** P1')]) }, /P1 is on the board already\./],
     ['P1', { tickets: tickets([ticket(7, '**Prototype:** P1', { state: 'CLOSED', stateReason: 'COMPLETED' })]) }, /P1 is built already\./],
   ];
-  for (const [id, more, sentence] of cases) await assert.rejects(leave(root, id, more), refused(sentence, id), String(sentence));
+  for (const [id, more, sentence] of cases) await assert.rejects(leave(root, id, more), refused(sentence), String(sentence));
   await assert.rejects(leave(root, 'P1', { tickets: down }), /GitHub can't be read.*Nothing was left out\./);
   await assert.rejects(leave(root, 'P1', { version: 0 }), /newer version/);
   await assert.rejects(leave(root, 'ten'), /"TEN" is not the number of a story/);
   await assert.rejects(leaveOut(root, { ...project, prototype: undefined }, 'P1', { tickets: tickets() }), /Demo has no prototype\./);
   assert.deepEqual(await leftOut(root), {});
   await leave(root, 'P1');
-  await assert.rejects(leave(root, 'P1'), refused(/P1 is left out already\./, 'P1'));
+  await assert.rejects(leave(root, 'P1'), refused(/P1 is left out already\./));
 });
 
 test('a story in a choice that waits can\'t be left out, one given free can', async () => {
   const root = await board();
   await choose(root, ['P1', 'P2']);
-  await assert.rejects(leave(root, 'P1'), refused(/P1 is in choice 1, so it can't be left out\./, 'P1'));
+  await assert.rejects(leave(root, 'P1'), refused(/P1 is in choice 1, so it can't be left out\./));
   await dropAsk(root, 'demo', 1, ['P1']);
   assert.equal(await leave(root, 'P1'), 'P1');
 });
@@ -80,7 +80,7 @@ test('a story in a choice that waits can\'t be left out, one given free can', as
 test('a story that was left out gets no choice until it is brought back', async () => {
   const root = await board();
   await leave(root, 'P1');
-  await assert.rejects(choose(root, ['P2', 'P1']), refused(/P1 was left out\. Bring it back first\./, 'P1'));
+  await assert.rejects(choose(root, ['P2', 'P1']), refused(/P1 was left out\. Bring it back first\./));
   assert.deepEqual(await readAsks(root, 'demo'), []);
   await bringBack(root, project, 'P1');
   assert.equal((await choose(root, ['P1'])).n, 1);

@@ -13,7 +13,12 @@ export function pickOf(project) {
 keeps(() => [...chosen.values()].some((p) => p.ticks.size || p.busy));
 
 const NO_ANSWER = 'The board’s server did not answer. Reload the page to see whether it was saved.';
-const page = { project: () => route().project, view: () => state.data?.prototypeView, render, load, fetch: (...x) => fetch(...x), focus: (id) => document.getElementById(id)?.focus(), settle };
+const page = { project: () => route().project, view: () => state.data?.prototypeView, render, load, fetch: (...x) => fetch(...x), focus, settle };
+
+/** The keyboard to the first of these that is on the page. */
+function focus(...ids) {
+  ids.map((id) => document.getElementById(id)).find(Boolean)?.focus();
+}
 
 /** The button that was clicked is gone: the keyboard goes to where the story is now. */
 function settle(story, out) {
@@ -58,7 +63,9 @@ async function ask(env) {
   else Object.assign(pick, { asked: stories.length, ticks: new Set() });
   if (env.project() !== project) return;
   env.render();
-  env.focus(reason ? 'pt-plan' : 'pt-said');
+  // With no story left ticked there is no button: the reason takes the keyboard.
+  if (reason) env.focus('pt-plan', 'pt-refused');
+  else env.focus('pt-said');
 }
 
 /** "Leave out" (`out`) or "Bring back" for one story. */
@@ -72,13 +79,13 @@ async function decide(env, story, out) {
     await post(env, project, 'prototype-left-out', { story, out, ...(out && { version: env.view()?.version }) });
     pick.ticks.delete(story);
   } catch (e) {
-    pick.failed = { id: story, text: e.message };
+    pick.failed = { id: story, back: !out, text: e.message };
   }
   await env.load();
   pick.busy = false;
   if (env.project() !== project) return;
   env.render();
-  if (pick.failed) env.focus(`pt-${out ? 'leave' : 'back'}-${story}`);
+  if (pick.failed) env.focus(`pt-${out ? 'leave' : 'back'}-${story}`, 'pt-failed');
   else env.settle(story, out);
 }
 
@@ -90,11 +97,11 @@ export function pickClick(e, env = page) {
   if (back) return decide(env, back.dataset.ptBack, false);
   if (pick.busy) return;
   if (e.target.closest('[data-pt-untick]')) {
-    Object.assign(pick, { ticks: new Set(), asking: false, refused: null });
+    Object.assign(pick, { ticks: new Set(), asking: false, refused: null, failed: null });
     return env.render();
   }
   if (e.target.closest('[data-pt-plan]')) {
-    Object.assign(pick, { asking: true, refused: null });
+    Object.assign(pick, { asking: true, refused: null, failed: null });
     env.render();
     return env.focus('pt-ask');
   }
@@ -116,7 +123,7 @@ export function pickChange(e, env = page) {
     if (e.target.checked) pick.ticks.add(id);
     else pick.ticks.delete(id);
   }
-  Object.assign(pick, { asked: null, refused: null });
+  Object.assign(pick, { asked: null, refused: null, failed: null });
   env.render();
 }
 

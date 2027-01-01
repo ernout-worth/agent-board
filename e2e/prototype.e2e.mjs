@@ -102,3 +102,23 @@ test('ticking, asking a plan and leaving out work from the keyboard', async ({ p
   await expect(todo).toBeFocused();
   expect(sent.at(-1)).toEqual(['prototype-left-out', { story: free[0], out: true, version: expect.any(Number) }]);
 });
+
+test('at 390 wide the keyboard is never behind the strip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/demo/prototype');
+  await page.locator('[data-pt-tick-epic]').first().check();
+  await page.locator('[data-pt-tick-epic]').first().focus();
+  let seen = 0;
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate(() => {
+      const on = document.activeElement;
+      if (!on.closest('.pt-story')) return null;
+      return { id: on.id || on.textContent.slice(0, 20), bottom: on.getBoundingClientRect().bottom, strip: document.querySelector('.pt-go').getBoundingClientRect().top };
+    });
+    if (!at) continue;
+    seen++;
+    expect(at.bottom, at.id).toBeLessThanOrEqual(at.strip + 1);
+  }
+  expect(seen).toBeGreaterThan(10);
+});

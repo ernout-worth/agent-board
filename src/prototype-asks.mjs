@@ -57,9 +57,6 @@ async function numbersIn(dir, pattern) {
 
 const storiesIn = (data) => new Map(data.epics.flatMap((e) => e.stories).map((s) => [s.id, s]));
 
-/** A refusal about one story: `story` is its number, so the page can tell it apart from the others that are ticked. */
-const refuse = (story, message) => Object.assign(new Refused(message), { story });
-
 const numbered = (ids) => {
   const chosen = [...new Set(ids.map((id) => String(id).toUpperCase()))];
   if (!chosen.length) throw new Refused('No story is chosen. Name them as P1, P2 and so on.');
@@ -91,11 +88,11 @@ async function stillToDo(project, ids, { tickets, stories, version, nothing }) {
   const known = storiesIn(read.stories);
   for (const id of ids) {
     const story = known.get(id);
-    if (!story) throw refuse(id, `There is no story ${id}.`);
-    if (story.gone) throw refuse(id, `Story ${id} is not in the prototype any more.`);
+    if (!story) throw new Refused(`There is no story ${id}.`);
+    if (story.gone) throw new Refused(`Story ${id} is not in the prototype any more.`);
     const { state } = storyState(story, issues, new Set(stillWork));
-    if (state === 'board') throw refuse(id, `Story ${id} is on the board already.`);
-    if (state === 'built') throw refuse(id, `Story ${id} is built already.`);
+    if (state === 'board') throw new Refused(`Story ${id} is on the board already.`);
+    if (state === 'built') throw new Refused(`Story ${id} is built already.`);
   }
   return { read, issues, stillWork };
 }
@@ -166,7 +163,7 @@ export async function makeAsk(root, project, ids, { tickets, stories = () => rea
   return withStories(root, project.id, async () => {
     const { leftOut } = await leftOutNow(root, project.id, 'Nothing was chosen');
     const out = chosen.find((id) => Object.hasOwn(leftOut, id));
-    if (out) throw refuse(out, `Story ${out} was left out. Bring it back first.`);
+    if (out) throw new Refused(`Story ${out} was left out. Bring it back first.`);
     // Two commands at once: both take the number after the highest, only one gets it, and the other looks again.
     for (;;) {
       // A brief that is there keeps its number, so it is never taken for the brief of a new choice.
@@ -175,7 +172,7 @@ export async function makeAsk(root, project, ids, { tickets, stories = () => rea
       const asks = await allAsks(root, project.id, 'Nothing was chosen');
       for (const id of chosen) {
         const running = runningWith(asks, id, issues);
-        if (running) throw refuse(id, `Story ${id} is in choice ${running.n} already.`);
+        if (running) throw new Refused(`Story ${id} is in choice ${running.n} already.`);
       }
       const ask = { n, kind: 'build', stories: chosen, version: read.n, commit: read.stories.commit, at: now.toISOString(), status: 'new', free: [] };
       if (await createJson(join(dir, `${n}.json`), ask)) return ask;
@@ -193,9 +190,9 @@ export async function leaveOut(root, project, id, { tickets, stories = () => rea
   const { issues } = await stillToDo(project, [story], { tickets, stories, version, nothing: 'nothing was left out' });
   return withStories(root, project.id, async () => {
     const { leftOut } = await leftOutNow(root, project.id, 'Nothing was left out');
-    if (Object.hasOwn(leftOut, story)) throw refuse(story, `Story ${story} is left out already.`);
+    if (Object.hasOwn(leftOut, story)) throw new Refused(`Story ${story} is left out already.`);
     const running = runningWith(await allAsks(root, project.id, 'Nothing was left out'), story, issues);
-    if (running) throw refuse(story, `Story ${story} is in choice ${running.n}, so it can't be left out. The lead can give it free first.`);
+    if (running) throw new Refused(`Story ${story} is in choice ${running.n}, so it can't be left out. The lead can give it free first.`);
     await saveJson(decisionsFile(root, project.id), { leftOut: { ...leftOut, [story]: now.toISOString() } });
     return story;
   });
@@ -206,7 +203,7 @@ export async function bringBack(root, project, id) {
   const [story] = numbered([id]);
   return withStories(root, project.id, async () => {
     const { leftOut } = await leftOutNow(root, project.id, 'Nothing was brought back');
-    if (!Object.hasOwn(leftOut, story)) throw refuse(story, `Story ${story} was not left out.`);
+    if (!Object.hasOwn(leftOut, story)) throw new Refused(`Story ${story} was not left out.`);
     const { [story]: _, ...rest } = leftOut;
     await saveJson(decisionsFile(root, project.id), { leftOut: rest });
     return story;

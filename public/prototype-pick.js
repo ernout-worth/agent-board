@@ -41,5 +41,5 @@ export const askedHtml = (n, board) => `<div class="pt-said" id="pt-said" tabind
 export function notAskedHtml(reason, { ticked = 0, dropped = false } = {}) {
   let still = '';
   if (ticked) still = `<p>${dropped ? 'The other' : 'Your'} ${stories(ticked)} ${ticked === 1 ? 'is' : 'are'} still ticked.</p>`;
-  return `<div class="not-read" role="alert"><p><strong>No plan was asked.</strong> ${esc(reason)}</p>${still}</div>`;
+  return `<div class="not-read" id="pt-refused" tabindex="-1" role="alert"><p><strong>No plan was asked.</strong> ${esc(reason)}</p>${still}</div>`;
 }

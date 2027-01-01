@@ -456,3 +456,28 @@ test('it says that the stories of a plan that stopped are back', () => {
   const html = draw(choosable({ back: [{ ids: ['P4', 'P6'], at: '2026-03-04T10:00:00Z' }] }), {}, { pick: picked() });
   assert.match(html, /No plan is made for P4 and P6: they are back since 4 Mar\. You can choose them again\./);
 });
+
+test('why "Leave out" was refused stays with the story that moved on, also when a filter hides it', () => {
+  const failed = (id, back = false) => picked([], { failed: { id, back, text: 'It <moved> on.' } });
+  // P2 is on the board meanwhile and P5 in a plan: no button, and the reason in the story.
+  for (const id of ['P2', 'P5']) {
+    const html = draw(choosable(), {}, { pick: failed(id) });
+    assert.match(html, /<div class="wide"><p id="pt-failed" tabindex="-1" role="alert"><strong>Not left out\.<\/strong> It &lt;moved&gt; on\.<\/p><\/div>/);
+    assert.equal(html.match(/id="pt-failed"/g).length, 1);
+    assert.doesNotMatch(html, new RegExp(`data-pt-leave="${id}"`));
+  }
+  const hidden = draw(choosable(), {}, { pick: failed('P2'), show: 'todo' });
+  assert.match(hidden, /<div class="not-read" id="pt-failed"[^>]*><p><strong>P2 was not left out\.<\/strong> It &lt;moved&gt; on\./);
+  // Brought back elsewhere meanwhile: the row under "Left out" is gone.
+  assert.match(draw(choosable(), {}, { pick: failed('P4', true) }), /Not brought back\./);
+  // With the button still there it stands under it, once.
+  assert.equal(draw(choosable(), {}, { pick: failed('P4') }).match(/id="pt-failed"/g).length, 1);
+  assert.doesNotMatch(draw(choosable(), {}, { pick: picked() }), /pt-failed/);
+});
+
+test('a story with a piece built keeps saying what is missing while it is in a plan', () => {
+  const html = draw(view({ epics: [epic('Orders', [planned({ missing: 'It prints, but shows the prices.' })])], gone: [], built: 0, total: 1 }), {}, { pick: picked() });
+  assert.match(html, /The product has a piece of this already/);
+  assert.match(html, /Still missing: It prints, but shows the prices\.<\/p><p>You asked for a plan on 4 Mar, and the architect is writing it\./);
+  assert.doesNotMatch(html, /Nothing yet/);
+});
