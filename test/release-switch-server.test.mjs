@@ -58,7 +58,7 @@ test('the demo: one starts on, a click turns another on and off, and production 
   assert.deepEqual(await release('winkel'), [409, 'Release by itself is off, so nothing was asked.']);
   assert.equal((await release('nowhere'))[0], 409);
   const card = (await (await fetch(`${base}/api/projects/demo`)).json()).releases.environments.find((e) => e.name === 'speeltuin');
-  assert.deepEqual([card.ask.record.by, card.ask.record.n, card.byNow.hold], ['you', 1, 'busy']);
+  assert.deepEqual([card.ask.record.by, card.ask.record.n, card.byNow.hold], ['you', 2, 'busy']);
   assert.ok(card.ask.record.tickets.length > 0);
   assert.equal(await click({ environment: 'proefdraai', on: true, at: '09:15' }), 200);
   const second = await autos();

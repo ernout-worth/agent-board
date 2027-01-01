@@ -109,6 +109,7 @@ for (const { id } of demo ? projects : []) {
 }
 // Asking a release (AB-314): all the server does for it stands here. It reads, and writes down that a release is asked.
 const releaseAsks = createReleaseAsks({ root: here, demo: Boolean(demo) });
+if (demo) for (const [environment, ask] of Object.entries(demo.releasesAsked)) await releaseAsks.change(demo.project.id, environment, (one, n) => ({ one: { ask: { ...ask, n } } }));
 const invented = (project) => (project.id === demo.project.id ? demo : demo.other(project.id)).github();
 /** What is known of a project without asking GitHub, or null before it was read. What was saved before this start doesn't count. */
 const lastRead = (project) => {
