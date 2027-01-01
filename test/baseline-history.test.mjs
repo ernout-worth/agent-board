@@ -581,6 +581,15 @@ async function settledPage(get) {
   throw new Error('The older versions were never read.');
 }
 const keptIn = (dir) => readFile(historyFile(dir, 'p'), 'utf8');
+/** The kept file once it holds `wanted`, or as it is after some seconds: the page has what was read before it is on disk. */
+async function keptWith(dir, wanted) {
+  let kept = '';
+  for (let i = 0; i < 200 && !wanted.test(kept); i++) {
+    if (i) await sleep(25);
+    kept = await keptIn(dir).catch((e) => (e.code === 'ENOENT' ? '' : Promise.reject(e)));
+  }
+  return kept;
+}
 
 test('the server gives the page the trend and no text of an older version, and asks once', async (t) => {
   const { fake, dir, get } = await board(t, onFake());
@@ -590,7 +599,7 @@ test('the server gives the page the trend and no text of an older version, and a
   assert.deepEqual([list.state, list.since, list.counts.forward], ['changed', '2026-01-12', 1]);
   assert.ok(!JSON.stringify(page).includes('Wording of an older text'));
   // Kept on this computer, so the next look and the next start ask nothing.
-  assert.match(await keptIn(dir), /Wording of an older text/);
+  assert.match(await keptWith(dir, /Wording of an older text/), /Wording of an older text/);
   await get();
   assert.deepEqual(await questions(fake), { versions: 1, texts: 1 });
 });
