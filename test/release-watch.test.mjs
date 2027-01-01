@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { board, sleep } from './board-on-fake.mjs';
 import { pull } from './fake-gh.mjs';
+import { runWatch } from './ports.mjs';
 
 const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `env/sandbox/`\n  - reports: deployments\n- `live`: x\n  - kind: production\n  - path: `env/live/`\n';
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -24,10 +25,6 @@ async function opened(t) {
   const b = await board(t, {
     start: { releases, head, prs: [release], deployments: [done], compare: { status: 'ahead', total: 1, shas: [head] } },
     refreshSeconds: 1,
-    prepare: async (dir) => {
-      const file = join(dir, 'src', 'release-switches.mjs');
-      await writeFile(file, (await readFile(file, 'utf8')).replace('export const BUILT = false;', 'export const BUILT = true;'));
-    },
   });
   // The command asks the board on the port of the settings.
   const config = JSON.parse(await readFile(join(b.dir, 'config.json'), 'utf8'));
@@ -51,7 +48,7 @@ async function opened(t) {
   };
   /** What `watch` hands out, or null when it has nothing and keeps waiting. */
   const watch = async (timeout = 20_000) => {
-    const { stdout } = await team(['watch', 'p'], { timeout });
+    const { stdout } = await runWatch(['p'], { cwd: b.dir, env: b.env, timeout, killSignal: 'SIGKILL' }).catch((e) => e);
     return stdout.trim() ? JSON.parse(stdout) : null;
   };
   return { b, team, card, state, until, watch };

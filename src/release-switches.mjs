@@ -9,8 +9,8 @@ import { ownRecord } from './own-record.mjs';
 import { Refused } from './requests.mjs';
 import { saveJson } from './store.mjs';
 
-/** Whether the board can do something with it yet. Until AB-315 opens it, nobody can turn it on for a real project. */
-export const BUILT = false;
+/** Whether the board can do something with it: open since AB-315, with a lead that does what is asked. */
+export const BUILT = true;
 export const FIRST_TIME = '07:00';
 export const RECORD = 'release-switches';
 

@@ -147,11 +147,13 @@ test('the server’s own rule refuses the rest, a document that was not read, an
   }
   await assert.rejects(turnOn(b, 'test', null), /has not read/);
   for (const request of [{}, { environment: 'test' }, { environment: 'test', on: 'yes' }, { environment: 'test', at: '24:00' }, { environment: 'test', on: true, at: '7:00' }]) await assert.rejects(b.set('p', request, usual), undefined, JSON.stringify(request));
-  assert.equal(BUILT, false);
+  assert.equal(BUILT, true);
   const real = createReleaseSwitches({ root: (await place(t)).root, atStart: ['p'] });
-  await assert.rejects(turnOn(real), /coming later/);
-  assert.equal((await real.look('p')).built, false);
-  assert.equal(await onOf(real), false);
+  await turnOn(real);
+  assert.equal(await onOf(real), true);
+  const unbuilt = createReleaseSwitches({ root: (await place(t)).root, atStart: ['p'], built: false });
+  await assert.rejects(turnOn(unbuilt), /coming later/);
+  assert.equal((await unbuilt.look('p')).built, false);
 });
 
 test('a kind that changes to production turns it off for good, and a document that can’t be read doesn’t', async (t) => {
