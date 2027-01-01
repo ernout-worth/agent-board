@@ -150,8 +150,8 @@ export const triesOf = (report) => (Array.isArray(report?.try) ? report.try.filt
 export const thingName = (brief, id) => `${brief ?? 'main'}/${id}`;
 
 /** What is wrong with `try`: what the user can try after this report. */
-function tryProblems(report, handingIn) {
-  if (report.try == null) return handingIn && report.brief != null ? ['"try" is missing: a report about a brief has the list, empty if there is nothing on a screen ("note" says why)'] : [];
+function tryProblems(report, needsTry) {
+  if (report.try == null) return needsTry && report.brief != null ? ['"try" is missing: a report about a brief has the list, empty if there is nothing on a screen ("note" says why)'] : [];
   if (!Array.isArray(report.try)) return ['"try" must be a list'];
   const p = report.try.length > 5 ? [`"try" has ${report.try.length} things; give at most five`] : [];
   const ids = new Set();
@@ -174,17 +174,19 @@ function tryProblems(report, handingIn) {
   return p;
 }
 
-/** What is wrong with `changed`: things of earlier reports that look or work differently now. `earlier` are those reports. */
+/** What is wrong with `changed`: things of earlier reports that look or work differently now. `earlier` are those reports;
+    null when the caller did not read them, and then only the form of a name is checked. */
 function changedProblems(report, earlier) {
   if (report.changed == null) return [];
   if (!Array.isArray(report.changed)) return ['"changed" must be a list'];
-  const known = new Set(earlier.flatMap((r) => triesOf(r).map((t) => thingName(r.brief, t.id))));
+  const known = earlier && new Set(earlier.flatMap((r) => triesOf(r).map((t) => thingName(r.brief, t.id))));
+  const named = (name) => (known ? known.has(name) : typeof name === 'string' && name.split('/').length === 2 && ID.test(name.split('/')[1]) && name.split('/')[0] !== '');
   const p = [];
   report.changed.forEach((change, i) => {
     const where = `Change ${i + 1} of "changed": `;
     if (!isObject(change)) return p.push(`Change ${i + 1} of "changed" is not an object`);
     for (const k of Object.keys(change)) if (!CHANGED_FIELDS.includes(k)) p.push(`${where}it has no field "${k}": only ${CHANGED_FIELDS.join(', ')}`);
-    if (!known.has(change.name)) p.push(`${where}"name" must be the full name of a thing in an earlier report, such as <brief>/<id>`);
+    if (!named(change.name)) p.push(`${where}"name" must be the full name of a thing in an earlier report, such as <brief>/<id>`);
     if (!Array.isArray(change.tickets) || !change.tickets.length || !change.tickets.every((t) => typeof t === 'string' && TICKET.test(t))) p.push(`${where}"tickets" must list the keys of the tickets, such as D2XY-12`);
     if (!filled(change.what)) p.push(`${where}"what" is missing`);
     else if (ADDRESS.test(change.what)) p.push(`${where}a text has a web address: never a full address`);
@@ -193,11 +195,11 @@ function changedProblems(report, earlier) {
 }
 
 /**
- * What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots, `earlier` the other reports.
- * `handingIn` is true when the tester hands the report in, and false for one that already lies there: that one may be from
- * before the list `try`, so its absence is nothing wrong then.
+ * What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots, `earlier` the other reports, if read.
+ * `needsTry` asks for the list `try` in a report about a brief. Off unless the caller asks: a report that lies there can be
+ * from before the list, and so can the one of a tester that is at work by the old form.
  */
-export function testReportProblems(report, { boardPort = 4317, folder, earlier = [], handingIn = true }) {
+export function testReportProblems(report, { boardPort = 4317, folder, earlier = null, needsTry = false }) {
   if (!isObject(report)) return ['The report is not a JSON object'];
   const p = [];
   const text = (o, k, where = '') => {
@@ -219,7 +221,7 @@ export function testReportProblems(report, { boardPort = 4317, folder, earlier =
   if (report.brief != null && report.asked != null) p.push('The report has both "brief" and "asked": fill in one and set the other to null');
   if (report.brief == null && report.asked == null) p.push('The report needs "brief" or "asked": what was tested');
 
-  p.push(...tryProblems(report, handingIn), ...changedProblems(report, earlier));
+  p.push(...tryProblems(report, needsTry), ...changedProblems(report, earlier));
 
   if (!Array.isArray(report.runs)) p.push('"runs" must be a list, empty if no command was run');
   else {

@@ -150,7 +150,8 @@ export async function readReady(root, id) {
   const found = await readJsonDir(dirOf(root, id), {
     match: /\.json$/,
     check: (r, name) => (isObject(r) && `${r.brief}.json` === name && Array.isArray(r.things) && r.things.every(isObject) ? null : 'is no list of what is ready'),
-    line: (name, why) => `The board can’t read data/${id}/ready/${name} (it ${why}).`,
+    // Not why: that can quote a piece of the file, and one may have been typed there by hand.
+    line: (name) => `The board can’t read data/${id}/ready/${name}, so what it says is ready doesn’t count.`,
     unread,
   });
   return { ready: Object.fromEntries(found.map(({ value }) => [value.brief, value])), unread };

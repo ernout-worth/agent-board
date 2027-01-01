@@ -256,23 +256,22 @@ const try0 = (change) => (r) => change(r.try[0], r);
 const copies = (r, n) => Array.from({ length: n }, (_, i) => ({ ...r.try[0], id: `thing-${i}` }));
 
 test('a report about a brief has the things to try, none to five; without a brief they may be left out', () => {
-  one((r) => delete r.try, /"try" is missing/);
-  one((r) => { r.try = null; }, /"try" is missing/);
+  for (const drop of [(r) => delete r.try, (r) => { r.try = null; }]) assert.match(problems(changed(drop), { needsTry: true }).join(), /"try" is missing/);
   one((r) => { r.try = {}; }, /"try" must be a list/);
   one((r) => { r.try = ['x']; }, /Thing 1 of "try" is not an object/);
   one((r) => { r.try = copies(r, 6); }, /has 6 things; give at most five/);
   for (const n of [0, 1, 5]) assert.deepEqual(problems(changed((r) => { r.try = copies(r, n); })), [], String(n));
-  assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'Test the cart.'; delete r.try; delete r.changed; })), []);
+  assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'Test the cart.'; delete r.try; delete r.changed; }), { needsTry: true }), []);
   assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'The main routes.'; })), []);
   one((r) => { r.brief = null; r.asked = 'The main routes.'; r.try = copies(r, 6); }, /give at most five/);
 });
 
-test('a report that already lies there never fails on a list it has not; handing one in asks for "try"', () => {
+test('a report of the old form is refused nowhere; only a caller that asks for "try" misses it', () => {
   const old = changed((r) => { delete r.try; delete r.changed; });
-  assert.deepEqual(problems(old, { handingIn: false }), []);
-  for (const over of [{}, { handingIn: true }]) assert.match(problems(old, over).join(), /^"try" is missing/);
-  // Reading still says what is wrong in a list that is there.
-  assert.match(problems(changed(try0((t) => { t.password = 'x'; })), { handingIn: false }).join(), /has no field "password"/);
+  for (const over of [{}, { needsTry: false }]) assert.deepEqual(problems(old, over), []);
+  assert.match(problems(old, { needsTry: true }).join(), /^"try" is missing/);
+  // A list that is there is checked all the same.
+  assert.match(problems(changed(try0((t) => { t.password = 'x'; }))).join(), /has no field "password"/);
 });
 
 test('each thing to try has its fields and no other', () => {
@@ -310,6 +309,9 @@ test('a change names a thing of an earlier report, its tickets and what is diffe
   one((r) => { r.changed = 'x'; }, /"changed" must be a list/);
   one((r) => { r.changed = [null]; }, /Change 1 of "changed" is not an object/);
   for (const none of [[], null, undefined]) assert.deepEqual(problems(changed((r) => { r.changed = none; })), []);
+  // A caller that did not read the earlier reports checks only the form of a name.
+  assert.deepEqual(problems(changed((r) => { r.changed[0].name = 'other/anything'; }), { earlier: null }), []);
+  for (const name of [undefined, 'anything', '/x', 'a/b/c', 'a/Not Ok']) assert.match(problems(changed((r) => { r.changed[0].name = name; }), { earlier: null }).join(), /full name/, String(name));
 });
 
 test('every mistake has its own line', () => {

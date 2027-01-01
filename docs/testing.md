@@ -46,13 +46,6 @@ Zo'n test gaat meestal uit van iets dat niet overal hetzelfde is: hoe breed de l
 
 Faalt er een, zoek dan de oorzaak en zeg of de fout in de test of in de pagina zit. Zit die in de pagina, dan komt er een test die haar elke keer laat zien, bijvoorbeeld met een lager venster of een vertraagde processor. Laat een gefaalde test niet vanzelf nog eens lopen, en maak niet alleen de wachttijd langer.
 
-## Try it yourself
-Dit is voor de gebruiker zelf; de tester volgt `## Start`. Op deze computer, met dezelfde demo als bij `## Start`. De gegevens zijn verzonnen.
-
-- where: this computer
-- start: `npm run demo`
-- address: http://127.0.0.1:4318
-
 ## Never
 - 127.0.0.1:4317: het echte bord van de gebruiker, met echte projecten.
 - `npm start`: dat start het echte bord.

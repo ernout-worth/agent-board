@@ -110,13 +110,15 @@ test('a second time replaces what was there, and a broken file gives one line an
   await saveReady(root, 'p', made(ready([yes, no])));
   await saveReady(root, 'p', made(ready([yes])));
   await mkdir(join(root, 'data', 'p', 'ready'), { recursive: true });
-  await writeFile(join(root, 'data', 'p', 'ready', 'half.json'), '{ half');
+  await writeFile(join(root, 'data', 'p', 'ready', 'half.json'), '{ "keptIn": Invented-pass-7 }');
   await writeFile(join(root, 'data', 'p', 'ready', 'other.json'), JSON.stringify({ brief: 'gift', things: [] }));
   const found = await readReady(root, 'p');
   assert.deepEqual(Object.keys(found.ready), ['gift']);
   assert.deepEqual(found.ready.gift.things, [yes]);
   assert.equal(found.unread.length, 2);
   assert.match(found.unread[0], /data\/p\/ready\/half\.json/);
+  // A damaged file shows no piece of what is in it.
+  assert.doesNotMatch(found.unread.join(), /Invented|pass-7|keptIn/);
 });
 
 test('what still has nothing noted: nothing, all, a newer report, and this computer', () => {
