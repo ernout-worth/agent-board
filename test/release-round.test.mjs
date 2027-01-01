@@ -282,6 +282,31 @@ test('where an environment stands: going, asked again, and what stands still', (
   assert.equal(of([old], { ask: asked({ note: 'The build machine is busy.' }) }).again, false);
 });
 
+test('an older release that goes on holds all three, also next to a newer one that is done or failed', () => {
+  for (const newer of ['SUCCESS', 'FAILURE']) {
+    const standing = standingOf({ reports: true, takes: 30, deployments: [deployment(1, 'IN_PROGRESS', iso(3, 6, 55)), deployment(2, newer, iso(3, 6, 58))], rows: [], readAt: at(3, 7), now: at(3, 7) });
+    assert.deepEqual([standing.going, holds({ standing })], [true, ['busy', 'busy', 'busy']], newer);
+  }
+});
+
+test('an ask that has not begun holds the daily moment and the lead, and not your click', () => {
+  const standing = standingOf({ ask: asked({ at: iso(3, 6) }), reports: true, takes: 30, deployments: [old], rows: [], readAt: at(3, 7), now: at(3, 7) });
+  assert.equal(standing.progress.stage, 'not-begun');
+  assert.deepEqual(holds({ standing }), ['busy', null, 'busy']);
+});
+
+test('a release that ended in a way that is not known stands still', () => {
+  const standing = standingOf({ reports: true, takes: 30, deployments: [deployment(1, 'INACTIVE', iso(3, 6))], rows: [], readAt: at(3, 7), now: at(3, 7) });
+  assert.deepEqual([standing.stands, holds({ standing })], ['unknown', ['stands', null, 'stands']]);
+});
+
+test('a second look at a late moment keeps the time until which the board looks', () => {
+  const first = due(at(3, 8));
+  const again = due(at(3, 9), { kept: outcomeOf(first, 'running', at(3, 8)) });
+  assert.deepEqual([first.late, again.until, again.first], [true, first.until, first.first]);
+  assert.equal(due(at(3, 10, 30), { kept: outcomeOf(again, 'running', at(3, 9)) }).expired, true);
+});
+
 test('an ask names the newest deployment, or without reports the newest build', () => {
   const made = makeAsk({ n: 3, by: 'daily', now: at(3, 9), reports: true, deployments: [old, deployment(9, 'SUCCESS', iso(2, 7))], moment: iso(3, 7), late: true, commit: sha('1'), tickets: [] });
   assert.deepEqual([made.n, made.by, made.at, made.after, made.late, made.moment], [3, 'daily', iso(3, 9), 9, true, iso(3, 7)]);

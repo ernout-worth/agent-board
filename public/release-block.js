@@ -191,12 +191,38 @@ export function buildWordHtml(release, now) {
 /** The next daily moment in words: today or tomorrow. */
 const momentWords = (next, now) => `${dayOf(next) === dayOf(now) ? 'today' : 'tomorrow'} at ${clock(next)}`;
 
-/** Why nothing is asked, or what comes next: the words in the block "By itself". */
-function holdWords({ hold, at, next, reports, moment, checksUrl, stands, again, waits }, now) {
+/** The id of one part of the block "By itself" of an environment. A name can have a space, and an id can't. */
+export const partId = (env, part) => `rs-${encodeURIComponent(env)}-${part}`;
+
+/** Why nothing went at a daily moment, for a card that no longer holds by that reason. */
+const WENT_WHY = {
+  busy: 'a release was asked or going on then',
+  nothing: 'there was nothing new then',
+  fails: 'the tests of the main branch failed then',
+  running: 'the tests of the main branch were not done then',
+  'tests-unknown': 'GitHub could not say then whether the tests pass',
+  'news-unknown': 'what was new could not be read then',
+  stands: 'the release before had not got through then',
+  clock: 'the clock of this computer stood wrong then',
+};
+
+/** Why nothing is asked, or what comes next: the words in the block "By itself", with what came of today’s moment. */
+function holdWords(view, now) {
+  const { hold, moment, stands, again } = view;
+  const words = nowWords(view, now);
+  if (moment?.result !== 'held' || dayOf(now) !== dayOf(moment.moment) || !WENT_WHY[moment.why]) return words;
+  // Some of the words of now name the moment themselves.
+  const named = (moment.why === hold && ['nothing', 'fails', 'tests-unknown', 'news-unknown'].includes(hold))
+    || (moment.why === 'stands' && !hold && !again && stands && stands !== 'quiet');
+  return named ? words : `Nothing went today at ${clock(moment.moment)}, because ${WENT_WHY[moment.why]}. ${words}`.trim();
+}
+
+function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again, waits }, now) {
   const today = moment && moment.result !== 'asked' && dayOf(now) === dayOf(moment.moment);
   const went = today && moment.result === 'held' && moment.why === hold ? `Nothing went today at ${clock(moment.moment)}` : null;
   const then = next ? ` Next try: ${momentWords(next, now)}.` : '';
-  const looks = today && moment.result === 'waiting' && now < Date.parse(moment.until) ? ` The board looks again until ${clock(moment.until)}.` : then;
+  // A moment that is still waited for goes by its time, which can be the day after it.
+  const looks = moment?.result === 'waiting' && now < Date.parse(moment.until) ? ` The board looks again until ${clock(moment.until)}.` : then;
   if (hold === 'paused') return `On pause: nothing is asked, also not at ${esc(at)}. It goes on at the first daily moment after Play.`;
   if (hold === 'busy') return `One release at a time. The button comes back when this one is ${reports ? 'done' : 'merged'}.`;
   if (hold === 'nothing') return `Nothing new since the last release${went ? `, so ${went[0].toLowerCase()}${went.slice(1)}` : ''}.${next ? ` Next: ${momentWords(next, now)}.` : ''}`;
@@ -224,12 +250,12 @@ function holdWords({ hold, at, next, reports, moment, checksUrl, stands, again, 
  * again at the click.
  */
 export function releaseNowHtml(name, view, { now, busy = false }) {
-  const id = `rs-${name}-why`;
+  const id = partId(name, 'why');
   const words = view.notice ? '' : holdWords(view, now);
   const why = view.notice ? `<p class="notice" id="${esc(id)}" role="alert">${esc(view.notice)}</p>` : words ? `<p id="${esc(id)}">${words}</p>` : '';
   const none = view.checks === 'none' ? '<p class="muted">GitHub runs no tests on the main branch. The project’s own checks decide.</p>' : '';
   const held = Boolean(view.notice || view.hold);
   const skipped = view.moment?.why === 'no-record' && now - Date.parse(view.moment.moment) < 86_400_000 ? `<p class="muted">The board has no record of the daily moment of ${esc(timeWords(view.moment.moment, now))}, so it asked nothing then.</p>` : '';
   const attrs = `${held || busy ? ' disabled' : ''}${held && why ? ` aria-describedby="${esc(id)}"` : ''}`;
-  return `${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(`rs-${name}-release`)}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
+  return `${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
 }

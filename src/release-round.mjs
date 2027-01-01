@@ -84,7 +84,7 @@ export function progressOf(ask, { deployments, rows, now }) {
 
 /**
  * Where an environment stands: { progress, going, open, again, stands }. `going`: a release waits or goes on, also one
- * from outside the board. `open`: asked and not begun. `again`: not begun and no reason of the lead, so your click may
+ * from outside the board, also an older one next to a newer one. `open`: asked and not begun. `again`: not begun and no reason of the lead, so your click may
  * ask anew. `stands`: 'failed', 'quiet' or 'unknown' when the last one did not get there, else null. `readAt` is when
  * the deployments were read: quiet is judged at that moment.
  */
@@ -92,7 +92,10 @@ export function standingOf({ ask, reports, takes = TAKES, deployments, readAt, r
   const progress = progressOf(ask, { deployments, rows, now });
   const newest = reports ? newestFirst(deployments)[0] : null;
   const release = newest ? releaseOf(newest, { takes, at: readAt ?? now }) : null;
-  const going = Boolean(release && (release.state === 'going' || release.state === 'waiting') && !release.quiet);
+  const going = reports && newestFirst(deployments).some((d) => {
+    const one = releaseOf(d, { takes, at: readAt ?? now });
+    return (one.state === 'going' || one.state === 'waiting') && !one.quiet;
+  });
   const open = progress.stage === 'asked' || progress.stage === 'not-begun';
   const stands = !release ? null : release.quiet ? 'quiet' : release.state === 'failed' || release.state === 'unknown' ? release.state : null;
   return { progress, going, open, again: progress.stage === 'not-begun' && !ask.note, stands };

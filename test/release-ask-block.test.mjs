@@ -52,6 +52,13 @@ test('begun: what the project reports, with who asked, or that the board did not
 test('every text from outside is shown as text', () => {
   const html = block('not-begun', { note: '<img src=x>', reason: '<b>' });
   assert.doesNotMatch(html, /<img|<b>/);
+  // The lead's reason stands at "asked".
+  const reason = block('asked', { by: 'lead', reason: '<b>' });
+  assert.match(reason, /&lt;b&gt;/);
+  assert.doesNotMatch(reason, /<b>/);
+  const button = releaseNowHtml('<b>', view({ notice: '<img src=x>' }), { now });
+  assert.match(button, /data-env="&lt;b&gt;"/);
+  assert.doesNotMatch(button, /<img|<b>/);
 });
 
 const view = (more = {}) => ({ hold: null, at: '07:00', next: at(4, 7), reports: true, checks: 'pass', ...more });
@@ -105,4 +112,23 @@ test('the card says “looks again” only until that time, and names a moment t
   const skipped = { moment: { moment: at(3, 7), result: 'held', why: 'no-record' } };
   assert.match(text(now7(skipped)), /The board has no record of the daily moment of today at 07:00, so it asked nothing then\./);
   assert.doesNotMatch(releaseNowHtml('sandbox', view(skipped), { now: Date.parse(at(4, 8)) }), /no record/);
+});
+
+test('what came of today’s moment stays on the card when its reason is over, and a wait goes by its time', () => {
+  const at7 = (why) => ({ moment: { moment: at(3, 7), result: 'held', why } });
+  assert.equal(text(now7(at7('fails'))), 'Nothing went today at 07:00, because the tests of the main branch failed then. Next: tomorrow at 07:00, with what is new by then. Release now');
+  for (const why of ['running', 'busy', 'clock', 'nothing', 'stands', 'tests-unknown', 'news-unknown']) assert.match(text(now7(at7(why))), /^Nothing went today at 07:00, because /, why);
+  assert.match(text(now7({ ...at7('fails'), hold: 'busy' })), /failed then\. One release at a time\./);
+  // Said once, and not about the day before.
+  for (const more of [held('fails'), held('nothing'), { ...at7('stands'), stands: 'failed' }]) assert.equal(text(now7(more)).split('today at 07:00').length, 2);
+  assert.doesNotMatch(releaseNowHtml('sandbox', view(at7('fails')), { now: Date.parse(at(4, 8)) }), /Nothing went/);
+  // Asked late at night for the moment of the evening before: the board still looks.
+  const waiting = { hold: 'running', next: at(3, 23, 30), moment: { moment: at(2, 23, 30), result: 'waiting', why: 'running', until: at(3, 10) } };
+  assert.match(text(releaseNowHtml('sandbox', view(waiting), { now: Date.parse(at(3, 8)) })), /The board looks again until 10:00\./);
+});
+
+test('a name with a space ties the reason to the button', () => {
+  const html = releaseNowHtml('my sandbox', view({ hold: 'busy' }), { now });
+  assert.match(html, /<p id="rs-my%20sandbox-why">/);
+  assert.match(html, /id="rs-my%20sandbox-release".* aria-describedby="rs-my%20sandbox-why"/);
 });

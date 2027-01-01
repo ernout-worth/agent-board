@@ -1,7 +1,7 @@
 // The block "By itself" on the card of an environment on Releases (AB-313): the switch "Release by itself" with its time,
 // the question before it goes on, and why there is no switch. The server decides who can have it (src/release-switches.mjs).
 import { esc } from './markdown.js';
-import { releaseNowHtml } from './release-block.js';
+import { partId as idOf, releaseNowHtml } from './release-block.js';
 import { count } from './releases-view.js';
 import { $, keeps, load, render, route, sinceText, state } from './shared.js';
 
@@ -12,7 +12,6 @@ export const switchState = (project) => (chosen.project === project ? chosen : {
 // A question that is open or a time that is half typed is lost by a reload.
 keeps(() => Boolean(chosen.asking || chosen.editing || chosen.busy));
 
-const idOf = (env, part) => `rs-${env}-${part}`;
 const hhmm = (date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 /** What a typed time means for today, or that it is not a time. */
 export function timeHint(typed, now = Date.now()) {
