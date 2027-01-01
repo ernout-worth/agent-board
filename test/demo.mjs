@@ -814,6 +814,23 @@ function lanternProject() {
   };
 }
 
+/** A seventh, where only the tester reports bugs: its repository is public, so Team does not compare them (AB-337). */
+function kioskProject() {
+  const repo = 'example/kiosk';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'kiosk', name: 'Kiosk', code: 'K10S', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+    },
+  };
+}
+
 /** At the start one point has its ticket and one is with the lead (AB-72). */
 const demoPoints = () => [
   { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
@@ -830,6 +847,7 @@ export function demoProject() {
   const library = libraryProject();
   const planner = plannerProject();
   const lantern = lanternProject();
+  const kiosk = kioskProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -945,7 +963,7 @@ export function demoProject() {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern, kiosk].find((p) => p.project.id === id),
     // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
     // The reviewer of 435 is not: with auto-merge on that one says so.
     prove: (cards) => {
@@ -961,7 +979,7 @@ export function demoProject() {
     // And only there the board wrote down when its tickets changed column (AB-130).
     turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project, kiosk.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },
@@ -1152,6 +1170,9 @@ export function demoProject() {
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
         // An epic whose tickets are not listed yet, so its brief has no numbers.
         issue(194, 'DEMO · Opening hours', { labels: ['epic'], body: 'The tickets follow.' }),
+        // Finished days ago, so Board leaves it out until you ask for it (AB-339).
+        issue(941, 'DEMO · Invoices', { labels: ['epic'], body: '## Basics\n\n- [ ] #942\n- [ ] #943' }),
+        ...['Invoice as PDF', 'Number the invoices'].map((name, i) => issue(942 + i, `DEMO-${942 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (4 + i)) })),
         // A small epic that is under way with nothing to review, for the line "Now" of its brief.
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),

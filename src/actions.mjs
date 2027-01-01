@@ -133,7 +133,8 @@ export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-repo
  * Why the board doesn't merge this pull request by itself: [{ id, text }]. Empty means it may (D76). Pure: everything it goes by is given.
  * `text` is the sentence on the board, `id` a fixed name. In doubt there is always a reason. The button goes by `mergeBlocks` alone.
  * `cards` are all cards of the board: a pull request can stand on more than one. `goesBack` says auto-fix sends it to the coder,
- * `attempts` are its attempts of auto-fix as saved, `pause` is that of the project, `environments` those of docs/releases.md.
+ * `attempts` are its attempts of auto-fix as saved, `pause` is that of the project, `environments` those of docs/releases.md,
+ * with the items there that are no environment but have a path.
  * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` and `largeSeen` are the numbers of the tickets
  * that were ever sensitive or large, `tried` is what the board tried on this commit (src/auto.mjs), and `again` why its last look could not go on: that one alone
  * does not keep it from trying again (`mayMerge`). `main` is what `mainBlock` gave.
@@ -221,7 +222,12 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
 
   if (/^[ \t>*_-]*Built from\b[*_]*:/im.test(pr.body ?? '')) add('build', 'This is a build: it rolls out.');
   const files = (pr.files ?? []).map(plainPath);
-  for (const env of environments) if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
+  // A path the board can't read as one folder, and the whole repository, count as every file (AB-335).
+  for (const env of environments) {
+    if (env.odd || (env.path != null && plainPath(env.path) === '')) {
+      if (files.length) add('environment', `The board can't read the path of ${env.name} as one folder, so this may roll out.`);
+    } else if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
+  }
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
   const named = [card, ...same].some((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy) || namesMergingRules(c.largeWhy)) || (rulesSeen ?? []).some((n) => numbers.has(n));
   const owners = files.some((f) => f.split('/').at(-1).toLowerCase() === 'codeowners');

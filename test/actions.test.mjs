@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord, MERGING_FILES, reviewedInstructions } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { mergeArgs } from '../src/github.mjs';
+import { releasesOf } from '../src/releases.mjs';
 import { issue, pull, session } from './demo.mjs';
 
 const pr = (over) => pull(5, 'A-1 · One', { closes: [1], ...over });
@@ -214,6 +215,37 @@ test('the message after "My review is done" names the accounts whose words count
   assert.match(of(['the-owner', 'a-friend']), /^Only what these accounts wrote counts as the user's: the-owner, a-friend\. Look at who wrote each review and each comment\.$/m);
   assert.match(of([]), /could not read which account is the user’s\. Ask the user/);
   assert.match(of(undefined), /could not read which account/);
+});
+
+/** Why a pull request with these files waits, with this docs/releases.md as the server reads it. */
+const heldFor = (items, files) => {
+  const { environments, unreadable = [] } = releasesOf({ repo: 'o/r', doc: { text: `## Environments\n${items.join('\n')}\n` } });
+  return autoMergeBlocks(card({}, { files }), { ...given, environments: [...environments, ...unreadable] }).filter((b) => b.id === 'environment').map((b) => b.text);
+};
+const shop = (...lines) => ['- `shop`: invented', ...lines.map((l) => `  - ${l}`)];
+const unreadable = (name) => `The board can't read the path of ${name} as one folder, so this may roll out.`;
+
+test('a path of an environment that is not one plain folder holds every pull request', () => {
+  const ways = [['path: /'], ['path: `/`'], ['path: .'], ['path: `./`'], ['path: `live/`', 'path: `deploy/`'], ['path: `live/`, `deploy/`'], ['path: `deploy/` (the shop)'], ['path: `deploy/a/../b/`'], ['path: `deploy/./b/`'], ['path: `deploy/.`'],
+    ['path: `deploy//b/`'], ['path: `deploy/**`'], ['path: [deploy](deploy/)']];
+  for (const lines of ways) assert.deepEqual(heldFor(shop(...lines), ['src/a.js']), [unreadable('shop')], lines.join(' and '));
+  // Without a changed file there is nothing that could roll out.
+  assert.deepEqual(heldFor(shop('path: `deploy/**`'), []), []);
+});
+
+test('a list item that is no environment but has a path holds as an environment does', () => {
+  const stray = (path) => ['- The shop for customers', `  - path: ${path}`];
+  assert.deepEqual(heldFor(stray('`deploy/`'), ['deploy/x.yaml']), ['It changes the path of The shop for customers: that rolls out.']);
+  assert.deepEqual(heldFor(stray('`deploy/`'), ['src/a.js']), []);
+  assert.deepEqual(heldFor(stray('`deploy//`'), ['src/a.js']), [unreadable('The shop for customers')]);
+});
+
+test('a path written as one plain folder holds only what touches it', () => {
+  for (const path of ['path: deploy', 'path: `deploy/`', 'path: ./deploy', 'path: /deploy/', 'path: `apps/my-shop_2.0/`']) {
+    const folder = /(apps[^`]*|deploy)/.exec(path)[1].replace(/\/$/, '');
+    assert.deepEqual(heldFor(shop(path), [`${folder}/x`]), ['It changes the path of shop: that rolls out.'], path);
+    assert.deepEqual(heldFor(shop(path), ['src/a.js']), [], path);
+  }
 });
 
 test('every file on the list of those that decide about merging exists', async () => {

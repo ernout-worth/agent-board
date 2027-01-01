@@ -53,6 +53,15 @@ test('when nothing is clearly different it says why, and nothing about what was 
   assert.equal(said('unmeasured', 'unmeasured', 'fewer', 'same', 'few'), 'Fewer tickets had to go back to the coder. The rest is about the same, or not measured yet.');
 });
 
+test('bugs that only the tester reports say why they are not compared, without a colour', () => {
+  const page = html(['same', 'same', 'same', 'same', 'tester']);
+  assert.match(words(page), /Bugs found Not compared: the tester finds more when they test more$/);
+  assert.match(page, /<span class="tm-verdict">Not compared: /);
+  assert.equal(said('same', 'same', 'same', 'same', 'tester'), 'About the same as the 14 days before, as far as it was measured.');
+  assert.equal(said('more', 'same', 'same', 'same', 'tester'), 'Work waits longer than before, most of all for you. The rest is about the same, or not measured yet.');
+  assert.match(STANDS_COUNTED, /The tester’s bugs are not compared, because the tester finds more when they test more\./);
+});
+
 test('every mark has its words, findings have no colour, and each line links to its block', () => {
   const page = html(['more', 'fewer', 'same', 'more', 'few']);
   assert.match(words(page), /Next to the 14 days before Waiting ▲ Clearly longer Merge conflicts ▼ Clearly fewer Repair rounds = About the same Findings in reviews ▲ Clearly more Bugs found Too few to compare/);

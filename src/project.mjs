@@ -89,7 +89,7 @@ export function setAutoMerge(cards, { on, position, own, specialist, fixing, pau
   for (const card of cards.filter((c) => c.column === 'review' && c.pr)) {
     if (onMain?.failing) card.mainFails = `A check on ${main.name} fails.`;
     const { number } = card.pr;
-    const facts = { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
+    const facts = { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: [...(releases?.environments ?? []), ...(releases?.unreadable ?? [])], round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
       sensitiveSeen: merging.sensitive, largeSeen: merging.large, own, specialist, rulesSeen: merging.rules, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain };
     const blocks = (at) => autoMergeBlocks(card, { ...facts, position: at });
     // `goes`: whether it would merge on each position, for the question before a wider one. As `mayMerge`: `again` alone holds nothing.
