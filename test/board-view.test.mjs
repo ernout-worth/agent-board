@@ -598,7 +598,9 @@ test('an epic whose last ticket was done three days ago is not drawn, and the ti
 });
 
 test('an epic with a ticket finished yesterday, or one in Ready, is drawn', () => {
-  for (const other of [card(2, 'done', { epic: 10, movedAt: daysAgo(1) }), card(2, 'ready', { epic: 10 })]) {
+  // Without that ticket it is off the board.
+  assert.deepEqual(lanesIn(view_(withFinished([old(1, { epic: 10 })]))), ['11 open']);
+  for (const other of [card(2, 'done', { epic: 10, movedAt: daysAgo(1) }), card(2, 'ready', { epic: 10 }), card(2, 'ready', { epic: 10, movedAt: daysAgo(9) })]) {
     const html = view_(withFinished([old(1, { epic: 10 }), other]));
     assert.ok(lanesIn(html).some((l) => l.startsWith('10')), other.column);
     assert.equal(box(html), null);
@@ -616,15 +618,21 @@ test('ticked, the finished epics stand last and closed; without one there is no 
 
 test('with the finished epic chosen, the column Done, a part or "Needs you", its tickets are not hidden', () => {
   const d = withFinished();
+  assert.equal(box(view_(d))[2], '1', 'with nothing chosen it is hidden');
   for (const over of [{ epic: '10' }, { column: 'done' }]) {
     const html = view_(d, over);
     assert.deepEqual(keys(html.split('class="more"')[1] ?? ''), ['A-1', 'A-2'], JSON.stringify(over));
     assert.equal(box(html), null);
   }
+  const byPart = shop([old(1, { epic: 10, parts: parts('Cart') }), card(3, 'building', { epic: 11, parts: parts('Cart') })], { epics: [epic(10, 'Long done'), epic(11, 'At work')] });
+  assert.equal(box(view_(byPart))[2], '1');
+  assert.deepEqual(lanesIn(view_(byPart, { part: 'm:Cart' })), ['11 open', '10 open']);
+  assert.equal(box(view_(byPart, { part: 'm:Cart' })), null);
 });
 
 test('with only finished epics the board is not empty, and has no tick box', () => {
   const d = project({ epics: [epic(10, 'Long done')], cards: [old(1, { epic: 10 })] });
+  assert.deepEqual(lanesIn(view_({ ...d, cards: [...d.cards, card(2, 'ready')] })), ['none open'], 'next to other work it is hidden');
   const html = view_(d);
   assert.deepEqual(lanesIn(html), ['10 open']);
   assert.equal(box(html), null);
