@@ -172,7 +172,8 @@ function untilText(items, today) {
   return `${later.length ? `the first ${words}` : words} ${esc(day(first))}`;
 }
 
-const pastMark = (n) => (n ? markHtml('later', `${n} to check again`) : '');
+/** With the space before it, so a summary without one reads as it did. */
+const pastMark = (n) => (n ? ` ${markHtml('later', `${n} to check again`)}` : '');
 
 /** The items of a baseline or of one group: what is open first, and the rest folded. */
 function itemsHtml(d, b, items, id, ui) {
@@ -190,7 +191,7 @@ function itemsHtml(d, b, items, id, ui) {
       inside = [...places].map(([where, at], i) => {
         const due = at.filter((x) => counted(b, x));
         const past = due.filter((x) => dueOf(x, b.today)?.past).length;
-        return `<details class="sub"${foldOf(`${id}:${name}-${i}`, ui)}><summary><strong>${esc(plain(where))}</strong> <span class="count">${at.length}</span> ${pastMark(past)} <span class="muted">${untilText(at, due.length ? b.today : undefined)}</span></summary>${rowsHtml(d, b, at)}</details>`;
+        return `<details class="sub"${foldOf(`${id}:${name}-${i}`, ui)}><summary><strong>${esc(plain(where))}</strong> <span class="count">${at.length}</span>${pastMark(past)} <span class="muted">${untilText(at, due.length ? b.today : undefined)}</span></summary>${rowsHtml(d, b, at)}</details>`;
       }).join('');
     }
     return `<details class="sub"${foldOf(`${id}:${name}`, ui)}><summary>${markOf(outcome)} <strong>${n}</strong> <span class="muted">${said}</span></summary>${inside}</details>`;
@@ -249,7 +250,7 @@ function compared(d, b, l, i, ui, trend) {
     groups.length ? `<h3>${many(groups.length, 'group')} <span class="muted">What is open stands first in each.</span></h3><div class="gs">${groups.map((g) => {
       const own = countsOf(g.items);
       const past = again.past.filter((x) => x.group === g.name);
-      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, past)} ${countsHtml(own)} ${pastMark(past.length)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
+      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, past)} ${countsHtml(own)}${pastMark(past.length)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
     }).join('')}</div>` : '',
     https(l.url) ? `<p class="muted">${out(l.url, 'Open the list')}</p>` : '',
   ].join('');
