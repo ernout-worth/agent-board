@@ -4,8 +4,10 @@
 // A `base` is what is known of a project: { releases, reports, prs, main, unread } as a reading holds them, `main` with
 // its last merge. `ports`: `last(project)` gives the last reading as a base without asking GitHub, or null;
 // `fresh(project, base)` reads once more just before an ask; `compare(project, from, to)` gives { status, shas, total }
-// or null; `cards(project)` those of the board; `asked(project, name, ask)` hears of a new ask.
-import { askRelease, clickSwitch, tendRelease } from './release-asks.mjs';
+// or null; `cards(project)` those of the board; `asked(project, name, ask)` hears of a new ask; `notes(project)`, when
+// there is one, gives what the lead said, as `readReleaseNotes` does.
+import { askRelease, clickSwitch, tendRelease, withNote } from './release-asks.mjs';
+import { warnStands } from './release-notes.mjs';
 import { checksOf, dueMoment, holdOf, newsOf, sinceCommit, standingOf } from './release-round.mjs';
 import { reportingEnvironments, ticketsAlong } from './release-reports.mjs';
 import { askedEnvironments, releasesOf } from './releases.mjs';
@@ -69,6 +71,9 @@ export const questionOf = (base) => ({ paths: askedEnvironments(base.releases.do
 
 export function createAsking({ switches, pauses, asks, ports, now = Date.now }) {
   const unwritten = new Map(); // project and environment -> { until: when the daily moment is tried again, words for the card }
+  const notesOf = async (project) => (await ports.notes?.(project)) ?? { environments: {}, notice: null };
+  const noteOn = (notes, name) => (Object.hasOwn(notes.environments, name) ? notes.environments[name] : {});
+
   /** The facts with what is new: since the last release, by one compare. */
   async function complete(project, base, name) {
     const facts = factsOf(base, name, now());
@@ -99,9 +104,10 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
     }
     const { compare, since, ...facts } = await complete(project, read, name);
     const tickets = facts.unread ? null : await ticketsOf(project, read, name, compare, since);
+    const { note } = noteOn(await notesOf(project), name);
     let done;
     try {
-      done = await askRelease({ pauses, switches, asks, id: project.id, environment: name, by, facts: { ...facts, tickets }, now: now() });
+      done = await askRelease({ pauses, switches, asks, id: project.id, environment: name, by, facts: { ...facts, tickets, note }, now: now() });
     } catch (e) {
       if (!e.code) throw e;
       console.error(`The board could not write down that a release of ${project.id} is asked:`, e.message);
@@ -179,6 +185,7 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
       if (!releases?.environments.length) return releases;
       const kept = await asks.look(project.id);
       const pause = await pauses.look(project.id);
+      const notes = await notesOf(project);
       const environments = [];
       for (const env of releases.environments) {
         const on = Boolean(env.auto?.on);
@@ -188,13 +195,15 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
           continue;
         }
         const { news, compare, since, ...facts } = await complete(project, base, env.name);
-        const standing = standingOf({ ...facts, ask: one?.ask, now: now() });
+        const { note, warn } = noteOn(notes, env.name);
+        const record = withNote(one?.ask, note);
+        const standing = standingOf({ ...facts, ask: record, now: now() });
         const hold = facts.unread && !pause.paused ? 'news-unknown' : holdOf({ on, paused: pause.paused, standing, news, checks: facts.checks }, 'you');
         const failed = unwritten.get(`${project.id}/${env.name}`);
         environments.push({
           ...env,
           // Before anything is read nobody knows how far an ask is, nor whether the project reports.
-          ...(base && { ask: { record: one?.ask, progress: standing.progress, reports: facts.reports } }),
+          ...(base && { ask: { record, progress: standing.progress, reports: facts.reports } }),
           ...(on && {
             byNow: {
               hold,
@@ -206,6 +215,10 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
               moment: one?.moment,
               stands: standing.stands,
               again: standing.again,
+              noted: standing.noted,
+              warn: warnStands(warn, { ...facts, now: now() }) ? warn.text : undefined,
+              // The lead’s file holds nothing back, so this says so beside a button that works.
+              unreadNotes: notes.notice ?? undefined,
               waits: env.auto.waits,
               notice: kept.notice,
               // Until the next try. The button stays: a click tries again.
