@@ -5,8 +5,11 @@ import { waitingOf } from '../public/decision.js';
 // board.js and app.js's page are not here: just enough to keep what board.js listens to, so a test can click.
 const listeners = {};
 const stored = new Map();
-const view = { addEventListener: (name, fn) => (listeners[name] = fn), querySelectorAll: () => [] };
-globalThis.document = { getElementById: (id) => (id === 'view' ? view : { focus() {} }) };
+// board.js listens more than once to some events: a test reaches all of them, as the page does.
+const view = { querySelector: () => null, addEventListener: (name, fn) => { const before = listeners[name]; listeners[name] = before ? (e) => { before(e); return fn(e); } : fn; }, querySelectorAll: () => [] };
+const onScreen = { focus() {}, getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }), scrollIntoView() {} };
+globalThis.document = { getElementById: (id) => (id === 'view' ? view : id === 'merged' ? null : onScreen) };
+globalThis.innerHeight = 900;
 globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
 globalThis.location = { hash: '' };
 const windowListeners = {};
@@ -672,4 +675,130 @@ test('a tick on "Show finished epics" is kept for that project, with what is fol
   assert.equal(stored.get('epic:demo'), undefined, 'it is not the choice of an epic');
   listeners.change({ target: { id: 'finished-epics', checked: false } });
   assert.equal(JSON.parse(stored.get('lanes:demo'))['board/finished'], false);
+});
+
+/* The buttons of priority (AB-209). */
+
+const press = (dataset) => listeners.click({ target: { closest: (s) => (s.includes('data-priority') ? { dataset } : null) } });
+
+test('a click gives or removes priority at once, and asks first while another epic has it', async () => {
+  const sent = [];
+  globalThis.fetch = async (url, options) => {
+    sent.push([url, options.method, JSON.parse(options.body).epic]);
+    return { ok: true };
+  };
+  const { priorityUi } = await import('../public/shared.js');
+  const settle = () => new Promise((done) => setImmediate(done));
+  state.data = data('demo');
+  press({ priorityGive: '10' });
+  await settle();
+  assert.deepEqual(sent.at(-1), ['/api/projects/demo/priority', 'POST', 10]);
+  state.data = { ...data('demo'), priority: { epic: 11, name: 'At work' } };
+  press({ priorityGive: '10' });
+  await settle();
+  assert.equal(sent.length, 1, 'nothing is sent before the answer');
+  assert.equal(priorityUi.asking, 'demo/10');
+  press({ priorityNo: '10' });
+  assert.equal(priorityUi.asking, null);
+  press({ priorityYes: '10' });
+  await settle();
+  press({ priorityRemove: '11' });
+  await settle();
+  press({ prioritySeen: '11' });
+  await settle();
+  assert.deepEqual(sent.slice(1).map((s) => s[2]), [10, null, null]);
+});
+
+test('a refusal or a server that does not answer is kept for the epic, and another screen lets the question go', async () => {
+  const { priorityUi } = await import('../public/shared.js');
+  const settle = () => new Promise((done) => setImmediate(done));
+  state.data = data('demo');
+  globalThis.fetch = async () => ({ ok: false, text: async () => 'Orders is closed.' });
+  press({ priorityGive: '10' });
+  await settle();
+  assert.deepEqual(priorityUi.failed, { at: 'demo/10', why: 'Orders is closed.' });
+  globalThis.fetch = async () => { throw new TypeError('no'); };
+  press({ priorityRemove: '10' });
+  await settle();
+  assert.match(priorityUi.failed.why, /did not answer/);
+  priorityUi.asking = 'demo/10';
+  go('#/demo/home');
+  assert.deepEqual([priorityUi.asking, priorityUi.failed, priorityUi.busy], [null, null, false]);
+});
+
+test('after a click the board reads again, draws, and gives the keyboard to what the click was about', async (t) => {
+  const { hooks, priorityUi } = await import('../public/shared.js');
+  const settle = () => new Promise((done) => setImmediate(done));
+  const before = { ...hooks, get: document.getElementById };
+  t.after(() => {
+    Object.assign(hooks, { render: before.render, load: before.load });
+    document.getElementById = before.get;
+  });
+  const seen = [];
+  // Everything with an id stands on the screen, until a test puts it elsewhere.
+  let top = 100;
+  const moved = [];
+  document.getElementById = (id) => (id === 'view' ? view : id === 'merged' ? null : { focus: () => seen.push(`focus ${id}`), getBoundingClientRect: () => ({ top, bottom: top + 20, height: 20 }), scrollIntoView: ({ block }) => moved.push(block) });
+  Object.assign(hooks, { render: () => seen.push('draw'), load: async () => seen.push('read') });
+  const drawn = () => seen.splice(0);
+
+  state.data = { ...data('demo'), priority: { epic: 11, name: 'At work' } };
+  press({ priorityGive: '10' });
+  assert.deepEqual(drawn(), ['draw', 'focus priority-no']);
+  press({ priorityNo: '10' });
+  assert.deepEqual(drawn(), ['draw', 'focus priority-10']);
+
+  // In sight, the page stays where it is. A lane that went to the top takes the page along, and so does one under the names
+  // of the columns, which stick there.
+  assert.deepEqual(moved, []);
+  top = -2000;
+  press({ priorityNo: '10' });
+  assert.deepEqual(moved.splice(0), ['nearest']);
+  top = 30;
+  view.querySelector = (at) => (at === '.heads' ? { getBoundingClientRect: () => ({ bottom: 60 }) } : null);
+  press({ priorityNo: '10' });
+  assert.deepEqual(moved.splice(0), ['center']);
+  view.querySelector = () => null;
+  top = 100;
+  drawn();
+
+  // While one click is on its way, the next one does nothing, and what was said before is gone.
+  let answer;
+  let sent = 0;
+  globalThis.fetch = () => (sent++, new Promise((done) => (answer = done)));
+  Object.assign(priorityUi, { asking: 'demo/10', failed: { at: 'demo/10', why: 'old' } });
+  press({ priorityYes: '10' });
+  press({ priorityRemove: '11' });
+  assert.deepEqual([sent, priorityUi.busy, priorityUi.asking, priorityUi.failed], [1, true, null, null]);
+  answer({ ok: true });
+  await settle();
+  assert.deepEqual(drawn(), ['read', 'draw', 'focus priority-10']);
+
+  // Another project by then: nothing is drawn over it.
+  press({ priorityRemove: '11' });
+  state.data = data('other');
+  answer({ ok: true });
+  await settle();
+  assert.deepEqual(drawn(), ['read']);
+  assert.equal(priorityUi.busy, false);
+
+  // The line "finished" is gone after "OK": the keyboard goes to the next thing of priority.
+  state.data = data('demo');
+  globalThis.fetch = async () => ({ ok: true });
+  const byId = document.getElementById;
+  document.getElementById = (id) => (id === 'priority-9' ? null : byId(id));
+  view.querySelector = (at) => (at === '.heads' ? null : { focus: () => seen.push('focus next'), getBoundingClientRect: () => ({ top: 100, bottom: 120, height: 20 }), scrollIntoView() {} });
+  press({ prioritySeen: '9' });
+  await settle();
+  assert.deepEqual(drawn(), ['read', 'draw', 'focus next']);
+  view.querySelector = () => null;
+  press({ prioritySeen: '9' });
+  await settle();
+  assert.deepEqual(drawn(), ['read', 'draw', 'focus home-at-work']);
+  document.getElementById = byId;
+
+  // What is not a server that does not answer is a mistake of the page, and stays one.
+  globalThis.fetch = async () => { throw new RangeError('a mistake'); };
+  await assert.rejects(press({ priorityRemove: '11' }), /a mistake/);
+  priorityUi.busy = false;
 });

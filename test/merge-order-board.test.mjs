@@ -199,6 +199,27 @@ test('no order ever lets something merge that was held without it', () => {
   assert.deepEqual(merging({ orders: [order([59, 51])] }, {}), [51, 53]);
 });
 
+test('no priority ever lets something merge that was held without it', () => {
+  const wait = (pr, on, ref) => ({ pr, on, ticket: ref, reason: 'r', at: '2026-01-01T00:00:00Z' });
+  const merging = (priority, placed, waits) => {
+    const board = build({ numbers: [1, 2, 3] });
+    of(board, 2).report = { ...report(52), wouldMerge: false };
+    if (priority) of(board, priority).priority = 'Priority';
+    holdWaits(board.cards, waits);
+    placeCards(board.cards, placed, waits);
+    setAutoMerge(board.cards, { on: true, position: 'ordinary', own: false, specialist: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, main: MAIN });
+    return board.cards.filter((c) => c.column === 'review' && mayMerge(c)).map((c) => c.pr.number).sort();
+  };
+  const placings = [{ orders: [] }, { orders: [], broken: true }, ...[[51, 53], [53, 51], [52, 51], [51, 52, 53], [53, 52, 51]].map((prs) => ({ orders: [order(prs)] }))];
+  // No advice, one, and two that go round.
+  for (const waits of [{}, { 53: wait(53, 51, 'AB-1') }, { 53: wait(53, 51, 'AB-1'), 51: wait(51, 53, 'AB-3') }]) {
+    for (const placed of placings) {
+      const without = merging(0, placed, waits);
+      for (const n of [1, 2, 3]) assert.deepEqual(merging(n, placed, waits), without, `${n}: ${JSON.stringify([placed, Object.keys(waits)])}`);
+    }
+  }
+});
+
 test('the orders are kept in one file, and one that can’t be read is named and holds', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'merge-order-'));
   t.after(() => removeTempDir(root));

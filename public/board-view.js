@@ -7,7 +7,7 @@ import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
 import { ownTicketLineHtml } from './own-tickets.js';
-import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, checksWaitText, flagWordsHtml, inSequence, keysText, laterOf, mergeOrderText, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, checksWaitText, flagWordsHtml, inSequence, keysText, laterOf, mergeOrderText, openMarksHtml, priorityButtonHtml, priorityTagHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 import { partFilterOf, partTagsHtml } from './parts.js';
 
@@ -58,7 +58,7 @@ const orderBit = (card) => {
 /** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
 function cardHtml(card, r, { group = [card], shared = false } = {}) {
   const agent = card.sessions[0];
-  const bits = [partTagsHtml(card.parts), unsaidMarkHtml(card)];
+  const bits = [priorityTagHtml(card), partTagsHtml(card.parts), unsaidMarkHtml(card)];
   // A mate that stands elsewhere is named on the card.
   const elsewhere = matesOf(card).filter((t) => !group.some((c) => c.id === t.id));
   const together = card.together?.length ? 'Together with' : 'Planned together with';
@@ -104,7 +104,7 @@ const lineKey = (card) => `<span class="key">${esc(refOf(card))}${flagWordsHtml(
 function lineHtml(card, r, needs) {
   // A line says it only of a sensitive or large one: those are the ones to look back at (AB-258).
   const marked = card.sensitive || card.large || card.mergedRecord?.sensitive || card.mergedRecord?.large;
-  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}${unsaidMarkHtml(card)}${marked ? byBoardTag(card) : ''}`;
+  const marks = `${priorityTagHtml(card)}${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}${unsaidMarkHtml(card)}${marked ? byBoardTag(card) : ''}`;
   const name = `<a href="${esc(href({ ...r, item: card.id }))}" title="${esc(card.name)}">${lineKey(card)} ${esc(card.name)}</a>`;
   // The tags stand after the name, and are the first to go when there is no room for both (style.css).
   const parts = partTagsHtml(card.parts);
@@ -113,7 +113,7 @@ function lineHtml(card, r, needs) {
 
 /** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
 function slimCardHtml(card, r, { shared = false } = {}) {
-  const marks = shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`;
+  const marks = priorityTagHtml(card) + (shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`);
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
   return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}${shared ? '' : orderBit(card)}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }
@@ -214,6 +214,7 @@ export function epicLineHtml(d, r, number) {
 
 /** One lane per epic. Lanes with work under way come first, finished ones last. */
 function lanesOf(d) {
+  const first = (l) => Boolean(l.epic) && l.epic.number === d.priority?.epic;
   const rank = (cards) => (cards.some((c) => !['ready', 'done'].includes(c.column)) ? 0 : cards.some((c) => c.column === 'ready') ? 1 : 2);
   return [...d.epics, null]
     .map((epic, i) => {
@@ -221,7 +222,8 @@ function lanesOf(d) {
       return { id: String(epic?.number ?? 'none'), epic, cards, rank: rank(cards), order: i };
     })
     .filter((l) => l.cards.length)
-    .sort((a, b) => a.rank - b.rank || a.order - b.order);
+    // The epic with priority is the first lane (AB-209).
+    .sort((a, b) => first(b) - first(a) || a.rank - b.rank || a.order - b.order);
 }
 
 function cellHtml(c, cards, r, folds, laneId, now, { short, needs }) {
@@ -379,7 +381,7 @@ export function othersHtml(others = [], folds = {}, now = Date.now()) {
  * `folds` what the user opened and closed, `filterFolds` the same for the lanes while a filter is on,
  * and `now` the time that decides what is older in Done.
  */
-export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, part = '', folds = {}, filterFolds = {}, auto, now = Date.now() } = {}) {
+export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, part = '', folds = {}, filterFolds = {}, auto, priorityUi = {}, now = Date.now() } = {}) {
   const chosen = epicOf(d, epic);
   const only = d.columns.find((c) => c.id === column) ?? null;
   const waiting = waitingOf(d);
@@ -429,7 +431,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
       const pressed = c === only && Boolean(chosen || !d.epics.length);
       return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' && l.cards.some((x) => x.column === 'review' && !waitsLater(x)) ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
     });
-    return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details>${l.epic ? briefLinksHtml(d, r, l.epic.number) : ''}<div class="totals">${totals.join('')}</div>
+    return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details>${l.epic ? `${briefLinksHtml(d, r, l.epic.number)}${priorityButtonHtml(d, d.epics.find((e) => e.number === l.epic.number), priorityUi)}` : ''}<div class="totals">${totals.join('')}</div>
       ${compact ? keepHtml(l.cards, r, needs) : ''}
       <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now, { short, needs })).join('')}</div></div>`;
   });
