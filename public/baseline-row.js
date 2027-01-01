@@ -99,12 +99,13 @@ function builtAgainst(d, risk) {
 
 const ticketsOf = (risk) => [...new Set(risk.measures.filter((m) => m.state === 'ticket').map((m) => m.ticket))];
 
-/** An attack with its title and what is built against it. With `tickets` also those of its measures, each with where it stands. */
+/** An attack with its title and what is built against it. With `tickets` also those of its measures, each with where it stands; without, only those not on the board. */
 export function riskSpan(d, b, n, { tickets = false } = {}) {
   const risk = b.risks.find((r) => r.number === n);
   if (!risk) return `<span>Risk ${n} <span class="muted">${b.unnumbered ? '' : 'is not in docs/security.md'}</span></span>`;
   const built = builtAgainst(d, risk);
-  const its = tickets ? ticketsOf(risk).map((t) => ` ${ticketLink(d, t)} <span class="muted">${stands(d, t)}</span>`).join('') : '';
+  // A ticket the board doesn't know is named everywhere: it is why no mark stands there.
+  const its = ticketsOf(risk).filter((t) => tickets || stateOf(d, t).state === 'unknown').map((t) => ` ${ticketLink(d, t)} <span class="muted">${stands(d, t)}</span>`).join('');
   return `<span>${riskLink(b, n)} ${esc(plain(risk.title))}${built ? ` <span class="muted">${built}</span>` : ''}${its}</span>`;
 }
 

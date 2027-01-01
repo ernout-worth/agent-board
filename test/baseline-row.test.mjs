@@ -426,3 +426,19 @@ test('the name of a ticket and of an attack at an item are text (AB-345)', () =>
   assert.doesNotMatch(html, /<img|javascript:/);
   assert.equal([...at.matchAll(/&lt;img/g)].length, 4);
 });
+
+test('an item under a line for the organisation and one for the software without a ticket needs a ticket, and counts (AB-345)', () => {
+  const { html, at } = about('gap', ['- Policy. Items: A1. Follow-up: the organisation.', '- Software. Items: A1. Follow-up: no risk yet']);
+  assert.equal(needs(at), true);
+  assert.match(words(row(html)), /1 needs a ticket$/);
+});
+
+test('a ticket of a measure that is not on the board gets no mark and no count, and is said to be unknown (AB-345)', () => {
+  const risks = [attack(1, measure('ticket', 9), measure(null))];
+  const { html, at } = about('gap', ['- Missing. Items: A1. Follow-up: Risk 1'], { risks });
+  assert.doesNotMatch(html, /needs? a ticket/i);
+  assert.match(words(at), /#9 Not on the board\./);
+  assert.match(words(gapOf(html)), /#9 Not on the board\./);
+  // The gaps block names no other ticket of an attack.
+  assert.doesNotMatch(words(gapOf(about('gap', ['- Missing. Items: A1. Follow-up: Risk 1']).html)), /S-2/);
+});
