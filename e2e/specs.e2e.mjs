@@ -194,17 +194,23 @@ test('a redraw with new data leaves the keyboard on the control of the view', as
 });
 
 test('an answer in your own words stays in order when the page is drawn again, on Specs and on a module', async ({ page }) => {
-  for (const address of ['/#/demo/specs', '/#/demo/specs/checkout']) {
+  for (const [address, name] of [['/#/demo/specs', 'Renamed shop'], ['/#/demo/specs/checkout', 'Another shop']]) {
     await page.goto(address);
     const field = page.locator('textarea[id^="specs-own-"]').first();
     await field.click();
     await page.keyboard.type('Thirty days, and');
-    // The typed text is part of the page, so the next read draws it again, with new fields.
     const before = await field.elementHandle();
+    // Only new data is sure to draw the page again, with new fields: the typed text may be in the drawn page by now, such as after a late overview.
+    await page.route('**/api/projects/demo', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), name } });
+    });
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await expect.poll(() => before.evaluate((el) => el.isConnected)).toBe(false);
+    await expect(page.locator('#view')).toContainText(name);
+    expect(await before.evaluate((el) => el.isConnected)).toBe(false);
     await page.keyboard.type(' free returns');
     await expect(field, address).toHaveValue('Thirty days, and free returns');
+    await page.unroute('**/api/projects/demo');
   }
 });
 
