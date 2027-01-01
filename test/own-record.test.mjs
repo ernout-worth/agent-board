@@ -10,7 +10,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { MERGING_FILES } from '../src/actions.mjs';
+import { MERGING_FILES } from '../src/merging-files.mjs';
 import { CANT_TELL, createSwitches, readSwitches, RECORD } from '../src/auto.mjs';
 import { ownRecord, recordDir, RECORD_ENV } from '../src/own-record.mjs';
 import { removeTempDir } from './temp-dir.mjs';

@@ -11,7 +11,10 @@ import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
 import { adviceOf, adviceText, kindTagHtml, outcomeHtml, severityTagHtml } from './report-view.js';
-import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
+import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf, reviewedAt, verdictOf } from './review.js';
+
+// They stand in review.js, with what else decides about merging (AB-333); the pages keep asking them here.
+export { reviewedAt, verdictOf };
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
@@ -43,22 +46,6 @@ export function countsText(report, answers = [], security = [], card = {}) {
   const other = open.filter((f) => !KINDS.some(([kind]) => kind === f.severity)).length;
   if (other) text.push(`${other} other`);
   return text.length ? text.join(', ') : 'No findings';
-}
-
-/**
- * The one verdict on a pull request (D62b): { merge, why }, or null when there is none to show. Every place uses this.
- * An important security finding turns it red, also one from a report about an older commit: the board can't tell if it is fixed.
- * `why` says in words what security does to it, and is empty when the verdict is the reviewer's own.
- */
-export function verdictOf(card) {
-  if (card.securityUnreadable) return { merge: false, why: 'The security report can’t be read, so the board can’t tell what security found.' };
-  // All findings not marked as fixed, whatever commit the report is about.
-  const n = openSecurityOf(card.securityReport, true).filter((f) => f.severity === 'important').length;
-  if (n) {
-    const found = n === 1 ? 'important finding' : `${n} important findings`;
-    return { merge: false, why: card.securityCurrent ? `Security: ${n === 1 ? `1 ${found} is` : `${found} are`} still open.` : `The security report is about an older commit, so the board can’t tell if its ${found} ${n === 1 ? 'is' : 'are'} fixed.` };
-  }
-  return typeof card.report?.wouldMerge === 'boolean' ? { merge: card.report.wouldMerge, why: '' } : null;
 }
 
 /**
@@ -396,8 +383,6 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
 /** "3 tickets wait for this", for a ticket that others wait for. Empty when none do. */
 export const holdsUpText = (card) => (card.holdsUp ? `${card.holdsUp} ticket${card.holdsUp === 1 ? ' waits' : 's wait'} for this` : '');
 
-/** When the review came in: since then the ticket waits for the user. A report that doesn't say goes last. */
-export const reviewedAt = (card) => Date.parse(card.report?.createdAt || '') || Number.MAX_SAFE_INTEGER;
 // What has priority comes before what holds up the most (AB-209).
 const mostHeldUpFirst = (a, b) => Boolean(b.priority) - Boolean(a.priority) || (b.holdsUp ?? 0) - (a.holdsUp ?? 0) || reviewedAt(a) - reviewedAt(b);
 /** By the one sequence of the pull requests, with the orders of the lead (AB-278): the board gives each card its `place`. */

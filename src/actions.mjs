@@ -2,11 +2,12 @@
 import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
 import { feedbackColumn, isFeedback } from './feedback.mjs';
 import { ideaBlocks, isIdea, isLoneIdea } from './ideas.mjs';
+import { isMergingFile } from './merging-files.mjs';
 import { privateOnly } from './private-only.mjs';
 import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
-import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf } from '../public/review.js';
-import { ticketsText, verdictOf } from '../public/decision.js';
+import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf, verdictOf } from '../public/review.js';
+import { ticketsText } from '../public/decision.js';
 import { atWork } from './local.mjs';
 import { reportProblems } from './team.mjs';
 
@@ -124,12 +125,6 @@ export const bodyNamesMergingRules = (body) => {
 };
 
 /**
- * The files of the board itself that decide about merging (AB-258). A change to one waits for the user, in the board's own
- * project. Files that nearly every ticket changes are not on it: there the ticket says it.
- */
-export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'src/own-record.mjs', 'src/release-asking.mjs', 'src/release-asks.mjs', 'src/release-round.mjs', 'src/release-switches.mjs', 'src/writers.mjs', 'team/rules.md'];
-
-/**
  * Why the board doesn't merge this pull request by itself: [{ id, text }]. Empty means it may (D76). Pure: everything it goes by is given.
  * `text` is the sentence on the board, `id` a fixed name. In doubt there is always a reason. The button goes by `mergeBlocks` alone.
  * `cards` are all cards of the board: a pull request can stand on more than one. `goesBack` says auto-fix sends it to the coder,
@@ -231,8 +226,9 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
   const named = [card, ...same].some((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy) || namesMergingRules(c.largeWhy)) || (rulesSeen ?? []).some((n) => numbers.has(n));
   const owners = files.some((f) => f.split('/').at(-1).toLowerCase() === 'codeowners');
-  const boards = own !== false && files.some((f) => MERGING_FILES.includes(f.toLowerCase()));
-  if (named || owners || boards) add('rules', 'It changes the rules for merging. That always waits for you.');
+  const boards = own === false ? [] : files.filter((f) => isMergingFile(f.toLowerCase()));
+  // `files`: which of them are on the list of src/merging-files.mjs, for the panel to name.
+  if (named || owners || boards.length) why.push({ id: 'rules', text: 'It changes the rules for merging. That always waits for you.', ...(boards.length && { files: boards }) });
   // Without the position, or the list of what was remembered, the board can't decide.
   if ((!['ordinary', 'all'].includes(position) || !Array.isArray(rulesSeen)) && !why.some((b) => b.id === 'unread')) add('unread', "The board can't read everything it needs to decide this.");
   if (pr.filesComplete !== true || pr.filesMoved) add('files', "The board can't see all files of this pull request.");
