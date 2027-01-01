@@ -103,8 +103,11 @@ export function createPauses({ root, demo = false, now = () => new Date() }) {
 
   return {
     look: (id) => inLine(id, async () => viewOf(await check(id))),
-    /** Runs `work` only while the project plays, in its line: a click on Pause comes before all of it or after it. */
-    whilePlaying: (id, work) => inLine(id, async () => ((await check(id)).paused ? { held: true } : { value: await work() })),
+    /** Runs `work(pause)` only while the project plays, in its line: a click on Pause comes before all of it or after it. */
+    whilePlaying: (id, work) => inLine(id, async () => {
+      const entry = await check(id);
+      return entry.paused ? { held: true } : { value: await work(viewOf(entry)) };
+    }),
     /** A click of the user. Gives the sentence for the page; throws `Refused` with the reason in plain words. */
     set: (id, paused) => inLine(id, async () => {
       if (typeof paused !== 'boolean') throw new Refused('Say "paused": true or "paused": false.');
