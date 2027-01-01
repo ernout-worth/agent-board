@@ -52,7 +52,7 @@ $('view').addEventListener('click', (e) => {
   const kind = button.dataset.req;
   if (kind === 'cancel') return draft && close();
   const { path, decision, risk, measure, focus } = button.dataset;
-  draft = { kind, path, decision, risk, measure, focus, text: '', error: null, busy: false };
+  draft = { kind, path, decision, risk, measure, focus, project: state.data.id, text: '', error: null, busy: false };
   // A short version, a ticket for a measure and checking items again are asked for with one click.
   if (kind === 'short' || kind === 'ticket' || kind === 'check') return send(button.dataset, '');
   render();

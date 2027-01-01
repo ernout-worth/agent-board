@@ -218,6 +218,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       `File: \`${request.path}\`, as it is on the default branch. Work on a branch of its own: \`check-again-${request.n}\`.`,
       'Change only the lines of these items: the outcome, what it hangs on, `Checked:`, and the term or `Until:` when it is another. A gap that comes or goes changes the lines under "## Gaps" too. `Compared:` stays as it was.',
       'Arranged elsewhere and the source has no new date: leave that item as it was and put it in one list in your report, for the user. Never fill in a date yourself.',
+      'Did nothing change at all? Then open no pull request: say so in your report, so the lead drops the request.',
       `Check the file, in \`${boardDir}\`, until it finds nothing: \`node team.mjs baselines ${project.id} <the full path of your ${request.path}>\``,
       `The user's request on the board (request ${request.n}) is the go for one pull request with these changes and nothing else. Put "Request ${request.n}" and the codes in its description.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\`.` : ''} Never merge: the user merges on GitHub, and only then the board shows the change.`,
     );

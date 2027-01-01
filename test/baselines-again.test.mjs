@@ -158,6 +158,8 @@ test('closed without a merge or not saved: it says so and the button is back; a 
   const all = draw(page(), { kind: 'check', focus: 'again-0', error: 'Nothing was asked: <b>off</b>.' });
   assert.match(all, /<\/div><span class="refused" role="alert">Nothing was asked: &lt;b&gt;off&lt;\/b&gt;\.<\/span>/);
   assert.equal(amber(row) + amber(all), 0);
+  // Refused in another project: its places are named alike.
+  assert.doesNotMatch(draw({ ...page(), id: 'shop' }, { kind: 'check', project: 'other', focus: 'again-0', error: 'Nothing was asked.' }), /class="refused"/);
   assert.match(draw(page(), { kind: 'check', focus: 'again-0', busy: true }), /data-focus="again-0" disabled>/);
 });
 

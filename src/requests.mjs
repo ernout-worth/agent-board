@@ -71,14 +71,22 @@ export function carrierOf(request, cards = []) {
 
 /** What the page gets: the requests that matter for it, each with its state and its pull request. */
 export function requestsOnPage(requests, prs = [], repo = null, cards = []) {
+  // An item of a baseline goes with its latest request. A later one that was merged or dropped is not on the page, and an
+  // older one must not speak in its place.
+  const codesLeft = (r) => {
+    const later = new Set(requests.filter((x) => x.kind === 'check' && x.n > r.n && x.baseline === r.baseline && x.edition === r.edition).flatMap((x) => x.codes));
+    return r.codes.filter((code) => !later.has(code));
+  };
   return requests.flatMap((r) => {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
+    const codes = r.kind === 'check' ? codesLeft(r) : null;
+    if (codes && !codes.length) return [];
     const pr = prs.find((p) => p.number === r.pr);
     const card = state === 'taken' ? carrierOf(r, cards) : null;
     // A pull request that did not carry the answer to a merge is not shown with it.
     const linked = state !== 'taken' && r.pr;
-    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, ...(r.kind === 'check' && { baseline: r.baseline, edition: r.edition, codes: r.codes }), advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, ...(codes && { baseline: r.baseline, edition: r.edition, codes }), advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 

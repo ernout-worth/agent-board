@@ -92,7 +92,7 @@ test('the specialist is told the asked codes only, that "Compared:" stays, and r
   const out = start('security', saved({ issue: 4 }));
   assert.equal(out.title, 'Request 1: List, version 1.3: 5.01.01, 5.01.02');
   assert.deepEqual([out.model, out.effort, out.ordinary], [settings.roles.security.model, settings.roles.security.effort, undefined]);
-  for (const re of [/"List, 1\.3" again, and no other/, /- 5\.01\.01 Item 5\.01\.01/, /- 5\.01\.02 Item 5\.01\.02/, /`docs\/security-baselines\.md`/, /`check-again-1`/, /`Compared:` stays as it was/, /Never fill in a date yourself/, /node team\.mjs baselines demo/, /one pull request/, /Closes #4/, /Never merge/, /handoffs\/request-1\.md/]) assert.match(out.prompt, re);
+  for (const re of [/"List, 1\.3" again, and no other/, /- 5\.01\.01 Item 5\.01\.01/, /- 5\.01\.02 Item 5\.01\.02/, /`docs\/security-baselines\.md`/, /`check-again-1`/, /`Compared:` stays as it was/, /Never fill in a date yourself/, /node team\.mjs baselines demo/, /one pull request/, /Closes #4/, /Never merge/, /Did nothing change at all\? Then open no pull request/, /handoffs\/request-1\.md/]) assert.match(out.prompt, re);
   assert.doesNotMatch(out.prompt, /5\.01\.03|5\.02\.01/);
   assert.throws(() => start('architect', saved()), /goes to the security specialist: node team\.mjs start security demo request 1/);
   assert.throws(() => start('security', saved({ status: 'pr', pr: 3 })), /is pr, so nobody starts/);
@@ -109,6 +109,16 @@ test('the list of sessions shows it as work of the security specialist', () => {
 test('the page gets the baseline and the codes of a request', () => {
   const [on] = requestsOnPage([saved()]);
   assert.deepEqual([on.kind, on.baseline, on.edition, on.codes, on.state], ['check', 'List', '1.3', ['5.01.01', '5.01.02'], 'new']);
+});
+
+test('a later request that was merged or dropped leaves no older one to speak for its items', () => {
+  const closed = saved({ status: 'pr', pr: 7 });
+  const merged = saved({ n: 2, codes: ['5.01.01'], status: 'pr', pr: 8 });
+  const prs = [{ number: 7, state: 'CLOSED' }, { number: 8, state: 'MERGED' }];
+  assert.deepEqual(requestsOnPage([closed, merged], prs).map((r) => [r.n, r.state, r.codes]), [[1, 'closed', ['5.01.02']]]);
+  assert.deepEqual(requestsOnPage([closed, { ...merged, codes: closed.codes, status: 'dropped' }], prs), []);
+  // Another edition is another baseline.
+  assert.deepEqual(requestsOnPage([closed, { ...merged, edition: '1.4' }], prs)[0].codes, ['5.01.01', '5.01.02']);
 });
 
 test('the real server, with a stand-in gh: another origin and another content type are refused, a click is saved with an issue', async () => {

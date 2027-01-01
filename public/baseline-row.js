@@ -143,7 +143,8 @@ function againHtml(d, b, l, i, past, ui) {
   const free = past.filter((x) => !running(x));
   const allNew = past.every((x) => requests.get(x.code)?.state === 'new');
   const button = (codes, focus, words, cls = '') => `<button type="button"${cls} data-req="check" data-baseline="${esc(l.name)}" data-edition="${esc(l.edition ?? '')}" data-codes="${esc(codes.join(','))}" data-version="${esc(b.doc.version)}" data-focus="${esc(focus)}"${ui.req?.busy ? ' disabled' : ''}>${words}</button>`;
-  const refused = (focus) => (ui.req?.kind === 'check' && ui.req.focus === focus && ui.req.error ? `<span class="refused" role="alert">${esc(ui.req.error)}</span>` : '');
+  // The places repeat from project to project.
+  const refused = (focus) => (ui.req?.kind === 'check' && (ui.req.project ?? d.id) === d.id && ui.req.focus === focus && ui.req.error ? `<span class="refused" role="alert">${esc(ui.req.error)}</span>` : '');
   const head = `again-${i}`;
   const rows = past.map((x) => {
     const r = requests.get(x.code);

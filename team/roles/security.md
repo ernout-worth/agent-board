@@ -85,6 +85,7 @@ The user asks it on Security, for items of a baseline that are past their date. 
 - Check those items and no other, as in "The baselines": same sources, same outcomes, same proof.
 - Change only their lines: the outcome, what it hangs on, `Checked:` with today, and the term or `Until:` when it is another. A gap that comes or goes changes the lines under "Gaps" too. `Compared:` stays as it was: it is the date of the comparison as a whole.
 - Arranged elsewhere, and the source has no new date: the item stays as it was, and goes in one list in your report, for the user. Never fill in a date yourself.
+- Did nothing change at all? Then open no pull request: say so in your report, so the lead drops the request.
 - Check the file with `node team.mjs baselines <project> <file>` until it finds nothing, and open one pull request. You never merge it.
 
 ## When the model declines
