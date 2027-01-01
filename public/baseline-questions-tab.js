@@ -37,7 +37,8 @@ export const stillAside = (record, list) => (list.compared ?? '') <= record.comp
  * `entries`: every question that waits or has an answer that was not sent, in the order of the file, as { list, item, state }.
  *   'waits' (with `unknown`, the record of "I don't know", and `kept`, one with words written before), 'answered' (with
  *   `answer`) or 'aside' (with `aside`).
- *   `earlier`: a question asked again, with { day, months, words } of the answer before.
+ *   `earlier`: a question asked again, with { day, months, words } of the answer before, and its `keep` when the words come
+ *   from this computer.
  * `stray`: words that were not sent and whose question changed, went away or was answered by somebody else.
  * `here`: for an item whose answer the file does not hold, the words kept on this computer.
  */
@@ -58,7 +59,7 @@ export function answersOf(model, records = []) {
     if (waits && item.answer) {
       // The words come from the file, or from this computer when they were kept here.
       const own = records.findLast((r) => placeOf(r)?.item === item && heldByFile(r, item));
-      entry.earlier = { day: item.answer.day, months: item.term?.months ?? null, words: item.answer.words ?? own?.words ?? '' };
+      entry.earlier = { day: item.answer.day, months: item.term?.months ?? null, words: item.answer.words ?? own?.words ?? '', ...(item.answer.words === null && own && { keep: own.keep }) };
     }
     if (live && (waits || live.kind === 'answer')) used.add(key);
     if (live?.kind === 'answer') entries.push({ ...entry, state: 'answered', answer: live });
@@ -89,13 +90,13 @@ const KEEPS = {
 
 /**
  * The form of one question. `id` is its own, `name` the project's name. `draft` is { words, keep } as typed, and stays when the
- * page is drawn again; without it the field is empty, or holds the earlier answer, and the file is chosen.
+ * page is drawn again; without it the field is empty, or holds the earlier answer. The file is chosen, unless the words were kept on this computer.
  * `error` is why a click was refused, `busy` that a click is on its way.
  */
 export function answerFormHtml(entry, { id, name, draft = null, error = '', busy = false }) {
   const own = entry.answer ?? entry.kept;
   const words = draft?.words ?? own?.words ?? entry.earlier?.words ?? '';
-  const keep = draft?.keep ?? own?.keep ?? 'file';
+  const keep = draft?.keep ?? own?.keep ?? entry.earlier?.keep ?? 'file';
   const e = entry.answer ? null : entry.earlier;
   const earlier = e ? `<p class="bq-earlier">You answered this on ${esc(day(e.day))}${e.months ? `, for ${e.months === 1 ? '1 month' : `${e.months} months`}` : ''}. ${e.words ? 'Your answer of then is filled in below. Save it again if it is still right.' : 'The words of then are not here.'}</p>` : '';
   const option = (value) => `<label class="bq-keep-opt${keep === value ? ' on' : ''}"><input type="radio" id="${esc(id)}-keep-${value}" name="${esc(id)}-keep" value="${value}"${keep === value ? ' checked' : ''}><span><strong>${KEEPS[value][0]}</strong>${value === 'file' ? ' <span class="tag">Standard here</span>' : ''}<small>${KEEPS[value][1]}</small></span></label>`;

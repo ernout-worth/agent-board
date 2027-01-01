@@ -326,6 +326,17 @@ test('a question asked again waits, with the earlier answer from the file or fro
   assert.equal(from(again(a('2026-03-20')), []).earlier.words, '');
 });
 
+test('an earlier answer from this computer is chosen to stay here again, one from the file is not', () => {
+  const again = (answer) => file([ITEM('A1'), answer, q('Who may join?')]);
+  const chosen = (text, records, more) => /value="(\w+)" checked/.exec(form(entryOf(records, text), more))[1];
+  const own = [rec({ keep: 'here', words: 'Kept here.' })];
+  assert.equal(chosen(again(a('2026-03-20')), own), 'here');
+  assert.equal(chosen(again(a('2026-03-20')), own, { draft: { words: 'x', keep: 'file' } }), 'file');
+  // The words of then are in the file, also when this computer has them too.
+  assert.equal(chosen(again(a('2026-03-20', 'From the file.')), [rec({ keep: 'here', words: 'From the file.' })]), 'file');
+  assert.equal(chosen(again(a('2026-03-20')), []), 'file');
+});
+
 test('the count: what waits and what was answered and not sent', () => {
   const tally = (records) => tallyOf(answersOf(model(TWO), records));
   assert.deepEqual(tally([]), { waiting: 2, unsent: 0, all: 2 });
