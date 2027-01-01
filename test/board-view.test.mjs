@@ -7,7 +7,9 @@ const listeners = {};
 const stored = new Map();
 // board.js listens more than once to some events: a test reaches all of them, as the page does.
 const view = { querySelector: () => null, addEventListener: (name, fn) => { const before = listeners[name]; listeners[name] = before ? (e) => { before(e); return fn(e); } : fn; }, querySelectorAll: () => [] };
-globalThis.document = { getElementById: (id) => (id === 'view' ? view : { focus() {} }) };
+const onScreen = { focus() {}, getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }), scrollIntoView() {} };
+globalThis.document = { getElementById: (id) => (id === 'view' ? view : id === 'merged' ? null : onScreen) };
+globalThis.innerHeight = 900;
 globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
 globalThis.location = { hash: '' };
 const windowListeners = {};
@@ -733,7 +735,10 @@ test('after a click the board reads again, draws, and gives the keyboard to what
     document.getElementById = before.get;
   });
   const seen = [];
-  document.getElementById = (id) => (id === 'view' ? view : { focus: () => seen.push(`focus ${id}`) });
+  // Everything with an id stands on the screen, until a test puts it elsewhere.
+  let top = 100;
+  const moved = [];
+  document.getElementById = (id) => (id === 'view' ? view : id === 'merged' ? null : { focus: () => seen.push(`focus ${id}`), getBoundingClientRect: () => ({ top, bottom: top + 20, height: 20 }), scrollIntoView: ({ block }) => moved.push(block) });
   Object.assign(hooks, { render: () => seen.push('draw'), load: async () => seen.push('read') });
   const drawn = () => seen.splice(0);
 
@@ -742,6 +747,20 @@ test('after a click the board reads again, draws, and gives the keyboard to what
   assert.deepEqual(drawn(), ['draw', 'focus priority-no']);
   press({ priorityNo: '10' });
   assert.deepEqual(drawn(), ['draw', 'focus priority-10']);
+
+  // In sight, the page stays where it is. A lane that went to the top takes the page along, and so does one under the names
+  // of the columns, which stick there.
+  assert.deepEqual(moved, []);
+  top = -2000;
+  press({ priorityNo: '10' });
+  assert.deepEqual(moved.splice(0), ['nearest']);
+  top = 30;
+  view.querySelector = (at) => (at === '.heads' ? { getBoundingClientRect: () => ({ bottom: 60 }) } : null);
+  press({ priorityNo: '10' });
+  assert.deepEqual(moved.splice(0), ['center']);
+  view.querySelector = () => null;
+  top = 100;
+  drawn();
 
   // While one click is on its way, the next one does nothing, and what was said before is gone.
   let answer;
@@ -768,7 +787,7 @@ test('after a click the board reads again, draws, and gives the keyboard to what
   globalThis.fetch = async () => ({ ok: true });
   const byId = document.getElementById;
   document.getElementById = (id) => (id === 'priority-9' ? null : byId(id));
-  view.querySelector = () => ({ focus: () => seen.push('focus next') });
+  view.querySelector = (at) => (at === '.heads' ? null : { focus: () => seen.push('focus next'), getBoundingClientRect: () => ({ top: 100, bottom: 120, height: 20 }), scrollIntoView() {} });
   press({ prioritySeen: '9' });
   await settle();
   assert.deepEqual(drawn(), ['read', 'draw', 'focus next']);

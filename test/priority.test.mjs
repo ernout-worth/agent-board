@@ -392,6 +392,23 @@ test('`status` writes down that a choice ended, also when no page was open', asy
 
 const ghEpic = (number, list, more = {}) => ghIssue(number, { title: `Epic ${number}`, body: `## Tickets\n\n${list.map((n) => `- [ ] #${n}`).join('\n')}`, labels: { nodes: [{ name: 'epic' }] }, ...more });
 
+test('an old reading of GitHub ends no choice', async (t) => {
+  const done = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: '2026-01-02T00:00:00Z' };
+  const b = await board(t, { start: { issues: [ghEpic(300, [3]), ghIssue(3, done)], prs: [] }, refreshSeconds: 1 });
+  await b.get();
+  await b.fake.set({ down: true });
+  // The choice only comes once the reading is old: a good one may write the end down.
+  let page = await b.get();
+  for (let i = 0; i < 40 && !page.asOf; i++) page = await new Promise((next) => setTimeout(next, 250)).then(() => b.get());
+  assert.ok(page.asOf, 'the board shows an older reading');
+  const file = join(b.dir, 'data', 'p', 'priority.json');
+  await mkdir(join(b.dir, 'data', 'p'), { recursive: true });
+  await writeFile(file, JSON.stringify({ epic: 300, at: at.at }));
+  page = await b.get();
+  assert.ok(page.priorityEnded, 'and that reading says all its tickets are done');
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).ended, undefined);
+});
+
 test('the board gives, replaces and removes priority, refuses what can’t have it, and keeps the end until "OK"', async (t) => {
   const done = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: '2026-01-02T00:00:00Z' };
   const b = await board(t, { start: { issues: [ghEpic(100, [1]), ghIssue(1), ghEpic(200, [2]), ghIssue(2), ghEpic(300, [3]), ghIssue(3, done)], prs: [] }, refreshSeconds: 1 });

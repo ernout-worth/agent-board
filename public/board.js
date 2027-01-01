@@ -2,6 +2,7 @@
 import { positionOf, widens } from './auto-choice.js';
 import { $, foldsOf, keeps, load, loadOverview, priorityUi, render, route, spot, state } from './shared.js';
 import { askedMerge, boardViewHtml, openSwitch } from './board-view.js';
+import { bringIntoView } from './place.js';
 
 // "Needs you" and the one column are not remembered: they last while you are on the Board of one project. So do the epic
 // a total chose (it goes with the column) and the lanes folded while a filter is on (they go when a filter changes).
@@ -186,7 +187,14 @@ const PRIORITY = '[data-priority-give], [data-priority-yes], [data-priority-no],
     next thing of priority on the screen. */
 function drawAt(id) {
   render();
-  ($(id) ?? $('view').querySelector('[data-priority-give], [data-priority-remove]') ?? $('home-at-work'))?.focus();
+  const to = $(id) ?? $('view').querySelector('[data-priority-give], [data-priority-remove]') ?? $('home-at-work');
+  if (!to) return;
+  to.focus();
+  // Its lane may have moved to the top of Board: the keyboard has it already, so the focus alone does not move the page.
+  bringIntoView(to);
+  // The names of the columns stick to the top of Board: under them it is not in sight either.
+  const heads = $('view').querySelector('.heads');
+  if (heads && to.getBoundingClientRect().top < heads.getBoundingClientRect().bottom) to.scrollIntoView({ block: 'center' });
 }
 
 /** Gives the epic priority, or with null takes away the choice (and what was said about its end). */
