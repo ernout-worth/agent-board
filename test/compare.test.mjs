@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { binomial, compare, compareAll, compareMoments, fisher } from '../src/compare.mjs';
 import { periodsAt } from '../src/periods.mjs';
+import { sentences, worseSays } from '../public/stands-out.js';
 
 const of = (hit, total, open) => ({ hit, of: total, ...(open && { open }) });
 
@@ -72,10 +73,47 @@ test('each subject is compared with its own numbers', () => {
   assert.deepEqual(said(), { waiting: 'more', conflicts: 'fewer', rounds: 'same', findings: 'more', bugs: 'more' });
 });
 
-test('one test report with twelve bugs is no trend', () => {
-  const bugs = { ...numbers().bugs, you: false, last: { atLeast: false, testReports: 1, list: found(12, { from: 'tester', report: 3 }) }, before: { atLeast: false, testReports: 1, list: [] } };
-  assert.equal(said({ bugs }).bugs, 'few');
-  // And twelve typed on one day are one moment too.
+/** Bugs of the tester, each of its own test report. */
+const tested = (n) => ({ atLeast: false, testReports: n, list: found(n, { from: 'tester' }).map((bug, i) => ({ ...bug, report: i + 1 })) });
+const people = (n) => ({ atLeast: false, testReports: 0, list: found(n) });
+const withBugs = (last, before, more) => numbers({ bugs: { ...numbers().bugs, last, before, ...more } });
+const both = (a, b) => ({ atLeast: false, testReports: b.testReports, list: [...a.list, ...b.list] });
+const bugsSaid = (n) => compareAll(n).find((r) => r.subject === 'bugs').verdict;
+
+test('ten more test reports with bugs than before never give more or fewer, and Home has no line for it', () => {
+  for (const app of ['yes', 'none']) {
+    for (const [last, before] of [[tested(11), tested(1)], [tested(1), tested(11)]]) {
+      const n = withBugs(last, before, { app });
+      assert.equal(bugsSaid(n), 'few', app);
+      n.compare = compareAll(n).filter((r) => r.subject === 'bugs');
+      assert.equal(worseSays(n), null);
+    }
+  }
+});
+
+test('bugs that people report still give more, from the app or typed, also next to test reports', () => {
+  assert.equal(bugsSaid(withBugs(people(12), people(0))), 'more');
+  const n = withBugs(both(people(12), tested(5)), tested(14));
+  assert.equal(bugsSaid(n), 'more');
+  assert.equal(bugsSaid(withBugs({ ...people(0), list: found(12, { from: 'app' }) }, people(0), { app: 'yes', you: false })), 'more');
+  n.compare = compareAll(n).filter((r) => r.subject === 'bugs');
+  assert.equal(worseSays(n).text, 'More bugs were found after merging.');
+});
+
+test('with only the tester reporting, bugs are not compared, and nothing says they are about the same', () => {
+  for (const app of ['none', 'public']) {
+    const n = withBugs(tested(11), tested(1), { app, you: false });
+    assert.equal(bugsSaid(n), 'tester', app);
+    assert.equal(bugsSaid({ ...n, finished: { last: 3, before: 3 } }), 'tester', 'also with too few tickets for the rest');
+    n.compare = compareAll(n).filter((r) => r.subject === 'bugs');
+    assert.deepEqual(sentences(n), ['Too few tickets to say if it goes better or worse.']);
+    assert.deepEqual(sentences({ ...n, compare: [{ subject: 'rounds', verdict: 'same' }, ...n.compare] }), ['About the same as the 14 days before, as far as it was measured.']);
+  }
+  // While GitHub was not read, the board can't tell who reports.
+  assert.equal(bugsSaid(withBugs(tested(11), tested(1), { app: 'unknown', you: false })), 'unmeasured');
+});
+
+test('twelve bugs typed on one day are one moment', () => {
   const day = found(1)[0].at;
   assert.equal(said({ bugs: { ...numbers().bugs, last: { atLeast: false, testReports: 0, list: found(12, { at: day }) } } }).bugs, 'few');
 });
@@ -96,10 +134,9 @@ test('what a row calls not measured is not compared', () => {
   assert.equal(said({ conflicts: { ...conflicts, last: { ...conflicts.last, why: { kind: 'never' } } } }).conflicts, 'unmeasured');
   assert.equal(said({ rounds: null }).rounds, 'unmeasured');
   assert.equal(said({ bugs: { ...bugs, state: 'not-measured' } }).bugs, 'unmeasured');
-  assert.equal(said({ bugs: { ...bugs, unreadDropped: true } }).bugs, 'unmeasured');
-  assert.equal(said({ bugs: { ...bugs, last: { ...bugs.last, atLeast: true } } }).bugs, 'unmeasured');
-  // Nobody looked in the days before: no test report, and nobody reports from the app or typed one.
-  assert.equal(said({ bugs: { ...bugs, you: false, last: { ...bugs.last, testReports: 2 } } }).bugs, 'unmeasured before');
+  assert.equal(said({ bugs: { ...bugs, app: 'unknown' } }).bugs, 'unmeasured');
+  // A click or a test report that can't be read is about the tester, and those are not compared.
+  assert.equal(said({ bugs: { ...bugs, unreadDropped: true, last: { ...bugs.last, atLeast: true } } }).bugs, 'more');
 });
 
 test('a ticket whose file can’t be read is not counted, and under 10 finished tickets every subject is too few', () => {

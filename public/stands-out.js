@@ -37,8 +37,10 @@ export function sentences(numbers) {
   const own = ['waiting', 'conflicts', 'rounds', 'bugs'];
   const said = [...clear(own, 'more'), ...clear(own, 'fewer'), ...clear(['findings'], 'more'), ...clear(['findings'], 'fewer')].slice(0, MOST);
   const some = (v) => compare.some((r) => r.verdict === v);
-  if (said.length) return said.length < MOST && some('unmeasured') ? [...said, 'The rest is about the same, or not measured yet.'] : said;
-  if (some('same')) return [`About the same as the 14 days before${some('unmeasured') ? ', as far as it was measured' : ''}.`];
+  // Bugs that are not compared are not "about the same" either.
+  const missed = some('unmeasured') || some('tester');
+  if (said.length) return said.length < MOST && missed ? [...said, 'The rest is about the same, or not measured yet.'] : said;
+  if (some('same')) return [`About the same as the 14 days before${missed ? ', as far as it was measured' : ''}.`];
   if (some('unmeasured')) return ['Not enough was measured to say if it goes better or worse.'];
   return [`Too few tickets to say if it goes better or worse.${whyFew(finished)}`];
 }
@@ -91,6 +93,7 @@ function verdictHtml({ subject, verdict, only }) {
     same: ['=', 'About the same'],
     few: ['', 'Too few to compare'],
     unmeasured: ['', only === 'before' ? 'Not measured before' : 'Not measured'],
+    tester: ['', 'Not compared: the tester finds more when they test more'],
   }[verdict];
   const tone = subject === 'findings' ? '' : verdict === 'more' ? ' is-worse' : verdict === 'fewer' ? ' is-better' : '';
   return `<span class="tm-verdict${tone}">${sign ? `<span aria-hidden="true">${sign}</span> ` : ''}${text}</span>`;
@@ -111,4 +114,4 @@ export function standsOutHtml(d, numbers, has) {
 }
 
 /** What "more" and "less" mean, for "How this is counted". */
-export const STANDS_COUNTED = `<p>The board counts in how many finished tickets something happened, so one odd ticket never makes a trend. It says “more” or “less” only with at least 10 finished tickets in both periods, when the two shares differ by at least 10 points out of 100, and when chance alone gives such a difference less than 2 times in 100 (Fisher’s exact test, on both sides). Waiting is compared by the tickets that waited more than a day together; merge conflicts, repair rounds and findings by the tickets with at least one. Bugs belong to no ticket: a day a bug was reported, or a test report with bugs in it, is one moment. The moments are set against the number of finished tickets, from 10 moments together, with the same limit. A subject is not compared when its own row says it was not measured, or when tickets the board can’t tell about could change the outcome.</p>`;
+export const STANDS_COUNTED = `<p>The board counts in how many finished tickets something happened, so one odd ticket never makes a trend. It says “more” or “less” only with at least 10 finished tickets in both periods, when the two shares differ by at least 10 points out of 100, and when chance alone gives such a difference less than 2 times in 100 (Fisher’s exact test, on both sides). Waiting is compared by the tickets that waited more than a day together; merge conflicts, repair rounds and findings by the tickets with at least one. Bugs belong to no ticket: a day a bug was reported from the app or typed by you is one moment. The tester’s bugs are not compared, because the tester finds more when they test more. The moments are set against the number of finished tickets, from 10 moments together, with the same limit. A subject is not compared when its own row says it was not measured, or when tickets the board can’t tell about could change the outcome.</p>`;
