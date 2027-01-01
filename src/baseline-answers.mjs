@@ -6,12 +6,14 @@
 // (public/baseline-questions-tab.js) and never saved.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { answersOf, heldByFile, keepOf, keyOf } from '../public/baseline-questions-tab.js';
+import { answersOf, heldByFile, keepOf, keyOf, seenOf } from '../public/baseline-questions-tab.js';
 import { answerLine, inUse, parseBaselines, waitsFor } from '../public/baselines.js';
 import { localDay } from '../public/baselines-again.js';
-import { MAX_REQUEST } from '../public/request.js';
+import { MAX_REQUEST, RUNNING } from '../public/request.js';
+import { privateOnly } from './private-only.mjs';
 import { looksSecret } from './post-check.mjs';
-import { Refused } from './requests.mjs';
+import { plain } from './request-issue.mjs';
+import { Refused, requestState } from './requests.mjs';
 import { readJsonDir, saveJson, saveNext } from './store.mjs';
 
 const folder = (root, id) => join(root, 'data', id, 'baseline-answers');
@@ -25,6 +27,8 @@ function wrong(r) {
     && (['answer', 'kept'].includes(r.kind) ? text(r.words) : r.words === undefined || text(r.words)) && (r.kind !== 'aside' || r.compared === '' || DAY.test(r.compared ?? ''));
   return right ? null : 'is not in this form';
 }
+
+const withoutNumber = ({ n: _, ...record }) => record;
 
 /** A line about a file only names it: what Node says of broken JSON quotes the file, and that holds the user's words (AB-348). */
 const named = (why) => why.replace(/^(is not valid JSON)[\s\S]*$/, '$1');
@@ -65,7 +69,7 @@ function forFile({ words, keep }) {
  * question, line }. Everything that leaves is made from this and nothing else. The line of an answer that stays here is made
  * from its day alone, so neither its words nor their length can be told from the result.
  */
-export const linesToSend = (model, records) => answersOf(model, records).entries
+export const linesToSend = (model, records, out = []) => answersOf(model, records, out).entries
   .filter((e) => e.state === 'answered')
   .map(({ list, item, answer }) => ({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text, line: answerLine(answer.day, forFile(answer)) }));
 
@@ -131,6 +135,7 @@ export async function answerClick({ root, project, body, securityRole, load, now
       ...(body.action === 'save' && { words: cleanAnswer(body.words, body.keep), keep: keepOf(body.keep) }),
       // The file can hold an answer already when a question is asked again: on the same day that one is not this one.
       ...(body.action === 'save' && item.answer && waitsFor(item) && { after: item.answer.day }),
+      ...(body.action === 'save' && item.answer && { saw: seenOf(item.answer) }),
       // "I don't know" and "Not now" never throw away what was written and not sent.
       ...(body.action !== 'save' && replaced?.words && { words: replaced.words, keep: replaced.keep }),
       ...(body.action === 'aside' && { compared: list.compared ?? '' }),
@@ -140,5 +145,78 @@ export async function answerClick({ root, project, body, securityRole, load, now
     return { message: SAID[body.action] };
   } finally {
     busy.delete(lock);
+  }
+}
+
+const KIND = 'baseline-answers';
+
+/** The lines that were sent and that the file, at this `version`, does not hold yet: of a request that runs, or one just merged. */
+export const linesOut = (requests, prs, version) => requests
+  .filter((r) => r.kind === KIND)
+  .filter((r) => {
+    const state = requestState(r, prs);
+    return RUNNING.includes(state) || (state === 'merged' && r.version === version);
+  })
+  .flatMap((r) => r.lines ?? []);
+
+/** The same lines, sign for sign, and no more. */
+const asText = (lines) => JSON.stringify(lines.map((l) => [l?.baseline, l?.edition ?? null, l?.code, l?.question, l?.line]));
+
+const sending = new Set();
+
+/**
+ * "Send": `body` is { version, lines }, what was on the screen. Nothing of it is sent: the lines are made again here, and one
+ * that differs refuses the click. `load` reads the project on GitHub again, `askPrivate` asks right before the first thing goes
+ * there whether the repository is private, and only `true` goes on. A clear "public" sets every answer that was not sent to
+ * stay here. `list` gives the requests, `create` makes the issue and `save` keeps the request.
+ */
+export async function sendClick({ root, project, body, securityRole, load, askPrivate, list, create, save, now = new Date(), store = onDisk(root, project.id) }) {
+  const no = (why) => new Refused(`Nothing was sent: ${why}`);
+  if (!securityRole) throw no('the security specialist is not on for this project.');
+  if (sending.has(project.id)) throw no('your other click is still being handled.');
+  sending.add(project.id);
+  try {
+    const entry = await load();
+    if (entry.error) throw no(entry.error);
+    const { prs = [], baselines = null } = entry.data ?? {};
+    if (!baselines?.text || baselines.version !== body?.version) throw no('the comparison changed since you opened it. Read what is there now.');
+    const model = parseBaselines(baselines.text);
+    const requests = await list();
+    if (requests.some((r) => r.kind === KIND && RUNNING.includes(requestState(r, prs)))) throw no('your earlier answers are still on their way. Wait until that pull request is merged or closed.');
+    const records = await store.read();
+    const out = linesOut(requests, prs, baselines.version);
+    const lines = linesToSend(model, records, out);
+    if (!lines.length || !Array.isArray(body.lines) || asText(body.lines) !== asText(lines)) throw no('your answers or the questions changed since you saw them. Read what is there now.');
+
+    let isPrivate;
+    try {
+      isPrivate = await askPrivate();
+    } catch {
+      isPrivate = undefined;
+    }
+    if (isPrivate === false) {
+      for (const record of records) if (record.keep === 'file') await store.replace(record.n, withoutNumber({ ...record, keep: 'here' }));
+      throw no(`The repository of ${project.name} is public now, so everyone could read your answers. They stay on this computer.`.replace(/^T/, 't'));
+    }
+    if (privateOnly(isPrivate, 'request')) throw no('GitHub did not say whether the repository is private. Try again in a moment.');
+
+    const codes = [...new Set(lines.map((l) => plain(l.code)))].join(', ');
+    let request = { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: KIND, tab: 'security', path: 'docs/security-baselines.md', version: baselines.version, lines, title: codes.slice(0, 200), text: `Your answers about: ${codes}`, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+    let issue;
+    try {
+      issue = (await create(request, isPrivate))?.number ?? null;
+    } catch (e) {
+      throw no(e.message);
+    }
+    if (!issue) throw new Refused('GitHub made the issue but did not say its number, so nothing was saved here. Look at the project’s issues on GitHub.');
+    request = { ...request, issue };
+    try {
+      await save(request);
+    } catch {
+      throw new Refused(`The issue #${issue} was made on GitHub, but the request could not be saved on this computer. Close that issue there and try again.`);
+    }
+    return { message: 'Sent. The lead starts the security specialist.' };
+  } finally {
+    sending.delete(project.id);
   }
 }

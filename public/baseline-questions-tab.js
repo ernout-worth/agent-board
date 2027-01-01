@@ -3,7 +3,7 @@
 // Nothing here is saved and nothing is sent: text in, text out.
 import { day } from './baseline-row.js';
 import { termDue } from './baselines-again.js';
-import { inUse, waitsFor } from './baselines.js';
+import { answerLine, inUse, waitsFor } from './baselines.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { MAX_REQUEST } from './request.js';
@@ -26,8 +26,15 @@ export function heldByFile(record, item) {
   const below = answer.line > item.question.line;
   if (!below && record.after === answer.day) return false;
   const asked = item.question.text === record.question;
-  return answer.words === null ? asked : answer.words === record.words && (asked || !below);
+  // A line without words is that of an answer that stays here: one for the file is still to be sent (AB-349).
+  return answer.words === null ? asked && record.keep !== 'file' : answer.words === record.words && (asked || !below);
 }
+
+/** The file's answer as a record remembers it from when it was saved: another one since is somebody else's (AB-349). */
+export const seenOf = (answer) => `${answer.day} ${answer.words ?? ''}`;
+
+/** Is this answer on its way: one of the lines that were sent and not yet in the file (`out`) is made from it. */
+const isOut = (record, out) => out.some((l) => keyOf(l) === keyOf(record) && l.line === answerLine(record.day, record.keep === 'file' ? record.words : null));
 
 /** Put aside until its baseline has a later comparison. An item checked on its own changes nothing. */
 export const stillAside = (record, list) => (list.compared ?? '') <= record.compared;
@@ -35,6 +42,7 @@ export const stillAside = (record, list) => (list.compared ?? '') <= record.comp
 /**
  * What stands where, for the read file (`model`) and the records on this computer, each with its number `n`.
  * `entries`: every question that waits or has an answer that was not sent, in the order of the file, as { list, item, state }.
+ *   'sent' (with `answer`), on its way to the file,
  *   'waits' (with `unknown`, the record of "I don't know", and `kept`, one with words written before), 'answered' (with
  *   `answer`) or 'aside' (with `aside`).
  *   `earlier`: a question asked again, with { day, months, words } of the answer before, and its `keep` when the words come
@@ -42,7 +50,7 @@ export const stillAside = (record, list) => (list.compared ?? '') <= record.comp
  * `stray`: words that were not sent and whose question changed, went away or was answered by somebody else.
  * `here`: for an item whose answer the file does not hold, the words kept on this computer.
  */
-export function answersOf(model, records = []) {
+export function answersOf(model, records = [], out = []) {
   const places = model ? inUse(model).flatMap((list) => list.items.map((item) => ({ list, item }))) : [];
   const placeOf = (r) => places.find((p) => p.list.name === r.baseline && (p.list.edition ?? null) === (r.edition ?? null) && p.item.code === r.code);
   // The latest record of a question says how it stands; one before it was sent, and stays as it is.
@@ -61,8 +69,10 @@ export function answersOf(model, records = []) {
       const own = records.findLast((r) => placeOf(r)?.item === item && heldByFile(r, item));
       entry.earlier = { day: item.answer.day, months: item.term?.months ?? null, words: item.answer.words ?? own?.words ?? '', ...(item.answer.words === null && own && { keep: own.keep }) };
     }
-    if (live && (waits || live.kind === 'answer')) used.add(key);
-    if (live?.kind === 'answer') entries.push({ ...entry, state: 'answered', answer: live });
+    // Answered in the file by somebody else since this one was saved: it is not put over theirs.
+    const over = live?.kind === 'answer' && !waits && item.answer && item.answer.day >= live.day && live.saw !== seenOf(item.answer);
+    if (live && (waits || (live.kind === 'answer' && !over))) used.add(key);
+    if (live?.kind === 'answer' && !over) entries.push({ ...entry, state: isOut(live, out) ? 'sent' : 'answered', answer: live });
     else if (waits && live?.kind === 'aside' && stillAside(live, list)) entries.push({ ...entry, state: 'aside', aside: live });
     else if (waits) entries.push({ ...entry, state: 'waits', unknown: live?.kind === 'unknown' ? live : null, kept: live?.words ? live : null });
   }

@@ -133,6 +133,38 @@ const NOTE_FORM = 'This question or answer is not understood. Write it on one li
  */
 export const answerLine = (day, words = null) => `<!-- Answered by the user, ${day}${words === null ? '. The answer is not in this file.' : `: “${words}”`} -->`;
 
+/**
+ * The file with each answer line (`lines`, as `linesToSend` gives them) under its question, in the place of an older answer
+ * (AB-349). Nothing else changes, sign for sign. `written` are the codes whose line was not there word for word, and `gone`
+ * those whose question is not there any more, or changed: nothing is written for them.
+ */
+export function withAnswers(text, lines) {
+  let out = String(text);
+  const written = [];
+  const gone = [];
+  for (const wanted of lines) {
+    const list = inUse(parseBaselines(out)).find((l) => l.name === wanted.baseline && (l.edition ?? null) === (wanted.edition ?? null));
+    const item = list?.items.find((x) => x.code === wanted.code);
+    if (!item?.question || item.question.text !== wanted.question) {
+      gone.push(wanted.code);
+      continue;
+    }
+    // Pieces and their line ends in turn, so an ending is never changed. The reader counts lines from 1.
+    const parts = out.split(/(\r?\n)/);
+    const asked = (item.question.line - 1) * 2;
+    if (item.answer && item.answer.line === item.question.line + 1 && parts[asked + 2]?.trim() === wanted.line) continue;
+    const indent = /^\s*/.exec(parts[asked])[0];
+    parts.splice(asked + 1, 0, parts[asked + 1] ?? '\n', `${indent}${wanted.line}`);
+    if (item.answer) {
+      const old = (item.answer.line - 1) * 2 + (item.answer.line > item.question.line ? 2 : 0);
+      parts.splice(old, 2);
+    }
+    out = parts.join('');
+    written.push(wanted.code);
+  }
+  return { text: out, written, gone };
+}
+
 /** Takes one such line to the item it stands under (`entry`, or null). A line that is wrong is reported and changes no outcome. */
 function noted(entry, n, note, wrong) {
   const question = QUESTION.exec(note);

@@ -214,9 +214,13 @@ test('where an answer is: not sent, in the file, and with one of another day in 
   assert.deepEqual(states(merged('2026-03-19'), [rec()]), [['A1', 'answered'], ['A2', 'waits']]);
 });
 
-test('a question answered in the file by somebody else stays with its own answer, not sent', () => {
+test('a question answered in the file by somebody else since yours was saved stands apart, and is not sent over theirs', () => {
   const text = file([ITEM('A1'), q('Who may join?'), a('2026-03-25', 'A colleague.')]);
-  assert.deepEqual(states(text, [rec()]), [['A1', 'answered']]);
+  assert.deepEqual(states(text, [rec()]), []);
+  assert.deepEqual(answersOf(model(text), [rec()]).stray.map((r) => r.words), ['The owner.']);
+  assert.deepEqual(linesToSend(model(text), [rec()]), []);
+  // One saved with theirs in front of you is a change of theirs that you chose.
+  assert.deepEqual(states(text, [rec({ saw: '2026-03-25 A colleague.', day: '2026-03-25' })]), [['A1', 'answered']]);
   assert.deepEqual(states(text, []), []);
 });
 
@@ -286,11 +290,13 @@ test('an unsent answer is not lost when the file has another one of the same day
 test('asked again on the day it was answered, a saved answer counts and one saved before stays', async () => {
   for (const words of [null, 'The owner.']) {
     const b = await board();
-    await b.click();
+    // Without words in the file it was one that stays here.
+    const keep = words === null ? 'here' : 'file';
+    await b.click({ keep });
     // Sent, merged and asked again, all on one day.
     b.gh.text = file([ITEM('A1'), a('2026-03-20', words), q('Who may join?')]);
-    await b.click({ words: words ?? 'Once more.' });
-    await b.click({ words: words ?? 'Once more.' });
+    await b.click({ words: words ?? 'Once more.', keep });
+    await b.click({ words: words ?? 'Once more.', keep });
     assert.equal((await b.names()).length, 2, String(words));
     const [entry] = answersOf(model(b.gh.text), await b.kept()).entries;
     // With the same words in the file there is nothing to tell them apart but the day it was saved after.
