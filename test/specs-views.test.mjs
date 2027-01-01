@@ -337,3 +337,30 @@ test('a line shown with "Show" counts for pointing, also where the view would le
   const [, key] = /data-show-line="([^"]*)"[^>]*>Show<span class="visually-hidden"> the line from Cart to Store/.exec(page(FLOWS, { at: { view: 'runs' } }));
   assert.deepEqual(pointedCart('runs', { line: key.replaceAll('&amp;', '&') }).near, ['Checkout', 'Store']);
 });
+
+test('a map without technical parts does not count them', () => {
+  const html = page(SHOP.replace('- place: middle\n- technical: db', '- place: middle, module'));
+  assert.match(viewOf(html), /<h3>What is it made of\?<\/h3><p>4 modules\. 2 outside\./);
+});
+
+test('a part that stands for others says on how many places they are, and not that it is not known', () => {
+  const runs = (inside) => mapOf([part('Shop', 'place: middle, module'), ...inside.map((place, i) => part(`Inside ${i + 1}`, 'place: in Shop, module', ...(place ? [`runs: ${place}`] : [])))]);
+  const said = (inside, view = 'made') => viewOf(page(runs(inside), { at: { view, part: 'shop' } }));
+  assert.doesNotMatch(said(['A server', 'A phone']), /Not known/);
+  assert.match(said(['A server', 'A phone'], 'when'), /<p>Its parts are on 2 places\.<\/p>/);
+  assert.match(said(['A server', 'A server'], 'when'), /<p>Its parts are on 1 place\.<\/p>/);
+  assert.match(said(['A server'], 'when'), /<p>Its one part is on 1 place\.<\/p>/);
+  assert.match(said(['A server', null], 'when'), /<p>1 of its 2 parts is on 1 place\.<\/p>/);
+  // "Where does it run?" says it under the head already: it is not said twice.
+  assert.doesNotMatch(said(['A server', 'A phone'], 'runs'), /Its parts are on/);
+  assert.match(said(['A server', 'A phone'], 'runs'), /its 2 parts are on 2 places/);
+});
+
+test('a view that draws nothing has the lines in words without "Show"', () => {
+  assert.match(words(page(SHOP, { at: { view: 'made' } })), /data-show-line=/);
+  assert.match(words(page(SHOP, { at: { view: 'when' } })), /data-show-line=/);
+  const none = words(page(SHOP, { at: { view: 'runs' } }));
+  assert.match(none, /to <button[^>]*>Checkout<\/button>: the picks/);
+  assert.doesNotMatch(none, /data-show-line|>Show</);
+  assert.match(words(page(SHOP.replace('never: Lose a pick', 'runs: A phone'), { at: { view: 'runs' } })), /data-show-line=/);
+});

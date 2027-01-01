@@ -219,7 +219,8 @@ function looksOf(map, c, modules, frames, marks, says, points, all, whole) {
 function keyHtml(map, modules, inner, groups, arrows) {
   const outside = map.parts.filter((p) => p.outside).length;
   const module = inner.filter((p) => modules.has(p.slug)).length;
-  const made = modules.size ? `${many(module, 'module')} and ${many(inner.length - module, 'technical part')}` : many(inner.length, 'part');
+  const rest = inner.length - module;
+  const made = modules.size ? `${many(module, 'module')}${rest ? ` and ${many(rest, 'technical part')}` : ''}` : many(inner.length, 'part');
   const kinds = [
     modules.size ? ['module', 'A module of the product'] : ['part', 'A part of the product'],
     modules.size && ['technical', 'A technical part'],
@@ -235,13 +236,13 @@ function keyHtml(map, modules, inner, groups, arrows) {
 }
 
 /** Every line of the map in words, under the part that gives it, with the flow and the name of its step, and a button that shows it in the drawing. */
-function wordsHtml(map, c) {
+function wordsHtml(map, c, drawn = true) {
   const part = (slug) => map.parts.find((p) => p.slug === slug);
   const inFlow = (id) => {
     const at = id && stepOf(map, id);
     return at ? `${c.inl(at.flow.title)}: ${c.inl(at.step.title)}` : 'in no flow';
   };
-  const line = (l) => `<li>to ${c.who(part(l.to), `part-w-${map.links.indexOf(l)}`)}${l.text ? `: ${c.inl(l.text)}` : ''} <span class="muted">· ${inFlow(l.step)}</span> <button type="button" class="d-link" id="line-${map.links.indexOf(l)}" data-show-line="${esc(lineKey(map, l))}" aria-pressed="${l === c.line}">Show<span class="visually-hidden"> the line from ${esc(part(l.from).name)} to ${esc(part(l.to).name)} in the drawing</span></button></li>`;
+  const line = (l) => `<li>to ${c.who(part(l.to), `part-w-${map.links.indexOf(l)}`)}${l.text ? `: ${c.inl(l.text)}` : ''} <span class="muted">· ${inFlow(l.step)}</span>${drawn ? ` <button type="button" class="d-link" id="line-${map.links.indexOf(l)}" data-show-line="${esc(lineKey(map, l))}" aria-pressed="${l === c.line}">Show<span class="visually-hidden"> the line from ${esc(part(l.from).name)} to ${esc(part(l.to).name)} in the drawing</span></button>` : ''}</li>`;
   const givers = map.parts.filter((p) => map.links.some((l) => l.from === p.slug));
   if (!map.links.length) return '<p class="muted">The map has no lines yet.</p>';
   const summary = map.links.length === 1 ? 'The 1 line in words' : `All ${map.links.length} lines in words`;
@@ -280,7 +281,11 @@ const ioView = (map, c, { places }) => ({ list: ioOfProduct(map, c, places) });
  * The mark and, next to the drawing, the panel of the marked part or the shown line are added here. A part in the
  * middle takes the place of all of this (public/part-middle.js).
  */
-const VIEW_OF = { made: madeView, when: (map, c, drawing) => ({ under: wordsHtml(map, c), ...whenOfProduct(map, c, drawing) }), io: ioView, runs: (map, c, drawing) => ({ under: wordsHtml(map, c), ...runsOfProduct(map, c, drawing) }), work: workOfProduct };
+const VIEW_OF = { made: madeView, when: (map, c, drawing) => ({ under: wordsHtml(map, c), ...whenOfProduct(map, c, drawing) }), io: ioView, runs: (map, c, drawing) => {
+  const view = runsOfProduct(map, c, drawing);
+  // A view in words draws no line that "Show" could lead to.
+  return { under: wordsHtml(map, c, !view.list), ...view };
+}, work: workOfProduct };
 
 function viewHtml(map, c) {
   if (!map.parts.length) return '<p class="muted">The map names no parts yet.</p>';

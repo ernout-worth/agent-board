@@ -10,7 +10,7 @@ const WITH_TEXT = 3;
 
 /**
  * The rows of one part in one flow. Steps it does that follow each other are one row `{ first, last }` (places in the
- * flow). Does it do none, then one row per line it gives or gets in this flow, `{ at, gives, line }`; `gives`: the part
+ * flow). Does it do none, then one row per step it has a line with, `{ at, lines: [{ gives, line }] }`; `gives`: the part
  * gives it, to the step at `at`.
  */
 export function rowsOf(map, slug, flow) {
@@ -24,8 +24,10 @@ export function rowsOf(map, slug, flow) {
     }, []);
   }
   const lines = linesOf(map, slug);
-  return flow.steps.flatMap((step, at) => lines.filter((l) => l.link.step === step.id)
-    .map((line) => ({ at, gives: !line.gives, line })).sort((a, b) => Number(b.gives) - Number(a.gives)));
+  return flow.steps.flatMap((step, at) => {
+    const own = lines.filter((l) => l.link.step === step.id).map((line) => ({ gives: !line.gives, line })).sort((a, b) => Number(b.gives) - Number(a.gives));
+    return own.length ? [{ at, lines: own }] : [];
+  });
 }
 
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -65,19 +67,24 @@ export function whenOfPart(map, c, part) {
       return `<li${on ? ' class="pw-on" id="chosen-step" tabindex="-1" aria-current="step"' : ''}>${number(at)}<div><button type="button" class="d-link" id="step-own-${i}-${at}" ${whole}>${c.plain(step.title)}</button>${
         text && step.text ? `<span class="muted">${c.inl(step.text)}</span>` : ''}${doers.length ? `<span class="pw-by"><span class="muted">by</span> ${doers.map((p) => esc(p.name)).join(' and ')}</span>` : ''}</div></li>`;
     };
+    const said = ({ gives, line: { link, mine, near } }) => {
+      const who = mine === part.slug ? '' : `${esc(name(mine).name)} `;
+      const verb = gives ? 'gives' : 'gets from';
+      return `<p>${who}${who ? verb : `${verb[0].toUpperCase()}${verb.slice(1)}`} ${esc(name(near).name)}: ${link.text ? c.inl(link.text) : 'the map does not say what'}</p>`;
+    };
     const row = (r, n) => {
-      if (r.line) {
-        const { link, mine, near } = r.line;
-        const who = mine === part.slug ? '' : `${esc(name(mine).name)} `;
-        const verb = r.gives ? 'gives' : 'gets from';
-        const what = `${who}${who ? verb : `${verb[0].toUpperCase()}${verb.slice(1)}`} ${esc(name(near).name)}: ${link.text ? c.inl(link.text) : 'the map does not say what'}`;
-        return `<li class="pw-row">${side('pw-before', 'At step', r.gives ? -1 : r.at, `${n}-b`)}<div class="pw-mid"><p>${what}</p></div>${side('pw-after', 'At step', r.gives ? r.at : -1, `${n}-a`)}</li>`;
+      if (r.lines) {
+        // The step stands once: where the part gets from it, where it gives to it, or, when both, in the part itself.
+        const gets = r.lines.some((l) => !l.gives);
+        const gives = r.lines.some((l) => l.gives);
+        const past = gets && gives ? `<div class="pw-past">${number(r.at)}<span class="pw-title">${c.plain(flow.steps[r.at].title)}</span><span class="pw-by">${by(r.at, `${n}-p`)}</span></div><p class="muted">This step goes past ${esc(part.name)}.</p>` : '';
+        return `<li class="pw-row">${side('pw-before', 'At step', gets && !gives ? r.at : -1, `${n}-b`)}<div class="pw-mid">${past}${r.lines.map(said).join('')}</div>${side('pw-after', 'At step', gives && !gets ? r.at : -1, `${n}-a`)}</li>`;
       }
       const steps = Array.from({ length: r.last - r.first + 1 }, (_, k) => r.first + k);
       return `<li class="pw-row">${side('pw-before', 'Before', r.first - 1, `${n}-b`, 'The process starts here')}<div class="pw-mid"><ol class="pw-own">${
         steps.map((at) => own(at, steps.length <= WITH_TEXT)).join('')}</ol></div>${side('pw-after', 'After', r.last + 1, `${n}-a`, 'The process ends here')}</li>`;
     };
-    const done = rows.filter((r) => !r.line).reduce((n, r) => n + r.last - r.first + 1, 0);
+    const done = rows.filter((r) => !r.lines).reduce((n, r) => n + r.last - r.first + 1, 0);
     const does = !done ? 'Does no step itself' : `Does ${many(done, 'step')}${rows.length > 1 ? `, at ${rows.length} moments` : ''}`;
     return `<li class="pw-flow"><div class="pw-row pw-lane"><div class="pw-name"><h3><button type="button" class="d-link" id="flow-name-${i}" ${whole}>${esc(flow.title)}</button></h3><p class="muted">${many(flow.steps.length, 'step')}</p></div><p class="pw-mid pw-does">${does}</p></div><ul class="pw-rows">${rows.map(row).join('')}</ul></li>`;
   };

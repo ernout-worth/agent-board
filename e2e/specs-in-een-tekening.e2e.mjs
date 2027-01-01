@@ -317,3 +317,51 @@ test('in dark mode the five views are dark and their words can be read', async (
     expect(ratio, name).toBeGreaterThan(4.5);
   }
 });
+
+// "Show" behind a line takes you to it (AB-354): wide to its two parts, narrow to the text about it.
+for (const [with_, press] of [['a click', (page, show) => show.click()], ['the keyboard', (page, show) => enterOn(page, show)]]) {
+  test(`with ${with_}, "Show" behind the last line brings the line into view`, async ({ page }) => {
+    await open(page);
+    await page.getByText(/^All \d+ lines in words$/).click();
+    const show = page.getByRole('button', { name: /^Show the line from / }).last();
+    await show.scrollIntoViewIfNeeded();
+    const [, from, to] = /from (.+) to (.+) in the drawing/.exec(await show.textContent());
+    const panel = page.locator('.s-panel');
+    await press(page, show);
+    const title = panel.getByRole('heading');
+    await expect(title).toBeFocused();
+    if (narrow(page)) await expect(panel).toBeInViewport({ ratio: 1 });
+    else for (const name of [from, to]) await expect(block(page, name)).toBeInViewport({ ratio: 1 });
+    // The keyboard is at the text: Tab goes on from there.
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('button', { name: from, exact: true })).toBeFocused();
+    expect(await sideways(page)).toBe(0);
+  });
+}
+
+// While the sentence about a merge shows, the page scrolls in its body and ends above that sentence.
+test('"Show" also brings you there while the sentence about a merge shows, and jumps with less motion asked', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  // The sentence as a merge says it, without merging: the tests of both widths share one demo.
+  await page.evaluate(async () => (await import('/merged.js')).sayMerged('demo', 'DEMO-1 was merged'));
+  await page.evaluate(() => { location.hash = '#/demo/specs?view=made'; });
+  await expect(page.locator('#merged')).toBeVisible();
+  await page.getByText(/^All \d+ lines in words$/).click();
+  const show = page.getByRole('button', { name: /^Show the line from / }).last();
+  // At the top of the screen, so the drawing above it is out of view.
+  await show.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect(page.locator('#merged')).toBeVisible();
+  // A jump is there at once, in the same turn as the click; a slide would not have started.
+  const [before, at] = await show.evaluate((el) => {
+    const was = document.body.scrollTop;
+    el.click();
+    return [was, document.body.scrollTop];
+  });
+  expect(at).toBeLessThan(before);
+  await expect(page.locator('#merged')).toBeVisible();
+  const heading = page.locator('.s-panel').getByRole('heading');
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  const under = await page.locator('#merged').evaluate((el) => el.getBoundingClientRect().top);
+  expect(await heading.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(under);
+});
