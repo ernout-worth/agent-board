@@ -41,6 +41,29 @@ export function testRunsOf(settings) {
   return { runs: 1, problem: `team/settings.json: "testRuns" must be a whole number from 1, ${value === undefined ? 'and it is missing' : `not ${JSON.stringify(value)}`}. It counts as 1.` };
 }
 
+/**
+ * What `testQueue` in config.json says for this computer, as `{ runs, free, problem }`: how many heavy runs may go on at once,
+ * before `testRuns`, and the part of the processors that must be free for a next one. One that is left out or wrong is null.
+ */
+export function testQueueOf(config) {
+  const own = config?.testQueue;
+  if (own === undefined) return { runs: null, free: null, problem: null };
+  const wrong = [];
+  const read = (key, fits, must) => {
+    const value = own?.[key];
+    if (value === undefined || fits(value)) return value ?? null;
+    wrong.push(`"testQueue.${key}" must be ${must}, not ${JSON.stringify(value)}`);
+    return null;
+  };
+  if (typeof own !== 'object' || own === null || Array.isArray(own)) wrong.push(`"testQueue" must be like {"runs": 3, "free": 0.15}, not ${JSON.stringify(own)}`);
+  const runs = read('runs', (v) => Number.isInteger(v) && v >= 1 && v <= 6, 'a whole number from 1 to 6');
+  const free = read('free', (v) => typeof v === 'number' && v >= 0.1 && v <= 0.5, 'a number from 0.1 to 0.5');
+  return { runs, free, problem: wrong.length ? `config.json: ${wrong.join('; ')}. What is wrong counts as if it isn’t there.` : null };
+}
+
+/** The same, from the file itself, which is only read here. Without a file that can be read nothing is chosen. */
+export const readTestQueue = (root) => readFile(join(root, 'config.json'), 'utf8').then(JSON.parse).catch(() => null).then(testQueueOf);
+
 /** When a program started, as the system says it, or null where it can't be asked. Tells it from a later one with its number. */
 export async function bornOf(pid, platform = process.platform) {
   try {
@@ -171,7 +194,7 @@ export async function pageQueue(root, projects, { meter: processors = pageMeter,
   let found = reading.get(root);
   if (!found) {
     const settings = readFile(join(root, 'team', 'settings.json'), 'utf8').then(JSON.parse).catch(() => null);
-    found = Promise.all([readQueue(root, { bornAt: bornSoon, ...deps }), settings]).then(([queue, s]) => ({ ...queue, max: testRunsOf(s).runs, free: processors.free }));
+    found = Promise.all([readQueue(root, { bornAt: bornSoon, ...deps }), settings, readTestQueue(root)]).then(([queue, s, own]) => ({ ...queue, max: own.runs ?? testRunsOf(s).runs, free: processors.free, ...(own.free && { spare: own.free }) }));
     reading.set(root, found);
     found.finally(() => reading.delete(root)).catch(() => {});
   }
@@ -314,21 +337,21 @@ export function expectedOrder(runs) {
 }
 
 /** Whether a run waits for no other reason than that the computer is busy, though a place of its kind is free. */
-function heldByLoad({ runs, max, free, now }) {
+function heldByLoad({ runs, max, free, spare, now }) {
   return [false, true].some((light) => {
     const next = nextOf(runs.filter((r) => Boolean(r.light) === light), light);
     if (!next || runs.filter((r) => Boolean(r.light) === light && r.state === 'goes').length >= (light ? 1 : max)) return false;
     // Without a measurement nothing says that the computer is busy.
-    return free(light ? 0 : lastBegan(runs, now)) !== null && !mayBegin({ runs, me: { ...next, light }, max, free, now });
+    return free(light ? 0 : lastBegan(runs, now)) !== null && !mayBegin({ runs, me: { ...next, light }, max, free, spare, now });
   });
 }
 
 /**
  * The queue as the tab Team shows it: how many runs go on and wait, per project, and each run, those going on first and then
  * those waiting in the expected order. Of a run only its ticket, project, kind and time go to the page. `runs` and `unread`
- * are what `readQueue` gave, `names` the name of each project by its id; `max` and `free` as `mayBegin` takes them.
+ * are what `readQueue` gave, `names` the name of each project by its id; `max`, `free` and `spare` as `mayBegin` takes them.
  */
-export function queueOnPage({ runs, unread = [], names = {}, max = 1, free = () => null }, { project, cards = [], now = Date.now() } = {}) {
+export function queueOnPage({ runs, unread = [], names = {}, max = 1, free = () => null, spare }, { project, cards = [], now = Date.now() } = {}) {
   const going = runs.filter((r) => r.state === 'goes').sort((a, b) => String(a.since).localeCompare(String(b.since)));
   const waiting = expectedOrder(runs);
   const nameOf = (id) => (Object.hasOwn(names, id) ? names[id] : id);
@@ -344,11 +367,14 @@ export function queueOnPage({ runs, unread = [], names = {}, max = 1, free = () 
     const card = cardOf(r);
     return { ticket: r.ticket, ...(card && { id: card.id }), project: nameOf(r.project), since: Date.parse(r.state === 'goes' ? r.since : r.askedAt) || 0, goes: r.state === 'goes', light: Boolean(r.light) };
   };
-  return { going: going.length, waiting: waiting.length, per: [...per.values()], list: [...going, ...waiting].map(row), busy: heldByLoad({ runs, max, free, now }), unread: unread.length > 0 };
+  return { going: going.length, waiting: waiting.length, per: [...per.values()], list: [...going, ...waiting].map(row), busy: heldByLoad({ runs, max, free, spare, now }), unread: unread.length > 0 };
 }
 
-/** Whether a run may begin: `runs` are those of the whole computer, `me` waits among them, `free` is that of a `meter`. */
-export function mayBegin({ runs, me, max, free, now = Date.now() }) {
+/**
+ * Whether a run may begin: `runs` are those of the whole computer, `me` waits among them, `free` is that of a `meter` and
+ * `spare` the part that must have been free for a next heavy run.
+ */
+export function mayBegin({ runs, me, max, free, spare = FREE_FOR_HEAVY, now = Date.now() }) {
   const same = runs.filter((r) => Boolean(r.light) === me.light);
   const next = nextOf(same, me.light);
   if (next && next.name !== me.name) return false;
@@ -363,7 +389,7 @@ export function mayBegin({ runs, me, max, free, now = Date.now() }) {
   if (going === 0) return true;
   if (me.light || going >= max) return false;
   const left = free(lastBegan(runs, now));
-  return left !== null && left >= FREE_FOR_HEAVY;
+  return left !== null && left >= spare;
 }
 
 /** Whether a run asked after `me`, of the same command in the same folder of its project, waits or has begun. */
@@ -458,7 +484,9 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
           await tidy(root, runs, new Date());
           const me = { name: `${id}.json`, project: project.id, light, same, askedAt: record.askedAt };
           if (replaced(runs, me)) return 'replaced';
-          if (!mayBegin({ runs, me, max, free: processorsFree.free, now: timeNow() })) return 'wait';
+          // Read at every look, so a change counts for a run that waits already.
+          const chosen = await readTestQueue(root);
+          if (!mayBegin({ runs, me, max: chosen.runs ?? max, free: processorsFree.free, spare: chosen.free ?? undefined, now: timeNow() })) return 'wait';
           if (await full()) return 'full';
           if (await held()) return 'paused';
           await write({ state: 'goes', since: new Date().toISOString() });

@@ -29,7 +29,7 @@ import { readMapFiles } from './src/map-files.mjs';
 import { dirOf, mapFile, readMerging, readProject, readSetup } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
-import { runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
+import { readTestQueue, runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
 import { advicePairs, dependsPairs, readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { itemsOf, readOrders, saveOrders, withOrder, withoutPr } from './src/merge-order.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
@@ -137,7 +137,7 @@ async function turn(words) {
   if (!project) throw new Error(`Unknown project "${id}". Choose from ${projects.map((x) => `${x.code ?? x.id} (${x.name})`).join(', ')}.`);
   // Settings that can't be read count as none: one run at a time.
   const { runs, problem } = testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null));
-  if (problem) console.error(problem);
+  for (const line of [problem, (await readTestQueue(here)).problem]) if (line) console.error(line);
   process.exitCode = await takeTurn({ root: here, project, ticket, command: words.slice(at + 1), cwd: process.cwd(), light: own.includes('--light'), max: runs, session: chatOf() });
 }
 
@@ -254,7 +254,7 @@ async function main() {
   } else if (command === 'status') {
     const project = projectOf(rest[0]);
     const text = await status(project, await withTitles(await readProject(project, here, { setup: true, projects })));
-    console.log([text, testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null)).problem, await runsText(here, project.id)].filter(Boolean).join('\n\n'));
+    console.log([text, testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null)).problem, (await readTestQueue(here)).problem, await runsText(here, project.id)].filter(Boolean).join('\n\n'));
   } else if (command === 'open') {
     const project = projectOf(rest[0]);
     const board = await withTitles(await readProject(project, here, { setup: true, projects }));
