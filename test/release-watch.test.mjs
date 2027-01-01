@@ -2,9 +2,10 @@
 // commands beside it. Every project here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { board, sleep } from './board-on-fake.mjs';
 import { pull } from './fake-gh.mjs';
@@ -104,6 +105,19 @@ test('an ask wakes the lead once, may-release says yes, and the lead’s words c
   const own = await team(['release', 'p', 'sandbox', 'x']);
   assert.deepEqual([own.code, /does not release by itself/.test(own.stderr)], [1, true], own.stderr);
   assert.equal(await readFile(join(b.dir, 'data', 'p', 'release-notes.json'), 'utf8'), notes);
+});
+
+test('what stood for watch and status is of before the start: a start clears it', async (t) => {
+  let file;
+  await board(t, {
+    prepare: async (dir) => {
+      file = join(dir, 'data', 'p', 'auto-merge', 'release-now.json');
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, JSON.stringify({ environments: [], events: [{ key: 'release:sandbox:9', kind: 'release' }] }));
+    },
+  });
+  for (let i = 0; i < 100 && existsSync(file); i++) await sleep(100);
+  assert.equal(existsSync(file), false);
 });
 
 test('the lead’s own moment asks with the lead’s reason; the address only reads; no board is no', async (t) => {
