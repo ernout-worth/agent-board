@@ -22,6 +22,7 @@ import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
+import { checkPriority, noteEnd, removePriority, setPriority } from './src/priority.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
 import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
@@ -284,7 +285,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id), priority: demo.priority(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [], priority: demo.priority(project.id) } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -360,6 +361,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   notices.push(...merging.notices);
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues: yours.issues, prs: yours.prs })));
+  // The choice of priority that has ended is written down, by the same rule: only on a reading that went well (AB-209).
+  if (!demo && gh.data && !gh.old && !(gh.stale ?? gh.error)) await notePriorityEnd(project, board, local.priority).catch((e) => notices.push(`The board can’t write down that the priority ended: ${e.message}`));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
   const { setup: setUp, notice: setupNotice } = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
   if (setupNotice) notices.push(setupNotice);
@@ -545,6 +548,34 @@ function inLine(key, click) {
   const done = (lines.get(key) ?? Promise.resolve()).then(click);
   lines.set(key, done.catch(() => {}));
   return done;
+}
+
+/*
+ * Priority (AB-209): one line per project, so a click and the note that a choice ended never write over each other.
+ */
+const priorityLine = (project, work) => inLine(`${project.id}/priority`, work);
+const notePriorityEnd = (project, board, choice) => priorityLine(project, () => noteEnd(here, project.id, board, choice));
+
+/** One click on "Give priority", "Remove" or "OK": { epic } is the number of an epic, or null for none. */
+async function clickPriority(project, { epic }) {
+  // Read before the line, as a reading can wait in it itself.
+  const board = epic === null ? null : await projectData(project, false, false);
+  return priorityLine(project, async () => {
+    if (epic === null) {
+      if (demo) demo.setPriority(project.id, null);
+      else await removePriority(here, project.id);
+      return { message: 'No epic has priority now.' };
+    }
+    try {
+      if (demo) demo.setPriority(project.id, checkPriority(board, epic).number);
+      else await setPriority(here, project.id, board, epic);
+    } catch (e) {
+      // An error of the disk is not the user's to answer.
+      if (e.code) throw e;
+      throw new Refused(e.message);
+    }
+    return { message: 'The epic has priority now.' };
+  });
 }
 
 // Why the last try for a pull request made no request, per project. Kept here, and on disk for `status`.
@@ -1259,6 +1290,8 @@ const server = createServer(async (req, res) => {
       const sw = /^\/api\/projects\/([\w-]+)\/auto-(fix|merge)$/.exec(path);
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
+      const prio = /^\/api\/projects\/([\w-]+)\/priority$/.exec(path);
+      const ranker = prio && projects.find((p) => p.id === prio[1]);
       const rs = /^\/api\/projects\/([\w-]+)\/release-(switch|now)$/.exec(path);
       const releaser = rs && projects.find((p) => p.id === rs[1]);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
@@ -1268,12 +1301,13 @@ const server = createServer(async (req, res) => {
       const chooser = pt && projects.find((p) => p.id === pt[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser && !ranker) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
         // "Release by itself" and "Release now": the first asks nothing of GitHub, the second one question and one compare.
         if (releaser) return send(res, 200, { message: await (rs[2] === 'now' ? asking.releaseNow : asking.click)(releaser, await readBody(req)) });
+        if (ranker) return send(res, 200, await clickPriority(ranker, await readBody(req)));
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (chooser) return send(res, 200, { message: await clickPrototype(chooser, pt[2], await readBody(req, 12_000)) });

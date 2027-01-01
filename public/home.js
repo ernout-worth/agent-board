@@ -1,7 +1,7 @@
 // The tab Home: what waits for you, how far each epic is and who has the turn. A new project gets its brief here.
 import { questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
-import { $, ago, foldsOf, hooks, href, ic, link, refTo, route, sayHtml, state } from './shared.js';
+import { $, ago, foldsOf, hooks, href, ic, link, priorityUi, refTo, route, sayHtml, state } from './shared.js';
 import { nowRowHtml } from './brief-now.js';
 import { openSetup } from './setup.js';
 import { bringIntoView } from './place.js';
@@ -90,7 +90,16 @@ function runningHtml(d, r) {
   const waiting = waitingOf(d);
   const unread = unreadOf(d) != null;
   const box = `<section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${sayHtml(`/team ${refTo(d)}`)}</section>`;
-  return blocksHtml(d, r, { waiting: box, answered: answeredChoices(d), answer: choiceAnswer(d), folds: foldsOf(d) });
+  // The epic with priority is finished: said until you have seen it (AB-209).
+  return priorityEndedHtml(d, priorityUi) + blocksHtml(d, r, { waiting: box, answered: answeredChoices(d), answer: choiceAnswer(d), folds: foldsOf(d), priorityUi });
+}
+
+/** The epic with priority is finished: said until you have seen it (AB-209), with why "OK" did nothing. */
+export function priorityEndedHtml(d, { failed = null } = {}) {
+  if (!d.priorityEnded) return '';
+  const n = Number(d.priorityEnded.epic);
+  const why = failed?.at === `${d.id}/${n}` ? `<span class="notice" role="alert">${esc(failed.why)}</span>` : '';
+  return `<p class="filter-line" role="status"><span>${esc(d.priorityEnded.text)}</span><button type="button" class="quiet" id="priority-seen" data-priority-seen="${n}">OK</button>${why}</p>`;
 }
 
 // Why a button of "Set up" did nothing, per project and point, until the next click on that row.

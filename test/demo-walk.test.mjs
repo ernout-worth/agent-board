@@ -41,6 +41,7 @@ const pages = {}; // project id -> { home, specs, …, bar, tabs, problems, sync
 let overview;
 let overviewPage;
 let server;
+let base;
 let copy; // the demo runs from a copy of the board, so what it writes shows, and never lands in this one
 let said = '';
 
@@ -53,7 +54,7 @@ before(async () => {
   const { port } = started;
   said += started.stderr();
   server.stderr.on('data', (chunk) => (said += chunk));
-  const base = `http://127.0.0.1:${port}`;
+  base = `http://127.0.0.1:${port}`;
   const real = globalThis.fetch;
   globalThis.fetch = (url, options) => real(`${base}${url}`, options);
   const realInterval = globalThis.setInterval;
@@ -122,6 +123,7 @@ const PARTS = {
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   changes: ['demo', (d, p) => has(p.adr, 'New 6 days ago', 'Changed 3 days ago', 'data-docs-changed="1"') && has(p.specs, 'Changed 3 days ago')],
+  priority: ['demo', (d, p) => has(p.board, `data-priority-remove="${d.priority.epic}"`) && has(p.home, `data-priority-remove="${d.priority.epic}"`)],
   others: ['demo', (d, p) => has(p.board, 'From someone else (2)', 'invented-visitor', 'another-visitor')],
   prototype: ['demo', (d, p) => has(p.tabs, '>Prototype</a>')],
   prototypeView: ['demo', (d, p) => has(p.home, 'href="#/demo/prototype"><strong>Prototype</strong>', '2 of 12 stories built') && has(p.prototype, '2 of 12 stories built', 'Put a product in the cart', 'data-copy="node test/demo-prototype.mjs"')],
@@ -157,6 +159,7 @@ const PARTS = {
 /** Every part of a card, as CARD_PARTS[name] = what shows it for a ticket of the demo shop. `null`: the page does not draw it, the board only works with it. */
 const CARD_PARTS = {
   place: null,
+  priority: someCard('priority', (c, panel, p) => has(p.board, `<span class="tag priority">${c.priority}</span>`)),
   mergeOrder: someCard('mergeOrder', (c, panel, p) => has(p.board, 'merge-order">Best ')),
   // Said with auto-merge on, as one of its reasons; the demo starts with it off.
   orderHold: null,
@@ -440,6 +443,18 @@ test('the card, the row on Home, the row on the overview and the panel give one 
   const would = of('DEMO-13');
   assert.equal(would.report.wouldMerge, true);
   same(would, { card: onBoard(would), panel: pages.demo.tickets[would.id] });
+});
+
+test('"Give priority" also works on the other projects of the demo', async () => {
+  const id = PROJECTS.find((p) => p !== 'demo' && answers[p].epics.some((e) => e.takesPriority));
+  assert.ok(id, 'no other project of the demo has an epic that can have priority');
+  const { number } = answers[id].epics.find((e) => e.takesPriority);
+  const post = (epic) => fetch(`/api/projects/${id}/priority`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ epic }) });
+  const chosen = async () => (await (await fetch(`/api/projects/${id}`)).json()).priority?.epic ?? null;
+  assert.equal((await post(number)).status, 200);
+  assert.equal(await chosen(), number);
+  await post(null);
+  assert.equal(await chosen(), null);
 });
 
 test('the demo gives the screenshot of its report, and no other file of it', async () => {

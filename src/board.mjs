@@ -10,6 +10,7 @@ import { reportProblems } from './team.mjs';
 import { starsOf } from './stars.mjs';
 import { accounts, split } from './writers.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
+import { applyPriority } from './priority.mjs';
 
 export const COLUMNS = [
   { id: 'brief', title: 'Brief', hint: 'Agree what it is, and what it is not' },
@@ -370,7 +371,7 @@ export const sensitiveSays = (issue) => ticketSays(issue).sensitive;
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => sensitiveSays(issue) === 'yes';
 
-export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = null, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, testRuns = [], mapText = null, securityRole = false, memory = {} }) {
+export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = null, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, testRuns = [], mapText = null, securityRole = false, memory = {}, priority = null }) {
   const about = mapWithModules(mapText);
   // What is not the user's is left out before there is a card, so nothing below has to remember it: no card, no epic,
   // no key and no ticket of a pull request. Only whether such an issue is closed is still looked at (`stateOf`).
@@ -648,7 +649,8 @@ export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = n
   const forgotten = forgottenEpics(cards, briefs, plans);
   const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
 
-  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays, closed: everyIssue.filter((i) => i.state === 'CLOSED').map((i) => i.number), others, onInput, accounts: writers ? accounts(writers) : [], ...(writers?.problem && { writersProblem: writers.problem }) };
+  // Which epic goes first, and what waits with it (AB-209).
+  return applyPriority({ columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays, closed: everyIssue.filter((i) => i.state === 'CLOSED').map((i) => i.number), others, onInput, accounts: writers ? accounts(writers) : [], ...(writers?.problem && { writersProblem: writers.problem }) }, priority);
 }
 
 /**

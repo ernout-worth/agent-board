@@ -35,6 +35,7 @@ import { holdWaits, readWaits } from './waits.mjs';
 import { placeCards, readOrders } from './merge-order.mjs';
 import { pageQueue } from './test-runs.mjs';
 import { createMemory } from './github-memory.mjs';
+import { noteEnd, readPriority } from './priority.mjs';
 
 export const readSettings = async (root) => JSON.parse(await readFile(join(root, 'team', 'settings.json'), 'utf8'));
 
@@ -229,7 +230,9 @@ export async function readLocal(project, root, projects = [project]) {
   // One list per reader, so the lines come in the same order every time, however the reads end.
   const unread = { answers: [], approvals: [], requests: [], reviewAnswers: [], ideas: [], asks: [], decisions: [] };
   // The queue of the test runs is the computer's. Asked at once, so the projects of one round share one reading.
-  const [testQueue, sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }, asks, decisions] = await Promise.all([pageQueue(root, projects), readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id, unread.answers), readApprovals(root, project.id, unread.approvals), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id, unread.requests), readReviewAnswers(root, project.id, unread.reviewAnswers), readChoiceFiles(root, project.id), readWaits(root, project.id), readAsks(root, project.id, unread.asks), readDecisions(root, project.id, unread.decisions),
+  const [testQueue, sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }, asks, decisions, priority] = await Promise.all([pageQueue(root, projects), readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id, unread.answers), readApprovals(root, project.id, unread.approvals), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id, unread.requests), readReviewAnswers(root, project.id, unread.reviewAnswers), readChoiceFiles(root, project.id), readWaits(root, project.id), readAsks(root, project.id, unread.asks), readDecisions(root, project.id, unread.decisions),
+    // Which epic goes first (AB-209).
+    readPriority(root, project.id),
     // Nothing on the page comes from the new ideas; they are read so that a broken one is named.
     readIdeaRequests(root, project.id, unread.ideas)]);
   const [tests, found, testPointsSaved] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs), readTestPoints(join(data, 'test-points'))]);
@@ -240,10 +243,10 @@ export async function readLocal(project, root, projects = [project]) {
   const testRuns = testQueue.runs.filter((r) => r.project === project.id);
   const runsUnread = testQueue.by.get(project.id) ?? [];
   // Every file of data/ that could not be read. The fix requests, own tickets and attempts are read, and named, by `autoFix`.
-  const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices];
+  const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices, ...priority.notices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {} };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {}, priority: priority.choice };
 }
 
 /**
@@ -291,6 +294,7 @@ export async function readProject(project, root, { setup = false, projects } = {
   if (board.writersProblem) local.unread.push(board.writersProblem);
   const main = withLastMerge(gh.main, gh.prs);
   const { fixing, circles, merging, briefs } = await applyRules({ project, root, board, local, auto, pause, blocked, remembered, releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, main });
+  await noteEnd(root, project.id, board, local.priority);
   const { notices: attemptNotices, ownTickets } = fixing;
   // The lead gave the advice, so `status` says which of it goes round.
   const adviceRound = circles.map((circle) => circle.text);

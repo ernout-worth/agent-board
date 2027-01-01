@@ -863,12 +863,13 @@ function mainLine(main) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], others = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], others = [], priority = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   // Numbers and no texts: the lead reads this as its own work, and a title here is somebody else's words.
   if (others.length) out.push(`From someone else (${others.length}): ${others.map((o) => `${o.kind === 'pr' ? 'PR ' : ''}#${o.number}`).join(', ')}. Nobody starts on these.`);
+  if (priority) out.push(priorityLine(priority, cards));
   if (pause?.stands) out.push(standsText(pause.stands));
   // Only shown here: the user sets the switches on the board, and no command does.
   if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
@@ -963,9 +964,20 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const free = active.filter((c) => c.column === 'ready' && !c.waitsOn.length);
   // Of the open tickets only: finished ones are no longer held up.
   const holds = (c) => c.unblocks.filter((u) => active.some((x) => x.id === u.id)).length;
-  add(pause?.paused ? 'Can start after Play' : 'Can start now', free.sort((a, b) => holds(b) - holds(a)).map((c) => `${label(c)}${holds(c) ? ` (unblocks ${holds(c)})` : ''}`), 8);
+  // What has priority first (AB-209), and why.
+  add(pause?.paused ? 'Can start after Play' : 'Can start now', free.sort((a, b) => Boolean(b.priority) - Boolean(a.priority) || holds(b) - holds(a)).map((c) => `${label(c)}${holds(c) ? ` (unblocks ${holds(c)})` : ''}${c.priority ? `. ${c.priority}` : ''}`), 8);
   out.push('', reviewsLine(stats));
   return out.join('\n');
+}
+
+/** The epic that goes first (AB-209): how many of its tickets, and of those that hold them up, can start, are being made or wait. */
+function priorityLine({ epic, name }, cards) {
+  const own = cards.filter((c) => c.priority && c.column !== 'done');
+  const ready = own.filter((c) => c.column === 'ready');
+  const waiting = ready.filter((c) => c.waitsOn.length);
+  const on = [...new Set(waiting.flatMap((c) => c.waitsOn.map((d) => d.key ?? d.ref)))];
+  const made = own.filter((c) => ['building', 'prereview', 'review'].includes(c.column)).length;
+  return `Priority: epic #${epic} ${name}. Can start ${ready.length - waiting.length}, being made ${made}, waiting ${waiting.length}${on.length ? ` (for ${on.join(', ')})` : ''}.`;
 }
 
 /** One line about the reviews of the last ten pull requests. `stats` is the result of `reviewStats`. */
