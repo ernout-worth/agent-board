@@ -1,6 +1,7 @@
 // The helpers that give a test its port and start a program, and the check that every test uses them.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { cp, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -169,12 +170,15 @@ test('a demo that stops before it listens fails with what it wrote', { timeout: 
   const dir = await mkdtemp(join(tmpdir(), 'board-no-demo-'));
   t.after(() => removeTempDir(dir));
   await writeFile(join(dir, 'server.mjs'), "console.log('half way'); console.error('config.json is not there'); process.exitCode = 7;\n");
-  await assert.rejects(startDemo({ cwd: dir }), (e) => {
+  const { pick, given } = picker();
+  const started = startDemo({ cwd: dir, pick });
+  await assert.rejects(started, (e) => {
     assert.match(e.message, /^The demo stopped with 7\. It wrote: /);
     assert.match(e.message, /half way/);
     assert.match(e.message, /config\.json is not there/);
     return true;
   });
+  assert.equal(given.length, 1, 'no second try');
 });
 
 test('a demo that never listens is stopped after the limit, with what it wrote', { timeout: 10_000 }, async (t) => {
@@ -185,6 +189,70 @@ test('a demo that never listens is stopped after the limit, with what it wrote',
     return true;
   });
   assert.equal(alive(await pid()), false);
+});
+
+test('with the first port taken, the demo starts on another one and gives that address', { timeout: 30_000 }, async (t) => {
+  const busy = await taken(t);
+  const { pick, given } = picker(busy);
+  const { server, port, url } = await startDemo({ cwd: here, env: { ...process.env, PATH: '' }, pick });
+  t.after(() => server.kill());
+  assert.equal(given.length, 2);
+  assert.notEqual(port, busy);
+  assert.deepEqual([port, url], [given[1], `http://127.0.0.1:${given[1]}`]);
+  assert.equal((await fetch(`${url}/api/projects`)).status, 200);
+});
+
+test('after three more tries with a taken port the demo stops trying and says why', { timeout: 30_000 }, async (t) => {
+  const busy = await taken(t);
+  const { pick, given } = picker(busy, busy, busy, busy);
+  const started = startDemo({ cwd: here, env: { ...process.env, PATH: '' }, pick });
+  t.after(() => started.then(({ server }) => server.kill(), () => {}));
+  await assert.rejects(started, /^Error: The demo stopped with 1\. It wrote: [^]*Port \d+ is in use/);
+  assert.equal(given.length, 4);
+});
+
+/**
+ * A demo that says its port is taken, `times` times, and starts after that. It stays a moment longer than its words, and
+ * writes down how often it was started and whether an earlier one still ran then.
+ */
+async function busyDemo(t, times) {
+  const dir = await mkdtemp(join(tmpdir(), 'board-busy-demo-'));
+  t.after(() => removeTempDir(dir));
+  await writeFile(join(dir, 'server.mjs'), `
+    import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+    const before = existsSync('starts') ? readFileSync('starts', 'utf8').trim().split('\\n').map(Number) : [];
+    for (const id of before) try { process.kill(id, 0); appendFileSync('overlap', 'x'); } catch {}
+    appendFileSync('starts', process.pid + '\\n');
+    if (before.length < ${times}) {
+      console.error('Port ' + process.env.PORT + ' is in use.');
+      process.exitCode = 1;
+      setTimeout(() => {}, 300);
+    } else {
+      console.log('Agent board: here');
+      setInterval(() => {}, 1000);
+    }
+  `);
+  const starts = async () => (await readFile(join(dir, 'starts'), 'utf8')).trim().split('\n').length;
+  return { dir, starts, overlap: () => existsSync(join(dir, 'overlap')) };
+}
+
+test('a demo that tries again has ended before the next one begins', { timeout: 30_000 }, async (t) => {
+  const demo = await busyDemo(t, 2);
+  const { server } = await startDemo({ cwd: demo.dir });
+  t.after(() => server.kill());
+  assert.equal(await demo.starts(), 3);
+  assert.equal(demo.overlap(), false);
+});
+
+test('a demo that got its port from the test doesn’t try another one', { timeout: 30_000 }, async (t) => {
+  const demo = await busyDemo(t, 1);
+  const { pick, given } = picker();
+  const port = await freePort();
+  const started = startDemo({ cwd: demo.dir, port, pick });
+  t.after(() => started.then(({ server }) => server.kill(), () => {}));
+  await assert.rejects(started, new RegExp(`Port ${port} is in use`));
+  assert.equal(await demo.starts(), 1);
+  assert.equal(given.length, 0);
 });
 
 /** Why a test may not stand as it is, as "file, line n: ...", or null: `team.mjs watch` is started by the helpers of ports.mjs only. */

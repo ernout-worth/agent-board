@@ -3,11 +3,10 @@
 import { spawn } from 'node:child_process';
 import { after } from 'node:test';
 import './no-github.mjs';
-import { END_WITH_US, freePort } from './ports.mjs';
+import { anotherPort, END_WITH_US, freePort } from './ports.mjs';
 
 export { END_WITH_US, freePort };
 
-const RETRIES = 3;
 /** How long a server gets to write its start line. */
 const START_LIMIT = 15_000;
 
@@ -50,6 +49,6 @@ export async function startServer({ args = ['server.mjs'], cwd, env = process.en
       throw new Error(`The server did not start within ${limit / 1000} seconds. It wrote: ${`${stdout}${stderr}`.trim() || '(nothing)'}`);
     }
     if (code === null) return { server, port, stderr: () => stderr };
-    if (retry === RETRIES || !/Port \d+ is in use/.test(stderr)) throw new Error(`The server stopped with ${code}: ${stderr.trim() || '(nothing on stderr)'}`);
+    if (!anotherPort(retry, stderr)) throw new Error(`The server stopped with ${code}: ${stderr.trim() || '(nothing on stderr)'}`);
   }
 }
