@@ -159,3 +159,32 @@ test('after a refused plan the keyboard goes to the button, or else to the reaso
   await press(env, 'yes');
   assert.deepEqual(env.focused.at(-1), ['pt-plan', 'pt-refused']);
 });
+
+test('"Update the stories" asks once, and the keyboard goes to the block, or to why not', async () => {
+  const env = page();
+  const first = press(env, 'update');
+  press(env, 'update');
+  await first;
+  assert.deepEqual(env.sent, [[`/api/projects/${env.id}/prototype-update`, {}, 'POST']]);
+  // Drawn for "busy" and again once the board is read anew.
+  assert.deepEqual([env.drawn, env.pick.busy, env.pick.update, env.focused], [2, false, null, ['pt-updating']]);
+
+  // You left the project while it was on its way: nothing more is drawn, and the keyboard stays where you are.
+  const left = page();
+  const id = left.id;
+  let on = id;
+  left.project = () => on;
+  left.load = async () => { on = 'elsewhere'; };
+  await press(left, 'update');
+  assert.deepEqual([left.drawn, left.focused, pickOf(id).busy], [1, [], false]);
+
+  const no = page({ answer: { ok: false, text: 'The stories are being updated already.' } });
+  await press(no, 'update');
+  assert.deepEqual([no.pick.update, no.focused], ['The stories are being updated already.', [['pt-update', 'pt-update-failed']]]);
+
+  // Refused while the page then says that one runs: that block is shown, and the refusal does not come back later.
+  const runs = page({ answer: { ok: false, text: 'The stories are being updated already.' } });
+  runs.now.updating = { at: '2026-03-04T10:00:00Z' };
+  await press(runs, 'update');
+  assert.deepEqual([runs.pick.update, runs.focused], [null, ['pt-updating']]);
+});

@@ -6,7 +6,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, stat, statfs, unlink } from 'node:fs/promises';
-import { availableParallelism, constants, getPriority, loadavg, setPriority, uptime } from 'node:os';
+import { constants, cpus, getPriority, setPriority, uptime } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { readPause, writeNote } from './pause.mjs';
@@ -16,8 +16,16 @@ const run = promisify(execFile);
 export const PAUSED_EXIT = 75;
 /** A newer run of the same command in the same folder took its place: nothing was tested. */
 export const REPLACED_EXIT = 76;
-/** The longest the load holds a light run back. */
+/** The longest a full computer holds a light run back. */
 const LIGHT_HELD = 10 * 60_000;
+/** The part of the processors that must have been free for a second heavy run, and for a light run next to a heavy one. */
+const FREE_FOR_HEAVY = 1 / 4;
+const FREE_FOR_LIGHT = 1 / 20;
+/** A measurement covers 30 to 60 seconds. */
+const SHORTEST = 30_000;
+const LONGEST = 60_000;
+/** Longer between two looks, and the computer slept or nobody looked: what came before says nothing about now. */
+const GAP = 20_000;
 export const MIN_FREE = 4 * 1024 ** 3;
 const KEPT = 24 * 3600_000;
 const RECORD = /^[\w-]+\.json$/;
@@ -151,16 +159,19 @@ export function bornSoon(pid, ask = bornOf, now = Date.now()) {
 }
 
 const reading = new Map(); // root -> the reading of the queue that goes on
+/** What the page knows of the processors: a look each time it asks for the queue. */
+const pageMeter = meter();
 
 /**
  * The queue for the page: what `readQueue` gives, with what `queueOnPage` needs besides. Who asks while a reading goes on
  * gets that one, so the projects of one round share it. `projects` are those of the board, for their names.
  */
-export async function pageQueue(root, projects, deps = {}) {
+export async function pageQueue(root, projects, { meter: processors = pageMeter, ...deps } = {}) {
+  processors.look();
   let found = reading.get(root);
   if (!found) {
     const settings = readFile(join(root, 'team', 'settings.json'), 'utf8').then(JSON.parse).catch(() => null);
-    found = Promise.all([readQueue(root, { bornAt: bornSoon, ...deps }), settings]).then(([queue, s]) => ({ ...queue, max: testRunsOf(s).runs, busy: load() }));
+    found = Promise.all([readQueue(root, { bornAt: bornSoon, ...deps }), settings]).then(([queue, s]) => ({ ...queue, max: testRunsOf(s).runs, free: processors.free }));
     reading.set(root, found);
     found.finally(() => reading.delete(root)).catch(() => {});
   }
@@ -222,9 +233,44 @@ export async function locked(root, me, work, deps) {
   }
 }
 
-const cores = () => availableParallelism();
-/** The load of the last minute, or null where the system gives none. */
-const load = () => (process.platform === 'win32' ? null : loadavg()[0]);
+/** One look at the processors: what all of them did since they started, and how much of that was nothing. */
+export function lookAt(processors = cpus(), at = Date.now()) {
+  const sum = (of) => processors.reduce((all, { times }) => all + of(times), 0);
+  return { at, processors: processors.length, idle: sum((t) => t.idle), total: sum((t) => t.user + t.nice + t.sys + t.idle + t.irq) };
+}
+
+/** The looks to measure from, with `now` added. After a clock that went back, a sleep or other processors it starts again. */
+function keepLooks(looks, now) {
+  const last = looks.at(-1);
+  const broken = last && (now.at < last.at || now.at - last.at > GAP || now.processors !== last.processors);
+  return [...(broken ? [] : looks), now].filter((l) => now.at - l.at <= LONGEST);
+}
+
+/** The part of the processors that was free, 0 to 1, by the looks made from `from` on. Null where that can't be said. */
+function freeOver(looks, from) {
+  const now = looks.at(-1);
+  const then = looks.find((l) => l.at >= from);
+  if (!then || now.at - then.at < SHORTEST) return null;
+  const [idle, total] = [now.idle - then.idle, now.total - then.total];
+  // More than the processors can do in that time: the clock was set back a little.
+  const most = (now.at - then.at) * now.processors * 1.5;
+  return total > 0 && total <= most && idle >= 0 && idle <= total ? idle / total : null;
+}
+
+/**
+ * Measures how much of the computer is free, on every system: `look` remembers what the processors did until now, and
+ * `free(from)` gives the free part over the last 30 to 60 seconds, of looks made from `from` on, or null without one.
+ */
+export function meter(see = lookAt) {
+  let looks = [];
+  return { look: () => { looks = keepLooks(looks, see()); }, free: (from = 0) => freeOver(looks, from) };
+}
+
+/**
+ * When the newest run began: a second heavy one waits for a measurement made wholly after it, so that two don't begin on
+ * the same free part. A time far ahead is from a clock that was changed, and says nothing.
+ */
+const lastBegan = (runs, now) => Math.max(0, ...runs.map((r) => Date.parse(r.since)).filter((at) => at <= now + LONGEST));
 const freeOn = async (dir) => statfs(dir).then((s) => s.bavail * s.bsize, () => null);
 
 /**
@@ -268,21 +314,21 @@ export function expectedOrder(runs) {
 }
 
 /** Whether a run waits for no other reason than that the computer is busy, though a place of its kind is free. */
-function heldByLoad({ runs, max, busy, processors, now }) {
-  if (busy === null || busy === undefined) return false;
+function heldByLoad({ runs, max, free, now }) {
   return [false, true].some((light) => {
     const next = nextOf(runs.filter((r) => Boolean(r.light) === light), light);
     if (!next || runs.filter((r) => Boolean(r.light) === light && r.state === 'goes').length >= (light ? 1 : max)) return false;
-    return !mayBegin({ runs, me: { ...next, light }, max, busy, processors, now });
+    // Without a measurement nothing says that the computer is busy.
+    return free(light ? 0 : lastBegan(runs, now)) !== null && !mayBegin({ runs, me: { ...next, light }, max, free, now });
   });
 }
 
 /**
  * The queue as the tab Team shows it: how many runs go on and wait, per project, and each run, those going on first and then
  * those waiting in the expected order. Of a run only its ticket, project, kind and time go to the page. `runs` and `unread`
- * are what `readQueue` gave, `names` the name of each project by its id; `max`, `busy` and `processors` as `mayBegin` takes them.
+ * are what `readQueue` gave, `names` the name of each project by its id; `max` and `free` as `mayBegin` takes them.
  */
-export function queueOnPage({ runs, unread = [], names = {}, max = 1, busy = null, processors = cores() }, { project, cards = [], now = Date.now() } = {}) {
+export function queueOnPage({ runs, unread = [], names = {}, max = 1, free = () => null }, { project, cards = [], now = Date.now() } = {}) {
   const going = runs.filter((r) => r.state === 'goes').sort((a, b) => String(a.since).localeCompare(String(b.since)));
   const waiting = expectedOrder(runs);
   const nameOf = (id) => (Object.hasOwn(names, id) ? names[id] : id);
@@ -298,20 +344,26 @@ export function queueOnPage({ runs, unread = [], names = {}, max = 1, busy = nul
     const card = cardOf(r);
     return { ticket: r.ticket, ...(card && { id: card.id }), project: nameOf(r.project), since: Date.parse(r.state === 'goes' ? r.since : r.askedAt) || 0, goes: r.state === 'goes', light: Boolean(r.light) };
   };
-  return { going: going.length, waiting: waiting.length, per: [...per.values()], list: [...going, ...waiting].map(row), busy: heldByLoad({ runs, max, busy, processors, now }), unread: unread.length > 0 };
+  return { going: going.length, waiting: waiting.length, per: [...per.values()], list: [...going, ...waiting].map(row), busy: heldByLoad({ runs, max, free, now }), unread: unread.length > 0 };
 }
 
-/** Whether a run may begin: `runs` are those of the whole computer, `me` waits among them. */
-export function mayBegin({ runs, me, max, busy, processors, now = Date.now() }) {
+/** Whether a run may begin: `runs` are those of the whole computer, `me` waits among them, `free` is that of a `meter`. */
+export function mayBegin({ runs, me, max, free, now = Date.now() }) {
   const same = runs.filter((r) => Boolean(r.light) === me.light);
   const next = nextOf(same, me.light);
   if (next && next.name !== me.name) return false;
-  // A light run next to a heavy one, on a computer that has far too much to do: it waits, though never for long.
+  // A light run next to a heavy one, on a computer with next to nothing free: it waits, though never for long. It has
+  // only just started, so until it has measured nothing says that there is room.
   const heavyGoes = runs.some((r) => !r.light && r.state === 'goes');
-  if (me.light && heavyGoes && busy > 2 * processors && now - Date.parse(next?.askedAt) < LIGHT_HELD) return false;
+  if (me.light && heavyGoes && now - Date.parse(next?.askedAt) < LIGHT_HELD) {
+    const left = free();
+    if (left === null || left < FREE_FOR_LIGHT) return false;
+  }
   const going = same.filter((r) => r.state === 'goes').length;
   if (going === 0) return true;
-  return !me.light && going < max && busy !== null && busy < processors;
+  if (me.light || going >= max) return false;
+  const left = free(lastBegan(runs, now));
+  return left !== null && left >= FREE_FOR_HEAVY;
 }
 
 /** Whether a run asked after `me`, of the same command in the same folder of its project, waits or has begun. */
@@ -342,7 +394,7 @@ const clock = () => new Date().toTimeString().slice(0, 8);
  * lines go to `say`, never to the output of the command. `signals` is where it hears that it has to stop.
  */
 export async function takeTurn({ root, project, ticket, command, cwd, light = false, max = 1, session = null, say = (line) => console.error(line), every = 2000, stdio = 'inherit', signals = process, deps = {} }) {
-  const { loadNow = load, processors = cores(), freeNow = freeOn, bornAt = bornOf, save = saveJson, timeNow = Date.now } = deps;
+  const { processorsFree = meter(), freeNow = freeOn, bornAt = bornOf, save = saveJson, timeNow = Date.now } = deps;
   const id = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
   const self = { pid: process.pid, born: await bornAt(process.pid) };
   // Which command in which folder, without writing either down.
@@ -398,6 +450,7 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
       if (await held()) return await remove(PAUSED_EXIT);
       // Without a record the others can't see this run, so there is no turn to take.
       if (!written) break;
+      processorsFree.look();
       let turn = null;
       try {
         turn = await locked(root, self, async () => {
@@ -405,7 +458,7 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
           await tidy(root, runs, new Date());
           const me = { name: `${id}.json`, project: project.id, light, same, askedAt: record.askedAt };
           if (replaced(runs, me)) return 'replaced';
-          if (!mayBegin({ runs, me, max, busy: loadNow(), processors, now: timeNow() })) return 'wait';
+          if (!mayBegin({ runs, me, max, free: processorsFree.free, now: timeNow() })) return 'wait';
           if (await full()) return 'full';
           if (await held()) return 'paused';
           await write({ state: 'goes', since: new Date().toISOString() });

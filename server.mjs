@@ -51,7 +51,7 @@ import { ticketsIn } from './src/prototype-asks.mjs';
 import { prototypeClick } from './src/prototype-clicks.mjs';
 import { withChoices } from './src/prototype-decisions.mjs';
 import { createLooker } from './src/prototype-running.mjs';
-import { comparedAtMost } from './src/prototype-git.mjs';
+import { comparedAtMost, compareWithStories } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { withReports } from './src/release-reports.mjs';
 import { baselineHistory, historyFile } from './src/baseline-history.mjs';
@@ -1159,7 +1159,10 @@ const askForChange = (project, body) =>
 const putBaselinesAside = (project, body) =>
   putAside({ root: here, project, body, securityRole: roleOn(project, 'security'), load: () => fromGitHub(project, true), ...(demo && { save: (kept) => demo.putBaselinesAside(project.id, kept) }) });
 
-/** A click on the tab Prototype (AB-116). GitHub is read again first, so a story that got a ticket meanwhile is refused. */
+/**
+ * A click on the tab Prototype (AB-116). GitHub is read again first, so a story that got a ticket meanwhile is refused.
+ * For "Update the stories" (AB-118) Git is asked again, not the answer kept for the page.
+ */
 const clickPrototype = (project, what, body) => prototypeClick(what, body, {
   root: here,
   project,
@@ -1170,6 +1173,11 @@ const clickPrototype = (project, what, body) => prototypeClick(what, body, {
     // An older reading is not good enough to save something on.
     if (!gh.data || gh.old || gh.error || gh.stale) throw new Error('GitHub could not be read');
     return ticketsIn(project, gh.data);
+  },
+  look: async () => {
+    const found = await readPrototype(here, project);
+    const stories = found.read?.stories;
+    return stories ? { ...found, compared: await compareWithStories(project.dir, project.prototype, stories.commit) } : found;
   },
 });
 
@@ -1262,7 +1270,7 @@ const server = createServer(async (req, res) => {
       const stopper = stop && projects.find((p) => p.id === stop[1]);
       const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
       const dropper = tp && projects.find((p) => p.id === tp[1]);
-      const pt = /^\/api\/projects\/([\w-]+)\/prototype-(plan|left-out)$/.exec(path);
+      const pt = /^\/api\/projects\/([\w-]+)\/prototype-(plan|left-out|update)$/.exec(path);
       const chooser = pt && projects.find((p) => p.id === pt[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
