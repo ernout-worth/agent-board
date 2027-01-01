@@ -161,12 +161,18 @@ function againHtml(d, b, l, i, past, ui) {
 
 const rowsHtml = (d, b, items) => (items.length ? `<ul class="r">${items.map((x) => itemHtml(d, b, x)).join('')}</ul>` : '');
 
-/** The end of what is arranged in one place. They can differ: then the first one is named, and each item says its own. */
-function untilText(items) {
+/**
+ * The end of what is arranged in one place. They can differ: then the first one is named, and each item says its own.
+ * With `today`, an end that is over says so.
+ */
+function untilText(items, today) {
   const [first, ...later] = new Set(items.map((x) => x.until).sort()); // one without a date comes last
   if (!first) return '';
-  return `${later.length ? 'the first until' : 'until'} ${esc(day(first))}`;
+  const words = today > first ? 'ended on' : 'until';
+  return `${later.length ? `the first ${words}` : words} ${esc(day(first))}`;
 }
+
+const pastMark = (n) => (n ? markHtml('later', `${n} to check again`) : '');
 
 /** The items of a baseline or of one group: what is open first, and the rest folded. */
 function itemsHtml(d, b, items, id, ui) {
@@ -181,7 +187,11 @@ function itemsHtml(d, b, items, id, ui) {
       // Places are the same only when their text is exactly the same.
       const places = Map.groupBy(of(outcome), (x) => x.where);
       said = `in ${many(places.size, 'place')}. The board did not see it itself: the file says so.`;
-      inside = [...places].map(([where, at], i) => `<details class="sub"${foldOf(`${id}:${name}-${i}`, ui)}><summary><strong>${esc(plain(where))}</strong> <span class="count">${at.length}</span> <span class="muted">${untilText(at)}</span></summary>${rowsHtml(d, b, at)}</details>`).join('');
+      inside = [...places].map(([where, at], i) => {
+        const due = at.filter((x) => counted(b, x));
+        const past = due.filter((x) => dueOf(x, b.today)?.past).length;
+        return `<details class="sub"${foldOf(`${id}:${name}-${i}`, ui)}><summary><strong>${esc(plain(where))}</strong> <span class="count">${at.length}</span> ${pastMark(past)} <span class="muted">${untilText(at, due.length ? b.today : undefined)}</span></summary>${rowsHtml(d, b, at)}</details>`;
+      }).join('');
     }
     return `<details class="sub"${foldOf(`${id}:${name}`, ui)}><summary>${markOf(outcome)} <strong>${n}</strong> <span class="muted">${said}</span></summary>${inside}</details>`;
   }).join('');
@@ -238,7 +248,8 @@ function compared(d, b, l, i, ui, trend) {
     againHtml(d, b, l, i, again.past, ui), nothingOpen, l.closed ? '' : sinceHtml(d, l.compared), trend.fold, itemsHtml(d, b, loose, id, ui),
     groups.length ? `<h3>${many(groups.length, 'group')} <span class="muted">What is open stands first in each.</span></h3><div class="gs">${groups.map((g) => {
       const own = countsOf(g.items);
-      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, again.past.filter((x) => x.group === g.name))} ${countsHtml(own)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
+      const past = again.past.filter((x) => x.group === g.name);
+      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, past)} ${countsHtml(own)} ${pastMark(past.length)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
     }).join('')}</div>` : '',
     https(l.url) ? `<p class="muted">${out(l.url, 'Open the list')}</p>` : '',
   ].join('');

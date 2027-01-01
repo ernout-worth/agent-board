@@ -6,6 +6,7 @@ import { parseBaselines } from '../public/baselines.js';
 import { baselinesFact, baselinesHtml, baselinesOf } from '../public/baselines-view.js';
 import { waitingOf } from '../public/decision.js';
 import { countOf } from '../public/overview.js';
+import { requestsOnItems } from '../public/request.js';
 import { changesOf, summaryOf, trendsOf, versionOf } from '../src/baseline-history.mjs';
 
 const line = (code, rest) => `- ${code} [Item ${code}](https://example.test/${code}): ${rest}`;
@@ -222,4 +223,27 @@ test('the click is sent with the codes; a refused one is said without reading th
   assert.equal(read, 0);
   await press({ ok: true, json: async () => ({ message: 'Asked.' }) });
   assert.deepEqual([read, requestDraft()], [1, null]);
+});
+
+test('the latest request for a code speaks for it, and only one of the same edition', () => {
+  const request = (n, over) => ({ n, kind: 'check', baseline: 'List', edition: '1.3', codes: ['a'], ...over });
+  assert.equal(requestsOnItems([request(2), request(1)], 'List', '1.3').get('a').n, 2);
+  assert.equal(requestsOnItems([request(1, { edition: '1.2' }), request(2, { baseline: 'Other' })], 'List', '1.3').size, 0);
+});
+
+test('a group and a place count what is past, and an end that is over says so', () => {
+  const text = FILE.replace('version 1.3\n', 'version 1.3\n\n### Access\n');
+  const html = draw(page([], text));
+  assert.match(html, /<details class="g"[\s\S]*?<i class="q cov due"[\s\S]*?3 to check again[\s\S]*?<\/summary>/);
+  assert.match(html, /<strong>Cloud agreement<\/strong> <span class="count">1<\/span> <span class="tag later">1 to check again<\/span> <span class="muted">ended on 30 Nov 2026/);
+  // In the list itself too, not only in the block at the top.
+  assert.match(html.split('class="due-head"')[1].split('<details class="g"')[1], /<span>Ended on 30 Nov 2026\.<\/span>/);
+  assert.match(draw(page([], text.replace('Until: 2026-11-30', 'Until: 2027-01-01'))), /<span class="count">1<\/span>\s+<span class="muted">until 1 Jan 2027/);
+});
+
+test('what is past is counted in the box also when nothing is compared', () => {
+  const text = FILE.replace(/covered|partly|arranged elsewhere/g, 'not looked at');
+  assert.doesNotMatch(baselinesFact(baselinesOf(page([], text), [1], NOW)), /to check again/);
+  const one = `${text}\n${line('5.26.01', `covered. Risk 1. ${PAST}`)}`.replace('Compared: 2026-08-28, by the security specialist.', '');
+  assert.match(baselinesFact(baselinesOf(page([], one), [1], NOW)), /1 to check again/);
 });

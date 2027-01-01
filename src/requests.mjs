@@ -446,7 +446,10 @@ export async function askAbout({ project, body, load, list, save, create, securi
       await save(request);
     } catch {
       if (!number) throw new Refused('The request could not be saved on this computer.');
-      return { message: `The issue #${number} is on GitHub, but the lead was not told. Tell the lead.` };
+      const told = `The issue #${number} is on GitHub, but the lead was not told. Tell the lead.`;
+      // A check is asked on its row, and only a refusal is said there: a message would be heard and not seen.
+      if (request.kind === 'check') throw new Refused(`The request could not be saved on this computer. ${told}`);
+      return { message: told };
     }
     return { message: number ? `Asked for. Issue #${number} is made in the project’s private repository. The lead hears it.` : 'Asked for. The lead hears it.' };
   } finally {

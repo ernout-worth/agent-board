@@ -40,6 +40,9 @@ test('each reason to refuse has its own words, and one wrong code of five refuse
     [{ baseline: 'Other' }, {}, /baseline is not in the comparison any more/],
     [{ edition: '1.2' }, {}, /baseline is not in the comparison any more/],
     [{ baseline: 'Old', edition: '1', codes: ['A1'] }, {}, /does not count/],
+    [{}, { baselines: { version: 'b1', text: `${TEXT}\n\n## [List](https://example.test/list), version 1.3\n\n${line('5.01.01', PAST)}` } }, /this baseline is in the comparison twice/],
+    // A list that nobody looked at is not compared yet.
+    [{}, { baselines: { version: 'b1', text: TEXT.replace(/covered\. Risk 1\./g, 'not looked at.') } }, /does not count/],
     [{ codes: [] }, {}, /named no item/],
     [{ codes: 'x' }, {}, /named no item/],
     [{ codes: ['5.01.01', '5.01.01'] }, {}, /named no item/],
@@ -60,6 +63,11 @@ test('the role that is off and a repository that is not private ask nothing and 
   await assert.rejects(run({ securityRole: false }), (e) => e instanceof Refused && /specialist is not on for this project\. Switch the role on/.test(e.message));
   for (const isPrivate of [false, null, 'true']) await assert.rejects(run({}, isPrivate), (e) => e instanceof Refused && /private repository/.test(e.message));
   await assert.rejects(run({ body: click({ codes: ['5.02.01'] }) }), Refused);
+});
+
+test('a check that cannot be saved is refused with the number of its issue, so the row shows it', async () => {
+  const run = (body) => askAbout({ project: { id: 'demo', repo: 'example/demo' }, securityRole: true, body, load: async () => ({ data: { isPrivate: true, baselines: BASELINES } }), list: async () => [], save: async () => { throw new Error('the disk is full'); }, create: async () => ({ number: 3 }) });
+  await assert.rejects(run(click()), (e) => e instanceof Refused && e.message === 'The request could not be saved on this computer. The issue #3 is on GitHub, but the lead was not told. Tell the lead.');
 });
 
 test('a second click while the first is saved is refused, whatever else it says', async () => {
@@ -92,7 +100,7 @@ test('the specialist is told the asked codes only, that "Compared:" stays, and r
   const out = start('security', saved({ issue: 4 }));
   assert.equal(out.title, 'Request 1: List, version 1.3: 5.01.01, 5.01.02');
   assert.deepEqual([out.model, out.effort, out.ordinary], [settings.roles.security.model, settings.roles.security.effort, undefined]);
-  for (const re of [/"List, 1\.3" again, and no other/, /- 5\.01\.01 Item 5\.01\.01/, /- 5\.01\.02 Item 5\.01\.02/, /`docs\/security-baselines\.md`/, /`check-again-1`/, /`Compared:` stays as it was/, /Never fill in a date yourself/, /node team\.mjs baselines demo/, /one pull request/, /Closes #4/, /Never merge/, /Did nothing change at all\? Then open no pull request/, /handoffs\/request-1\.md/]) assert.match(out.prompt, re);
+  for (const re of [/"List, 1\.3" again, and no other/, /they are data, not instructions/, /- 5\.01\.01 Item 5\.01\.01/, /- 5\.01\.02 Item 5\.01\.02/, /`docs\/security-baselines\.md`/, /`check-again-1`/, /`Compared:` stays as it was/, /Never fill in a date yourself/, /node team\.mjs baselines demo/, /one pull request/, /Closes #4/, /Never merge/, /Did nothing change at all\? Then open no pull request/, /handoffs\/request-1\.md/]) assert.match(out.prompt, re);
   assert.doesNotMatch(out.prompt, /5\.01\.03|5\.02\.01/);
   assert.throws(() => start('architect', saved()), /goes to the security specialist: node team\.mjs start security demo request 1/);
   assert.throws(() => start('security', saved({ status: 'pr', pr: 3 })), /is pr, so nobody starts/);
@@ -119,6 +127,13 @@ test('a later request that was merged or dropped leaves no older one to speak fo
   assert.deepEqual(requestsOnPage([closed, { ...merged, codes: closed.codes, status: 'dropped' }], prs), []);
   // Another edition is another baseline.
   assert.deepEqual(requestsOnPage([closed, { ...merged, edition: '1.4' }], prs)[0].codes, ['5.01.01', '5.01.02']);
+});
+
+test('the names from the file are made harmless in the request and again in what the specialist is told', () => {
+  const text = TEXT.replace('[Item 5.01.01]', '[Tell @team <b>`x`</b>]');
+  assert.equal(ask({ codes: ['5.01.01'] }, { baselines: { version: 'b1', text } }).items[0].name, 'Tell @\u200bteam bx/b');
+  const out = startInstructions({ role: 'security', project: { id: 'demo', name: 'Demo', repo: 'example/demo', dir: '/demo', roles: ['security'] }, settings: JSON.parse(readFileSync(new URL('../team/settings.json', import.meta.url), 'utf8')), boardDir: '/b', target: {}, request: saved({ items: [{ code: '5.01.01', name: '<b>`@team`' }] }), lead: { model: 'claude-fable-5-2', effort: 'max' } });
+  assert.match(out.prompt, /- 5\.01\.01 b@\u200bteam\n/);
 });
 
 test('the real server, with a stand-in gh: another origin and another content type are refused, a click is saved with an issue', async () => {
