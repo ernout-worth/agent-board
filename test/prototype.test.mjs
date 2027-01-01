@@ -653,6 +653,10 @@ test('the job of an update has both commits and only the touched stories, and ev
   at('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-q', '-m', 'invented');
   assert.deepEqual((await storiesJob(root, shop)).changed, { from: commit, to: at('rev-parse', 'HEAD'), stories: ['P1'], added: ['proto/new.js'], shared: ['proto/data.js'] });
 
+  // Nothing changed since the stories: the architect is there to correct one, and reads everything.
+  await write(at('rev-parse', 'HEAD'));
+  assert.equal((await storiesJob(root, shop)).changed, undefined);
+
   await write('f'.repeat(40));
   assert.equal((await storiesJob(root, shop)).changed, undefined);
   await write(null);

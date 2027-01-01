@@ -171,4 +171,10 @@ test('"Update the stories" asks once, and the keyboard goes to the block, or to 
   const no = page({ answer: { ok: false, text: 'The stories are being updated already.' } });
   await press(no, 'update');
   assert.deepEqual([no.pick.update, no.focused], ['The stories are being updated already.', [['pt-update', 'pt-update-failed']]]);
+
+  // Refused while the page then says that one runs: that block is shown, and the refusal does not come back later.
+  const runs = page({ answer: { ok: false, text: 'The stories are being updated already.' } });
+  runs.now.updating = { at: '2026-03-04T10:00:00Z' };
+  await press(runs, 'update');
+  assert.deepEqual([runs.pick.update, runs.focused], [null, ['pt-updating']]);
 });

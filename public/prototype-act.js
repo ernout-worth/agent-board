@@ -104,6 +104,8 @@ async function askForStories(env) {
   await env.load();
   pick.busy = false;
   if (env.project() !== project) return;
+  // Refused because an update runs already: the page shows that block instead, and the refusal is not kept.
+  if (env.view()?.updating) pick.update = null;
   env.render();
   if (pick.update) env.focus('pt-update', 'pt-update-failed');
   else env.focus('pt-updating');

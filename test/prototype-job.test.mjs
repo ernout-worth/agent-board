@@ -238,11 +238,11 @@ test('the roles and the README say how the stories are made', async () => {
 });
 
 test('an update reads only what changed: both commits, the touched stories and the files, and without them everything', () => {
-  const changed = { from: 'b'.repeat(40), to: commit, stories: ['P1', 'P4'], added: ['proto/new.js', 'proto/odd`\nname.js'], shared: [] };
+  const changed = { from: 'b'.repeat(40), to: commit, stories: ['P1', 'P4'], added: ['proto/new.js', 'proto/odd`\nname.js', 'proto/line\u2028break.js'], shared: [] };
   const t = text({ next: 2, previous: { n: 1, note: null }, changed });
   assert.ok(t.includes(`\`git diff ${'b'.repeat(40)} ${commit} -- proto/\``));
-  assert.match(t, /Stories that the change touches: P1, P4\. Changed files that belong to no story: `proto\/new\.js`, `proto\/odd\?\?name\.js`\. Changed files that many stories use: none\./);
-  assert.match(t, /goes along unchanged/);
+  assert.match(t, /Stories that the change touches: P1, P4\. Changed files that belong to no story: `proto\/new\.js`, `proto\/odd\?\?name\.js`, `proto\/line\?break\.js`\. Changed files that many stories use: none\./);
+  assert.match(t, /goes along unchanged, unless the user or the lead says it is not right/);
   const many = text({ changed: { ...changed, added: Array.from({ length: 42 }, (_, i) => `proto/${i}.js`) } });
   assert.match(many, /`proto\/39\.js` and 2 more\./);
   assert.doesNotMatch(text({ next: 2, previous: { n: 1, note: null } }), /git diff|what changed since/);

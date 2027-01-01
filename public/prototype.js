@@ -247,7 +247,6 @@ const both = (ids) => (ids.length > 1 ? `${ids.slice(0, -1).join(', ')} and ${id
 const commitHtml = (commit) => `<code>${esc(commit.slice(0, 7))}</code>`;
 const cannot = (head, more) => `<div class="pt-cant"><p><strong>${head}</strong> ${more}</p></div>`;
 
-/** The notice that the prototype changed, or why the board can't know. Grey: nothing waits for the user (AB-117). */
 /** A button that asks the architect to update or write the stories. Only on the page itself (`pick`). */
 const askButton = (words, pick) => (pick ? `<p><button type="button" id="pt-update" data-pt-update${pick.busy ? ' disabled' : ''}>${words}</button></p>` : '');
 
@@ -257,6 +256,7 @@ const updatingHtml = ({ at }) => `<section class="pt-note" id="pt-updating" tabi
 /** Why the click on that button did nothing. */
 const notUpdatedHtml = (pick) => (pick?.update ? `<div class="not-read" id="pt-update-failed" tabindex="-1" role="alert"><p><strong>The stories are not being updated.</strong> ${esc(pick.update)}</p></div>` : '');
 
+/** The notice that the prototype changed, or why the board can't know. Grey: nothing waits for the user (AB-117). */
 function changeHtml(view, folds, pick) {
   if (view.updating) return updatingHtml(view.updating);
   const c = view.change;

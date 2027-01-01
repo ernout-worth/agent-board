@@ -318,12 +318,14 @@ export async function storiesJob(root, project) {
 
 /**
  * What changed since `stories`, so the architect reads only that: both commits, the stories it touches and the new and
- * shared files. Null when everything has to be read: Git can't compare.
+ * shared files. Null when everything has to be read: Git can't compare, or nothing changed and the architect is there
+ * to correct a story.
  */
 async function changedSince(project, stories) {
   const found = await compareWithStories(project.dir, project.prototype, stories.commit);
   if (!found.compared) return null;
   const { stories: touched, shared, unknown } = touchedBy(stories, found.changed);
+  if (![touched, shared, unknown].some((list) => list.length)) return null;
   return { from: found.from.commit, to: found.to.commit, stories: touched, added: unknown, shared };
 }
 
