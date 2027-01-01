@@ -24,17 +24,21 @@ async function running(t, more) {
   const lead = (...args) => promisify(execFile)(process.execPath, ['team.mjs', 'no-review', 'p', ...args], { cwd: b.dir, env: b.env, timeout: 30_000 });
   await b.get();
   let shown;
+  let print;
   const card = async () => (shown = (await b.get()).cards.find((c) => c.pr?.number === 5));
   const change = async () => {
     // The card is on the page when its change is asked.
     await card();
     const res = await fetch(`${b.base}/api/projects/p/prs/5/change`);
-    return res.ok ? res.json() : res.status;
+    if (!res.ok) return res.status;
+    const got = await res.json();
+    print = got.print;
+    return got;
   };
   // As the page sends it: with what the card showed of the reports.
-  const merge = async () => b.post('prs/5/merge', { headSha: HEAD, report: shown?.reportSeen, securityReport: shown?.securitySeen });
+  const merge = async () => b.post('prs/5/merge', { headSha: HEAD, report: shown?.reportSeen, securityReport: shown?.securitySeen, change: print });
   const merges = async () => (await b.fake.calls()).filter((c) => c.a[0] === 'pr' && c.a[1] === 'merge');
-  const compares = async () => (await b.fake.calls()).filter((c) => c.a[1]?.includes('/compare/main...'));
+  const compares = async () => (await b.fake.calls()).filter((c) => c.a[1]?.includes('/compare/main...') && c.a.includes('--jq'));
   const kept = () => readdir(join(b.dir, 'data', 'p', 'no-review')).catch(() => []);
   return { ...b, lead, card, change, merge, merges, compares, kept };
 }
@@ -48,7 +52,8 @@ test('the lead says why, the change is asked when the card is opened and once, a
   assert.deepEqual([card.column, card.noReview.why, card.mergeBlocks], ['review', 'Only the name of the shop.', []]);
   assert.equal((await b.compares()).length, 0, 'the board alone asks for no change');
   const opened = await b.change();
-  assert.deepEqual(opened, { headSha: HEAD, files: [{ path: 'README.md', patch: PATCH }] });
+  assert.deepEqual(opened, { headSha: HEAD, print: opened.print, files: [{ path: 'README.md', patch: PATCH }] });
+  assert.match(opened.print, /^[0-9a-f]{64}$/);
   await b.change();
   assert.equal((await b.compares()).length, 1, 'once per commit');
   assert.deepEqual(await b.merge(), { status: 200, text: JSON.stringify({ message: 'Merged without a review.' }) });
@@ -69,6 +74,8 @@ test('a new commit between the click and the merge takes the word away', async (
 
 for (const [what, now, says] of [
   ['the change is not the one GitHub counts any more', { compare: [{ ...CHANGE[0], patch: '@@ -1 +1 @@\n+# The shop' }] }, 'can’t show the whole change'],
+  ['another line stands in the change, with as many lines', { compare: [{ ...CHANGE[0], patch: '@@ -1 +1 @@\n-# Shop\n+# Our shop' }] }, 'not the one you were looking at'],
+  ['it goes into another branch', { prs: [work({ baseRefName: 'next' })] }, 'not the one you were looking at'],
   ['the project took the file off its list', { conventions: '# Conventions\n' }, 'names no files'],
   ['the ticket became sensitive', { issues: [issue(1, { body: '**Sensitive:** yes, rights', updatedAt: '2026-07-01T00:00:00Z' })] }, 'sensitive or large'],
 ]) {
@@ -97,6 +104,24 @@ test('a change that can’t be read gives no files, and no word is taken past th
   await assert.rejects(off.lead('5'), (e) => e.stderr.includes('Use: node team.mjs no-review'));
   await assert.rejects(off.lead('9', 'Why.'), (e) => e.stderr.includes('is not on the board'));
   assert.deepEqual(await off.kept(), []);
+});
+
+test('a changed mode or a link is not shown, and nothing merges', async (t) => {
+  const diff = `diff --git a/README.md b/README.md\nold mode 100644\nnew mode 100755\n${PATCH}\n`;
+  const b = await running(t, { diff });
+  await b.lead('5', 'Only the name of the shop.');
+  assert.equal((await b.change()).files, null);
+  assert.equal((await b.merge()).status, 409);
+  assert.deepEqual(await b.merges(), []);
+});
+
+test('with what was once sensitive unreadable, the page holds it back too', async (t) => {
+  const b = await running(t);
+  await b.lead('5', 'Only the name of the shop.');
+  assert.equal((await b.card()).column, 'review');
+  await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'sensitive.json'), '{ half');
+  assert.equal((await b.card()).column, 'prereview');
 });
 
 test('the command says that a card in Building waits there', async (t) => {

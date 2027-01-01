@@ -17,7 +17,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs, unreviewedBlocks } from './src/actions.mjs';
-import { factsFor, noReviewListOf, saveUnreviewedMerge, shownChange } from './src/no-review.mjs';
+import { changePrint, factsFor, noReviewListOf, saveUnreviewedMerge, shownChange } from './src/no-review.mjs';
 import { buildBoard, rememberChecks } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks, isFeedback } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
@@ -855,7 +855,7 @@ async function act(project, number, action, body) {
     return { message: 'Asked for.' };
   }
   // By what is read now the card may have stopped waiting without a review: then the limit says why.
-  const why = unreviewed ? await holdsNow(project, card, data.cards, facts) : mergeBlocks(pr, report, card.fix, card.checksWait);
+  const why = unreviewed ? await holdsNow(project, card, data.cards, facts, body.change) : mergeBlocks(pr, report, card.fix, card.checksWait);
   if (unreviewed && !card.noReview && !why.length) why.push('This pull request no longer waits without a review. Look at it again.');
   if (why.length) throw new Refused(why.join(' '));
   try {
@@ -878,7 +878,7 @@ async function act(project, number, action, body) {
  * Why a pull request without a review can't be merged now. Right before the merge the board reads the change and the list of
  * the project itself: nothing the page sent, and nothing kept from when the card was opened, says yes.
  */
-async function holdsNow(project, card, cards, facts) {
+async function holdsNow(project, card, cards, facts, seen) {
   let change = demo ? demo.change(card.pr.number) : null;
   let list = facts.list;
   if (!demo) {
@@ -890,7 +890,10 @@ async function holdsNow(project, card, cards, facts) {
       throw new Refused(`GitHub did not give the change of this pull request or the list of the project: ${e.message.split('\n')[0]}`);
     }
   }
-  return unreviewedBlocks(card, { ...factsFor(facts, card.pr, cards), list, change }).map((b) => b.text);
+  const why = unreviewedBlocks(card, { ...factsFor(facts, card.pr, cards), list, change }).map((b) => b.text);
+  // The same commit can have another change, such as with another branch to go into: only the one the user saw is merged.
+  if (!why.length && seen !== changePrint(change, card.pr)) why.push('The change is not the one you were looking at. Look at it again.');
+  return why;
 }
 
 /** The change of a pull request nobody reviewed, as its card shows it: asked when the card is opened, once per commit (D346). */
@@ -902,7 +905,7 @@ async function changeOf(project, number) {
   // Not given is not shown: the page then links to GitHub and has no button.
   const change = demo ? demo.change(number) : await readChange(project.repo, card.pr, project.account).catch(() => null);
   const files = shownChange(change, card.pr);
-  return { headSha: card.pr.headSha, files: files && files.map(({ path, patch }) => ({ path, patch })) };
+  return { headSha: card.pr.headSha, print: files && changePrint(files, card.pr), files: files && files.map(({ path, patch }) => ({ path, patch })) };
 }
 
 const dropping = new Set();

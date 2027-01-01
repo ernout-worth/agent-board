@@ -1,8 +1,10 @@
 // A small change without a review (D346): the lead says "no review needed" for one commit of a pull request, and the board
 // checks the limit. The project writes down which files it is for, in docs/conventions.md on its main branch. The word is
 // kept in data/<project>/no-review/<pr>-<commit>.json on this computer, { pr, headSha, why, at }. In doubt the answer is no.
+import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { atWork } from './local.mjs';
 import { isMergingFile, MERGING_FILES } from './merging-files.mjs';
 import { createJson, readJsonDir } from './store.mjs';
 import { prWriter } from './writers.mjs';
@@ -59,7 +61,11 @@ const NEVER = [
   /(^|\/)codeowners$/,
   /(^|\/)\.(github|claude|agents|codex|cursor|windsurf)(\/|$)/,
   /(^|\/)(claude|claude\.local|agents|agents\.override|gemini|contributing)\.md$/,
-  /(^|\/)(\.cursorrules|\.windsurfrules|\.mcp\.json)$/,
+  /(^|\/)(\.cursorrules|\.windsurfrules|\.mcp\.json|\.clinerules|\.aider\.conf\.yml)$/,
+  /(^|\/)\.(clinerules|junie|kiro|roo|claude-plugin)(\/|$)/,
+  /(^|\/)(qwen|skill)\.md$/,
+  // Decisions of the user that the agents follow.
+  /(^|\/)docs\/(security[\w-]*\.md$|adr\/|map\.md$|map\/)/,
 ];
 
 /** `own` says the project is the board's own folder, as in `autoMergeBlocks`: there its rules for merging and its team too. */
@@ -67,7 +73,9 @@ const never = (path, own) => {
   const low = path.toLowerCase();
   return NEVER.some((pattern) => pattern.test(low))
     // Also a file of the list in a folder of its own: in doubt the answer is no.
-    || (own !== false && (low.startsWith('team/') || isMergingFile(low) || MERGING_FILES.some((file) => low.endsWith(`/${file}`))));
+    || (own !== false && (low.startsWith('team/') || isMergingFile(low) || MERGING_FILES.some((file) => low.endsWith(`/${file}`))
+      // It decides what the user gets to see before the click.
+      || low.endsWith('public/no-review.js')));
 };
 
 /** Whether a report, about whatever commit, may still hold an important finding that is open. One that can't be read may. */
@@ -80,7 +88,7 @@ const holdsImportant = (report) => !Array.isArray(report.findings) || report.fin
  * `unread` that the board could not read something it needs, and `earlier` the reports about this pull request that the card
  * no longer carries. This holds for the word and for the card; a merge asks `mergeWithoutReviewBlocks` too.
  */
-export function noReviewBlocks(card, { cards = [card], list = [], writers = null, own, unread = false, earlier = [] } = {}) {
+export function noReviewBlocks(card, { cards = [card], list = [], writers = null, own, unread = false, earlier = [], now = Date.now() } = {}) {
   const { pr } = card;
   const why = [];
   const add = (id, text) => why.push({ id, text });
@@ -95,6 +103,10 @@ export function noReviewBlocks(card, { cards = [card], list = [], writers = null
   if (!Number.isInteger(pr.additions) || !Number.isInteger(pr.deletions) || pr.additions + pr.deletions > MAX_LINES) add('lines', `It changes more than ${MAX_LINES} lines.`);
   if (pr.filesMoved !== false) add('moved', 'It moves a file.');
   if (pr.filesWithoutLines !== false) add('no-lines', 'It changes a file that can’t be read line by line.');
+  // As auto-merge has it: one who is at work can still find something, and a report the board refused may hold it already.
+  if (card.reviewers?.some((s) => atWork(s, now)) || [card.reviewerWork, card.securityWork].some((w) => w?.why || w?.state === 'working')) add('reviewer', 'A reviewer is still at it, or left a report the board did not take.');
+  // A list GitHub cut off may hide a failing check or a sensitive ticket.
+  if (pr.restComplete !== true) add('rest', "The board can't see all checks or tickets of this pull request.");
   if (card.reportCurrent) add('reviewed', 'There is a report about the newest commit, and that goes first.');
   if ([card.report, ...earlier].some((r) => r && r.headSha !== pr.headSha && holdsImportant(r))) add('finding', 'A review of an earlier commit has an important finding that is still open.');
 
@@ -168,7 +180,10 @@ export const wordFor = (words, pr) => words?.[pr.number]?.findLast((r) => r.head
 export function shownChange(files, pr) {
   if (!Array.isArray(files) || files.length !== pr.files?.length) return null;
   if (!pr.files.every((path) => files.filter((f) => f.path === path).length === 1)) return null;
-  if (!files.every((f) => typeof f.patch === 'string' && f.patch && !['renamed', 'copied'].includes(f.status))) return null;
+  if (!files.every((f) => typeof f.patch === 'string' && f.patch && !f.odd && !['renamed', 'copied'].includes(f.status))) return null;
   const count = (sign) => files.reduce((sum, f) => sum + f.patch.split('\n').filter((l) => l.startsWith(sign)).length, 0);
   return count('+') === pr.additions && count('-') === pr.deletions ? files : null;
 }
+
+/** What the user looked at, in one word: the branch it goes into, and every file with its lines. The click sends it back. */
+export const changePrint = (files, pr) => createHash('sha256').update(JSON.stringify([pr.baseRefName, (files ?? []).map((f) => [f.path, f.patch]).sort(([a], [b]) => (a < b ? -1 : 1))])).digest('hex');

@@ -496,13 +496,26 @@ export function compareReader(ask, keep = 500) {
 export const readCompare = compareReader(gh);
 
 /** The gh arguments for the change of one commit against its base: a plain read, with no field and no method. */
-export function changeArgs({ repo, base, head }) {
+export function changeArgs({ repo, base, head, diff = false }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/i.test(head) || !/^[\w.\/-]+$/.test(base) || base.includes('..')) throw new Error('Not a change of one commit.');
-  return ['api', `repos/${repo}/compare/${base}...${head}?per_page=1`, '--jq', '[(.files // [])[] | {path: .filename, status, patch}]'];
+  const path = `repos/${repo}/compare/${base}...${head}?per_page=1`;
+  // The list of files gives no file mode, so the same compare is also asked as a diff.
+  return diff ? ['api', path, '-H', 'Accept: application/vnd.github.diff'] : ['api', path, '--jq', '[(.files // [])[] | {path: .filename, status, patch}]'];
 }
 
 /**
- * A reader of the change of a pull request (D346): [{ path, status, patch }], without `patch` when GitHub gives none. Asked
+ * Whether a diff shows more than text in ordinary files: a link, a submodule, a file that may be run, or a mode that changes.
+ * A diff that does not have every file counts as that too.
+ */
+export function oddModes(diff, count) {
+  const lines = String(diff).split('\n');
+  return lines.filter((l) => l.startsWith('diff --git ')).length !== count
+    || lines.some((l) => /^(old|new) mode /.test(l) || /^(new file mode|deleted file mode|index [0-9a-f]+\.\.[0-9a-f]+) (?!100644$)/.test(l));
+}
+
+/**
+ * A reader of the change of a pull request (D346): [{ path, status, patch }], without `patch` when GitHub gives none and with
+ * `odd` when it is more than text in ordinary files. Asked
  * when somebody looks at it, once per commit and kept in memory; one that could not be read is asked again next time.
  * `fresh` asks again all the same: the board does that right before it merges.
  */
@@ -511,7 +524,9 @@ export function changeReader(ask, keep = 100) {
   return async (repo, { baseRefName: base, headSha: head }, account, { fresh = false } = {}) => {
     const key = `${repo}|${base}|${head}`;
     if (!fresh && known.has(key)) return known.get(key);
-    const files = JSON.parse(await ask(changeArgs({ repo, base, head }), account));
+    const [list, diff] = await Promise.all([false, true].map((asDiff) => ask(changeArgs({ repo, base, head, diff: asDiff }), account)));
+    const odd = (found) => (oddModes(diff, found.length) ? found.map((f) => ({ ...f, odd: true })) : found);
+    const files = odd(JSON.parse(list));
     if (known.size >= keep) known.delete(known.keys().next().value);
     known.set(key, files);
     return files;

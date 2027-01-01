@@ -9,7 +9,7 @@ import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { ownTicketLineHtml, ownTicketNoteHtml, ownTicketOf } from './own-tickets.js';
 import { slugOf } from './map.js';
-import { forgetMissed, mergedUnreviewedHtml, noReviewHtml } from './no-review.js';
+import { forgetChange, forgetMissed, mergedUnreviewedHtml, noReviewHtml, printOf } from './no-review.js';
 import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { advisedPicks, afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
@@ -514,7 +514,7 @@ async function act(card, action) {
     const res = await fetch(`/api/projects/${project}/prs/${card.pr.number}/${verb}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ headSha: card.pr.headSha, report: card.reportSeen, securityReport: card.securitySeen, findings: picks?.findings, securityFindings: picks?.securityFindings, note: verb === 'fix' ? draft.note : undefined, conflict: Boolean(picks?.conflict) }),
+      body: JSON.stringify({ headSha: card.pr.headSha, report: card.reportSeen, securityReport: card.securitySeen, findings: picks?.findings, securityFindings: picks?.securityFindings, note: verb === 'fix' ? draft.note : undefined, conflict: Boolean(picks?.conflict), change: card.noReview ? printOf(project, card) : undefined }),
     });
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;
@@ -532,6 +532,7 @@ async function act(card, action) {
     to?.focus({ preventScroll: action === 'reviewed' });
     return;
   } catch (e) {
+    if (card.noReview) forgetChange(project, card);
     Object.assign(draft, { busy: false, confirm: false, fixError: ['withdraw', 'reviewed'].includes(action) ? card.id : null });
     draft.error = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
   }

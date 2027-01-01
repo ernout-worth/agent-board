@@ -18,6 +18,7 @@ test('read a change nobody reviewed and merge it', async ({ page }, testInfo) =>
   // The board is read, and its card stands on it: nothing of a change is asked for that.
   await expect(page.locator(`a[href="#/demo/board/${ticket}"]`).first()).toBeAttached();
   expect(asked).toEqual([]);
+  await expect(page.locator(`a.card[href="#/demo/board/${ticket}"]`).first().getByText('Nobody reviewed this')).toBeAttached();
 
   // A change that can't be shown: a link to GitHub, and nothing to merge with.
   await page.route('**/change', (route) => route.fulfill({ json: { headSha: 'unknown', files: null } }));

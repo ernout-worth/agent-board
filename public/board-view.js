@@ -1,5 +1,6 @@
 // What the tab Board shows: which cards, and how. Only text in, text out: no page needed, so a test can read the markup.
 // What is chosen (and every click) is in board.js.
+import { noReviewMarkHtml } from './no-review.js';
 import { autoChoiceHtml, backText, mergeQuestionHtml, NAMES, positionOf, widens } from './auto-choice.js';
 import { switchSignHtml } from './pause.js';
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, sinceText, SWITCH_NAMES } from './shared.js';
@@ -113,7 +114,7 @@ function lineHtml(card, r, needs) {
 
 /** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
 function slimCardHtml(card, r, { shared = false } = {}) {
-  const marks = priorityTagHtml(card) + (shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${card.noReview ? '<span class="tag state-review">Nobody reviewed this</span>' : ''}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`);
+  const marks = priorityTagHtml(card) + (shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${noReviewMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`);
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
   return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}${shared ? '' : orderBit(card)}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }
@@ -142,7 +143,7 @@ function groupHtml(group, r, draw = cardHtml) {
   const built = Boolean(first.together?.length);
   const shared = built && Boolean(first.pr);
   const id = `bundle-${esc(first.id)}`;
-  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}${orderBit(first)}` : '';
+  const foot = shared ? `${noReviewMarkHtml(first)}${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}${orderBit(first)}` : '';
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
     <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => draw(c, r, { group, shared })).join('')}</ul>${
       foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''

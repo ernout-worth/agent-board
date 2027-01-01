@@ -8,9 +8,9 @@ import { test } from 'node:test';
 import { autoMergeBlocks, unreviewedBlocks } from '../src/actions.mjs';
 import { applyAutoFix } from '../src/auto-fix.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { changeArgs, changeReader } from '../src/github.mjs';
+import { changeArgs, changeReader, oddModes } from '../src/github.mjs';
 import { MERGING_FILES } from '../src/merging-files.mjs';
-import { noReviewHtml } from '../public/no-review.js';
+import { mergedUnreviewedHtml, noReviewHtml, ofCommit } from '../public/no-review.js';
 import { waitNote } from '../public/waiting.js';
 import { verdictOf } from '../public/review.js';
 import { MAX_LINES, MAX_WHY, factsFor, mergeWithoutReviewBlocks, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, saveUnreviewedMerge, shownChange, wordFor } from '../src/no-review.mjs';
@@ -241,6 +241,7 @@ test('the change is asked once per commit, and a failed question again', async (
   const asked = [];
   let fail = true;
   const read = changeReader(async (args, account) => {
+    if (args.includes('-H')) return 'diff --git a/README.md b/README.md\nindex 1..2 100644\n';
     asked.push([args[1], account]);
     if (fail) throw new Error('GitHub did not answer.');
     return JSON.stringify([changed()]);
@@ -351,6 +352,40 @@ test('the card has no verdict, and Home does not call it reviewed', () => {
 const shown = (change, x = {}, over = {}) => noReviewHtml({ id: '1', noReview: { why: '<b>why</b>' }, mergeBlocks: [], pr: ofPull(), ...over }, { project: 'demo', x, merged: false, change });
 const button = />Merge without a review<\/button>/;
 
+test('a diff with more than text in ordinary files is told apart', () => {
+  const diff = (line) => `diff --git a/a b/a\n${line}\n@@ -1 +1 @@\n-x\n+y\n`;
+  for (const line of ['index 1a..2b 100644', 'new file mode 100644', 'deleted file mode 100644']) assert.equal(oddModes(diff(line), 1), false, line);
+  for (const line of ['new file mode 120000', 'index 1a..2b 120000', 'index 1a..2b 160000', 'old mode 100644', 'new mode 100755', 'new file mode 100755']) assert.equal(oddModes(diff(line), 1), true, line);
+  assert.equal(oddModes(diff('index 1a..2b 100644'), 2), true, 'a file is missing in the diff');
+  assert.equal(shownChange([changed({ odd: true })], ofPull()), null);
+});
+
+test('a reviewer at work, a refused report and a cut off list hold the word', () => {
+  const now = Date.now();
+  assert.deepEqual(blocks({}, { reviewers: [{ lastActivityAt: now, work: { userAt: now } }] }), ['reviewer']);
+  assert.deepEqual(blocks({}, { reviewerWork: { state: 'working' } }), ['reviewer']);
+  assert.deepEqual(blocks({}, { securityWork: { why: 'not taken' } }), ['reviewer']);
+  assert.deepEqual(blocks({}, { reviewerWork: { state: 'stopped' } }), []);
+  assert.deepEqual(blocks({ restComplete: false }), ['rest']);
+});
+
+test('what steers the agents needs a review, whatever the list says', () => {
+  for (const path of ['.clinerules', 'x/.junie/a.md', '.kiro/a', '.roo/a', '.aider.conf.yml', 'QWEN.md', 'docs/SKILL.md', '.claude-plugin/a.json', 'docs/security.md', 'docs/security-baselines.md', 'docs/map.md', 'docs/map/A.md', 'docs/adr/1.md', 'public/no-review.js']) {
+    assert.deepEqual(blocks(files(path), {}, { list: [path] }), ['never'], path);
+  }
+});
+
+test('the reason of the lead hides nothing, and an answer about another commit is no change', () => {
+  assert.match(shown({ files: null }, {}, { noReview: { why: 'a\u202eb' } }), /a‹U\+202E›b/);
+  assert.match(mergedUnreviewedHtml({ mergedUnreviewed: { why: 'a\u202eb' } }), /a‹U\+202E›b/);
+  assert.deepEqual(ofCommit({ headSha: NEXT, files: [] }, { headSha: HEAD }), { files: null });
+});
+
+test('odd spaces and spaces at the end are written out', () => {
+  const odd = shown({ files: [{ path: 'README.md', patch: '@@ -0,0 +1 @@\n+a\u00a0b\u2800c  ' }] });
+  assert.match(odd, /\+a‹U\+00A0›b‹U\+2800›c‹U\+0020›‹U\+0020›</);
+});
+
 test('characters that can’t be seen are written out', () => {
   const html = shown({ files: [{ path: 'README.md', patch: '@@ -0,0 +1 @@\n+\ta\u061cb\u00adc\u{e0041}d' }] });
   assert.match(html, /\ta‹U\+061C›b‹U\+00AD›c‹U\+E0041›d/);
@@ -394,4 +429,13 @@ test('what can’t be read about the reports or the past keeps a pull request ou
   assert.equal(built({ unreadReports: { 5: 'The board can’t read it.' } }).column, 'prereview');
   assert.equal(built({ unreadReports: { 6: 'Another one.' } }).column, 'review');
   assert.equal(factsFor({ unreadReports: ['5'] }, { number: 5 }, []).unread, true);
+});
+
+test('a bundle of two tickets says under it that nobody reviewed it', async () => {
+  globalThis.document ??= { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const { boardViewHtml } = await import('../public/board-view.js');
+  const { cards, columns } = buildBoard({ repo: 'example/demo', sessions: [], issues: [issue(1, 'A-1 · A heading', { body: '**Sensitive:** no' }), issue(2, 'A-2 · Another', { body: '**Sensitive:** no' })], prs: [ofPull({ closes: [1, 2] })], reports: {}, writers: WRITERS, conventions: CONVENTIONS, noReviewWords: { 5: [word()] }, own: false });
+  const html = boardViewHtml({ id: 'demo', columns, cards, epics: [], forgotten: [] }, { project: 'demo', view: 'board' });
+  assert.match(html, /class="bundle-foot[^]*?Nobody reviewed this/);
 });
