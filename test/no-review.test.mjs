@@ -51,6 +51,8 @@ test('no line, or one the board can’t read, means no file', () => {
   assert.deepEqual(noReviewListOf(`# How we work\n\n## Learned\n\n${LINE}\n`), [], 'under another heading');
   assert.deepEqual(noReviewListOf(`## This project\n\n<!--\n${LINE}\n-->\n`), [], 'in a comment');
   assert.deepEqual(noReviewListOf(`## This project\n\n\`\`\`\n${LINE}\n\`\`\`\n`), [], 'in an example');
+  // Also when what follows the line in the example would not spoil it.
+  assert.deepEqual(noReviewListOf(`## This project\n\n\`\`\`\n${LINE}\n\n\`\`\`\n`), [], 'in an example with a blank line');
   for (const nothing of [null, undefined, { unread: 'too large' }]) assert.deepEqual(noReviewListOf(nothing), []);
 });
 
