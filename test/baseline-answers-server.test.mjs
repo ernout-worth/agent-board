@@ -76,13 +76,11 @@ test('nothing of an answer leaves the computer: not to GitHub, not to another fi
   await b.get('?refresh');
   await (await fetch(`${b.base}/api/overview?refresh`)).text();
   const words = /Zebraword|Quokkaword|Wombatword|a1b2a1b2/;
-  // `watch` goes on until something is asked, so it gets a few seconds and is then ended here.
-  const options = { cwd: b.dir, env: b.env, timeout: 6000, killSignal: 'SIGKILL' };
-  const team = async (command, ...args) => {
-    const out = await (command === 'watch' ? runWatch(args, options) : run(process.execPath, ['team.mjs', command, ...args], options)).catch((e) => e);
-    return `${out.stdout}${out.stderr}`;
-  };
-  for (const args of [['status', 'p'], ['open', 'p'], ['watch', 'p'], ['baselines', 'p']]) assert.doesNotMatch(await team(...args), words, args.join(' '));
+  const options = { cwd: b.dir, env: b.env };
+  const said = (out) => `${out.stdout}${out.stderr}`;
+  for (const command of ['status', 'open', 'baselines']) assert.doesNotMatch(said(await run(process.execPath, ['team.mjs', command, 'p'], options).catch((e) => e)), words, command);
+  // It goes on until something is asked, so it gets a few seconds and is then ended here.
+  assert.doesNotMatch(said(await runWatch(['p'], { ...options, timeout: 6000, killSignal: 'SIGKILL' }).catch((e) => e)), words, 'watch');
   assert.doesNotMatch(JSON.stringify(await b.fake.calls()), words);
   assert.doesNotMatch(b.said(), words);
   const holding = [];
