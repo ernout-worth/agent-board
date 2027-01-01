@@ -246,7 +246,8 @@ function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again, w
 /**
  * What the block "By itself" says under a switch that is on, with the quiet button "Release now" (AB-314). `view` is
  * { hold, at, next, reports, checks, checksUrl, moment, stands, again, waits, notice }: `hold` is what `holdOf` says for your
- * click, `moment` what came of the last daily moment, `notice` why the file of asks can't be read. The server decides
+ * click, `moment` what came of the last daily moment, `notice` why the file of asks can't be read, `unwritten` that the
+ * last try could not be written down. The server decides
  * again at the click.
  */
 export function releaseNowHtml(name, view, { now, busy = false }) {
@@ -257,5 +258,6 @@ export function releaseNowHtml(name, view, { now, busy = false }) {
   const held = Boolean(view.notice || view.hold);
   const skipped = view.moment?.why === 'no-record' && now - Date.parse(view.moment.moment) < 86_400_000 ? `<p class="muted">The board has no record of the daily moment of ${esc(timeWords(view.moment.moment, now))}, so it asked nothing then.</p>` : '';
   const attrs = `${held || busy ? ' disabled' : ''}${held && why ? ` aria-describedby="${esc(id)}"` : ''}`;
-  return `${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
+  const unsaved = view.unwritten ? `<p class="notice" role="alert">${esc(view.unwritten)}</p>` : '';
+  return `${unsaved}${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
 }

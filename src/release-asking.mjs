@@ -68,7 +68,7 @@ export function freshBase(repo, base, got, now) {
 export const questionOf = (base) => ({ paths: askedEnvironments(base.releases.doc.text), reporting: reportingEnvironments(base.releases.environments) });
 
 export function createAsking({ switches, pauses, asks, ports, now = Date.now }) {
-  const unwritten = new Map(); // project and environment -> when the daily moment is tried again
+  const unwritten = new Map(); // project and environment -> { until: when the daily moment is tried again, words }
   /** The facts with what is new: since the last release, by one compare. */
   async function complete(project, base, name) {
     const facts = factsOf(base, name, now());
@@ -105,9 +105,11 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
     } catch (e) {
       if (!e.code) throw e;
       console.error(`The board could not write down that a release of ${project.id} is asked:`, e.message);
-      unwritten.set(`${project.id}/${name}`, now() + AGAIN_AFTER);
-      return { held: 'unwritten', notice: `The board could not write it down (${e.code}), so nothing was asked.` };
+      const words = `The board could not write it down (${e.code}), so nothing was asked.`;
+      unwritten.set(`${project.id}/${name}`, { until: now() + AGAIN_AFTER, words });
+      return { held: 'unwritten', notice: words };
     }
+    unwritten.delete(`${project.id}/${name}`);
     if (done.asked) ports.asked?.(project, name, done.asked);
     return done;
   }
@@ -132,7 +134,7 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
         const one = (await asks.look(project.id)).environments[name];
         const due = sw.on && !pause.paused ? dueMoment({ at: sw.at, changedAt: sw.changedAt, pause, kept: one?.moment, now: now() }) : null;
         if (due) {
-          if (now() >= (unwritten.get(`${project.id}/${name}`) ?? 0)) await ask(project, base, name, 'daily');
+          if (now() >= (unwritten.get(`${project.id}/${name}`)?.until ?? 0)) await ask(project, base, name, 'daily');
           continue;
         }
         let facts = factsOf(base, name, now());
@@ -204,6 +206,8 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
               again: standing.again,
               waits: env.auto.waits,
               notice: kept.notice,
+              // The button stays: a click tries again.
+              unwritten: unwritten.get(`${project.id}/${env.name}`)?.words,
             },
           }),
         });

@@ -197,6 +197,9 @@ test('a file of asks that can’t be written says so to the click, and is not as
   const b = await board(t, { unwritable: true });
   b.set(at(3, 12));
   await assert.rejects(b.asking.releaseNow(project, { environment: 'sandbox' }), /could not write it down \(EACCES\), so nothing was asked/);
+  const releases = { environments: [{ name: 'sandbox', auto: { on: true, at: '07:00', waits: 0 } }] };
+  const card = (await b.asking.onPage(project, releases, baseOf(sha('b'), [done]))).environments[0];
+  assert.match(card.byNow.unwritten, /could not write it down \(EACCES\)/);
   await b.run(at(3, 12, 1), 25);
   // The click, and the daily moment at 12:10 and 12:20: the click's failure counts too.
   assert.equal((await b.questions()).asked, 3);

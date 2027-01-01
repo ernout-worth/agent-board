@@ -127,7 +127,7 @@ export const bodyNamesMergingRules = (body) => {
  * The files of the board itself that decide about merging (AB-258). A change to one waits for the user, in the board's own
  * project. Files that nearly every ticket changes are not on it: there the ticket says it.
  */
-export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'src/own-record.mjs', 'src/writers.mjs', 'team/rules.md'];
+export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'src/own-record.mjs', 'src/release-asks.mjs', 'src/release-round.mjs', 'src/release-switches.mjs', 'src/writers.mjs', 'team/rules.md'];
 
 /**
  * Why the board doesn't merge this pull request by itself: [{ id, text }]. Empty means it may (D76). Pure: everything it goes by is given.

@@ -217,7 +217,7 @@ test('the message after "My review is done" names the accounts whose words count
 });
 
 test('every file on the list of those that decide about merging exists', async () => {
-  assert.ok(MERGING_FILES.includes('src/writers.mjs'));
+  for (const file of ['writers', 'release-asks', 'release-round', 'release-switches']) assert.ok(MERGING_FILES.includes(`src/${file}.mjs`), file);
   for (const file of MERGING_FILES) await access(new URL(`../${file}`, import.meta.url));
 });
 
