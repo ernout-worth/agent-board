@@ -182,10 +182,11 @@ $('view').addEventListener('click', (e) => {
 /* Priority (AB-209), on Home and on Board. */
 const PRIORITY = '[data-priority-give], [data-priority-yes], [data-priority-no], [data-priority-remove], [data-priority-seen]';
 
-/** Draws again and gives the keyboard to what has the id. */
+/** Draws again and gives the keyboard to what has the id. Is that gone, as the line "finished" is after "OK", then to the
+    next thing of priority on the screen. */
 function drawAt(id) {
   render();
-  $(id)?.focus();
+  ($(id) ?? $('view').querySelector('[data-priority-give], [data-priority-remove]') ?? $('home-at-work'))?.focus();
 }
 
 /** Gives the epic priority, or with null takes away the choice (and what was said about its end). */

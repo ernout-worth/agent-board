@@ -12,6 +12,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { runWatch } from './ports.mjs';
 import { board } from './board-on-fake.mjs';
+import { issue as ghIssue } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 import './no-github.mjs';
 import { priorityButtonHtml, waitingOf } from '../public/decision.js';
@@ -172,7 +173,7 @@ test('a board that is built with a choice marks the cards, names the epic and sa
 
 test('without a choice the board has no mark, no priority and the cards in the order of now', () => {
   const board = built(null);
-  assert.equal(board.priority, undefined);
+  assert.equal(board.priority, null);
   assert.equal(board.priorityEnded, undefined);
   assert.deepEqual(marks(board.cards), {});
   assert.deepEqual(board.cards.map((c) => c.number), built(undefined).cards.map((c) => c.number));
@@ -204,7 +205,7 @@ test('a choice that ended gives no priority, also when a ticket is opened again,
   const { choice } = await readPriority(root, 'shop');
   assert.deepEqual(choice, { ...at, ended: { name: 'Orders', at: at.at } });
   const again = built(choice, [epic(100, 'Orders', [1]), ticket(1)]);
-  assert.equal(again.priority, undefined);
+  assert.equal(again.priority, null);
   assert.deepEqual(marks(again.cards), {});
   assert.equal(again.priorityEnded.text, 'Orders is finished. No epic has priority now.');
   await removePriority(root, 'shop');
@@ -353,4 +354,44 @@ test('`watch` gives the choice once, until `priority-told`', async (t) => {
   await promisify(execFile)(process.execPath, ['team.mjs', ...given[0].after.split(' ').slice(2)], { cwd: b.dir, env: b.env, timeout: 30_000 });
   assert.equal(await watch(4000), null);
   await assert.rejects(promisify(execFile)(process.execPath, ['team.mjs', 'priority-told', 'p', 'soon'], { cwd: b.dir, env: b.env, timeout: 30_000 }), /as printed/);
+});
+
+/* The server's route, on a board of its own. */
+
+const ghEpic = (number, list, more = {}) => ghIssue(number, { title: `Epic ${number}`, body: `## Tickets\n\n${list.map((n) => `- [ ] #${n}`).join('\n')}`, labels: { nodes: [{ name: 'epic' }] }, ...more });
+
+test('the board gives, replaces and removes priority, refuses what can’t have it, and keeps the end until "OK"', async (t) => {
+  const done = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: '2026-01-02T00:00:00Z' };
+  const b = await board(t, { start: { issues: [ghEpic(100, [1]), ghIssue(1), ghEpic(200, [2]), ghIssue(2), ghEpic(300, [3]), ghIssue(3, done)], prs: [] }, refreshSeconds: 1 });
+  const file = join(b.dir, 'data', 'p', 'priority.json');
+  const saved = async () => JSON.parse(await readFile(file, 'utf8'));
+
+  assert.equal((await b.post('priority', { epic: 100 })).status, 200);
+  assert.equal((await saved()).epic, 100);
+  assert.deepEqual((await b.get()).priority, { epic: 100, name: 'Epic 100' });
+  assert.equal((await b.post('priority', { epic: 200 })).status, 200);
+  assert.equal((await saved()).epic, 200);
+  for (const [epic, why] of [[900, /not an epic/], [300, /Epic 300 is finished/], ['100', /not an epic/], [undefined, /not an epic/]]) {
+    const { status, text } = await b.post('priority', { epic });
+    assert.equal(status, 409, String(epic));
+    assert.match(text, why);
+  }
+  const foreign = await fetch(`${b.base}/api/projects/p/priority`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://example.test' }, body: '{"epic":100}' });
+  assert.equal(foreign.status, 403);
+  assert.equal((await saved()).epic, 200);
+  const { stdout } = await promisify(execFile)(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env, timeout: 60_000 });
+  assert.match(stdout, /Priority: epic #200 Epic 200\. Can start 1/);
+
+  assert.equal((await b.post('priority', { epic: null })).status, 200);
+  await assert.rejects(readFile(file), { code: 'ENOENT' });
+  assert.equal((await b.get()).priority, null);
+
+  // A choice whose tickets are all done: the board writes the end down once, and "OK" takes it away.
+  await writeFile(file, JSON.stringify({ epic: 300, at: at.at }));
+  let page = await b.get();
+  for (let i = 0; i < 40 && !page.priorityEnded; i++) page = await new Promise((next) => setTimeout(next, 250)).then(() => b.get());
+  assert.equal(page.priorityEnded.text, 'Epic 300 is finished. No epic has priority now.');
+  assert.equal((await saved()).ended.name, 'Epic 300');
+  await b.post('priority', { epic: null });
+  assert.equal((await b.get()).priorityEnded, undefined);
 });

@@ -413,6 +413,12 @@ code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
 /* What it is about: the part of the solution, then two or three sentences by the reviewer. */
 .part-line { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
 .tag.part { background: transparent; border: 1px solid var(--edge); font-weight: 600; }
+/* Priority (AB-209): a word with a strong outline, never the colour of a status, and at an epic its button. */
+.tag.priority { background: transparent; border: 1px solid currentColor; font-weight: 600; }
+.priority-at { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: center; min-width: 0; font-size: .87rem; }
+.priority-at button { font-size: inherit; padding: .1rem .6rem; }
+.priority-at .notice { margin: 0; flex-basis: 100%; }
+.parts .priority-at { margin-top: .35rem; align-self: start; }
 .about-text { font-size: 1.07rem; line-height: 1.55; text-wrap: pretty; }
 .about-none { color: var(--soft); }
 button.link-like { display: inline; background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; font-weight: inherit; }

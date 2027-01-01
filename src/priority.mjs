@@ -94,14 +94,15 @@ export const takesPriority = (board, epic) => epic.state !== 'CLOSED' && tickets
 
 /**
  * What the pages need, put on a board that was just built: the mark on the cards (and on a card as another names it in `together`),
- * `takesPriority` on the epics that get the button, `priority` ({ epic, name }) and `priorityEnded` ({ epic, text }). Without a
- * choice no order changes.
+ * `takesPriority` on the epics that get the button, `priority` ({ epic, name }, or null) and `priorityEnded` ({ epic, text }).
+ * Without a choice no order changes.
  */
 export function applyPriority(board, choice = null) {
   for (const epic of board.epics) if (takesPriority(board, epic)) epic.takesPriority = true;
   const ended = choice?.ended ?? endedEpic(board, choice);
   if (ended) board.priorityEnded = { epic: choice.epic, text: endedText(ended) };
   const epic = priorityEpic(board, choice);
+  board.priority = null;
   if (!epic) return board;
   board.priority = { epic: epic.number, name: epic.name };
   markPriority(board, choice);
@@ -117,13 +118,19 @@ export async function recordEnd(root, id, choice, epic, now = new Date()) {
   return value;
 }
 
-/** Gives one epic priority, instead of any other. An error says why it can't be: then nothing is written. */
-export async function setPriority(root, id, board, number, now = new Date()) {
+/** The epic that may be given priority, or an error that says why not. */
+export function checkPriority(board, number) {
   const epic = board.epics.find((e) => e.number === number);
   if (!epic) throw new Error('That is not an epic of this project.');
   if (epic.state === 'CLOSED') throw new Error(`${epic.name} is closed, so it gets no priority.`);
   if (isFinished(board, epic)) throw new Error(`${epic.name} is finished, so it gets no priority.`);
   if (!takesPriority(board, epic)) throw new Error(`${epic.name} has no tickets of its own, so it gets no priority.`);
+  return epic;
+}
+
+/** Gives one epic priority, instead of any other. An error says why it can't be: then nothing is written. */
+export async function setPriority(root, id, board, number, now = new Date()) {
+  checkPriority(board, number);
   await mkdir(dirOf(root, id), { recursive: true });
   const choice = { epic: number, at: now.toISOString() };
   await saveJson(fileOf(root, id), choice);
@@ -136,6 +143,17 @@ export async function removePriority(root, id) {
     if (e.code === 'ENOENT') return false;
     throw e;
   });
+}
+
+/**
+ * Writes down that the choice ended, when the board just found it so. Reads the file again: a choice made since the board
+ * was read stays as it is.
+ */
+export async function noteEnd(root, id, board, choice) {
+  if (!board.priorityEnded || !choice || choice.ended) return;
+  const now = (await readPriority(root, id)).choice;
+  if (!now || now.ended || now.epic !== choice.epic || now.at !== choice.at) return;
+  await recordEnd(root, id, now, board.epics.find((e) => e.number === now.epic));
 }
 
 /* What the lead was told (AB-209): data/<id>/priority-told.json holds { epic } of the last notice, no epic before the first. */

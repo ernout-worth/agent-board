@@ -6,7 +6,7 @@ import { waitingOf } from '../public/decision.js';
 const listeners = {};
 const stored = new Map();
 // board.js listens more than once to some events: a test reaches all of them, as the page does.
-const view = { addEventListener: (name, fn) => { const before = listeners[name]; listeners[name] = before ? (e) => { before(e); return fn(e); } : fn; }, querySelectorAll: () => [] };
+const view = { querySelector: () => null, addEventListener: (name, fn) => { const before = listeners[name]; listeners[name] = before ? (e) => { before(e); return fn(e); } : fn; }, querySelectorAll: () => [] };
 globalThis.document = { getElementById: (id) => (id === 'view' ? view : { focus() {} }) };
 globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
 globalThis.location = { hash: '' };
@@ -762,6 +762,21 @@ test('after a click the board reads again, draws, and gives the keyboard to what
   await settle();
   assert.deepEqual(drawn(), ['read']);
   assert.equal(priorityUi.busy, false);
+
+  // The line "finished" is gone after "OK": the keyboard goes to the next thing of priority.
+  state.data = data('demo');
+  globalThis.fetch = async () => ({ ok: true });
+  const byId = document.getElementById;
+  document.getElementById = (id) => (id === 'priority-9' ? null : byId(id));
+  view.querySelector = () => ({ focus: () => seen.push('focus next') });
+  press({ prioritySeen: '9' });
+  await settle();
+  assert.deepEqual(drawn(), ['read', 'draw', 'focus next']);
+  view.querySelector = () => null;
+  press({ prioritySeen: '9' });
+  await settle();
+  assert.deepEqual(drawn(), ['read', 'draw', 'focus home-at-work']);
+  document.getElementById = byId;
 
   // What is not a server that does not answer is a mistake of the page, and stays one.
   globalThis.fetch = async () => { throw new RangeError('a mistake'); };

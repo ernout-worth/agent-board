@@ -122,6 +122,7 @@ const PARTS = {
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   changes: ['demo', (d, p) => has(p.adr, 'New 6 days ago', 'Changed 3 days ago', 'data-docs-changed="1"') && has(p.specs, 'Changed 3 days ago')],
+  priority: ['demo', (d, p) => has(p.board, `data-priority-remove="${d.priority.epic}"`) && has(p.home, `data-priority-remove="${d.priority.epic}"`)],
   others: ['demo', (d, p) => has(p.board, 'From someone else (2)', 'invented-visitor', 'another-visitor')],
   prototype: ['demo', (d, p) => has(p.tabs, '>Prototype</a>')],
   prototypeView: ['demo', (d, p) => has(p.home, 'href="#/demo/prototype"><strong>Prototype</strong>', '2 of 12 stories built') && has(p.prototype, '2 of 12 stories built', 'Put a product in the cart', 'data-copy="node test/demo-prototype.mjs"')],
@@ -157,6 +158,7 @@ const PARTS = {
 /** Every part of a card, as CARD_PARTS[name] = what shows it for a ticket of the demo shop. `null`: the page does not draw it, the board only works with it. */
 const CARD_PARTS = {
   place: null,
+  priority: someCard('priority', (c, panel, p) => has(p.board, `<span class="tag priority">${c.priority}</span>`)),
   mergeOrder: someCard('mergeOrder', (c, panel, p) => has(p.board, 'merge-order">Best ')),
   // Said with auto-merge on, as one of its reasons; the demo starts with it off.
   orderHold: null,
