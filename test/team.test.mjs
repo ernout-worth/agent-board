@@ -419,6 +419,20 @@ test('Playwright is the standard for end-to-end tests: the architect has the rul
   assert.match(await read('team/roles/coder.md'), /end-to-end tests, follow "End-to-end tests" in `team\/roles\/architect\.md`/);
 });
 
+test('the checks that read the whole repository run before every push, and the tester follows Full run: (AB-338)', async () => {
+  assert.match(await read('team/roles/coder.md'), /^4\. [^\n]*line `Before every push:` too before each push, also after a repair/m);
+  assert.match(await read('team/templates/testing.md'), /^Before every push: [^\n]*`None\.`/m);
+  assert.match(await read('team/roles/tester.md'), /^4\. [^\n]*`Full run:`[^\n]*check is green on the commit of your brief/m);
+  // The command of this repository names tests that are there: a renamed test would drop out of it without a word.
+  const command = /^Before every push: `(node --test [^`]+)`/m.exec(await read('docs/testing.md'))?.[1] ?? '';
+  const files = command.match(/test\/[\w.-]+\.test\.mjs/g) ?? [];
+  const named = await Promise.all(files.map(async (file) => [file, [...(await read(file)).matchAll(/^test\('(.+?)(?<!\\)'/gm)].map((m) => m[1])]));
+  const patterns = [...command.matchAll(/--test-name-pattern="([^"]+)"/g)].map((m) => new RegExp(m[1]));
+  assert.ok(files.length && patterns.length, 'docs/testing.md names the command');
+  for (const pattern of patterns) assert.ok(named.some(([, names]) => names.some((name) => pattern.test(name))), `${pattern} names no test`);
+  for (const [file, names] of named) assert.ok(names.some((name) => patterns.some((p) => p.test(name))), `no test of ${file} is run`);
+});
+
 test('the lead has a part on what a project needs: every moment, the command, and never a password, key or code', async () => {
   const lead = await read('team/roles/lead.md');
   const part = lead.split('## What a project needs')[1]?.split('\n## ')[0] ?? '';
