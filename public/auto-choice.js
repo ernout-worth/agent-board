@@ -83,9 +83,11 @@ export function mergeQuestionHtml({ from, to, name, ready = [], ordinary = [], s
   const inProduction = widest && (saidLive || live.is === 'live');
   const cancel = `<button type="button" class="quiet" id="auto-merge-no" data-merge-no${off}>Cancel</button>`;
   if (widest && !inProduction && live.unread) return strip(`The board can’t tell just now whether ${name} is in production.`, '<p>It could not read what it needs for that. Try again later.</p>', cancel);
+  // An environment for production without a path: the board can't see a build there, so the user hears it with the question.
+  const blind = widest && !inProduction && live.blind ? `<p>The board can’t see when ${esc(live.blind.join(' or '))} goes live: auto-merge only goes back by itself once docs/releases.md says “live: yes” there.</p>` : '';
   // Not sure: first that one question.
   if (widest && !inProduction && live.is !== 'not-live') {
-    return strip(`Is ${name} in production?`, '<p>The board can’t tell from its documents.</p>', `<button type="button" id="auto-merge-not-yet" data-not-yet${off}>Not yet</button><button type="button" class="quiet" id="auto-merge-live" data-said-live${off}>Yes</button>${cancel}`);
+    return strip(`Is ${name} in production?`, `<p>The board can’t tell from its documents.</p>${blind}`, `<button type="button" id="auto-merge-not-yet" data-not-yet${off}>Not yet</button><button type="button" class="quiet" id="auto-merge-live" data-said-live${off}>Yes</button>${cancel}`);
   }
   const also = skips && ready.length ? (ordinary.length ? ` With only ordinary tickets that is ${linked(ordinary)}.` : ' With only ordinary tickets none is.') : '';
   const security = specialist === true ? 'Where a security review is needed, it found nothing important.' : '<strong>This project has no security specialist, so nobody looks at security apart.</strong>';
@@ -110,5 +112,5 @@ export function mergeQuestionHtml({ from, to, name, ready = [], ordinary = [], s
     return ask(REAL, tick, `${keep}${anyway}${skips ? cancel : ''}${first}`);
   }
   const said = widest && notLive ? `<p>You say it isn’t in production, since ${esc(sinceText(notLive, now))}. <button type="button" class="quiet" id="auto-merge-live" data-said-live${off}>It is in production now</button></p>` : '';
-  return ask(esc(question.text(name)), said, `${buttons}${cancel}`);
+  return ask(esc(question.text(name)), `${blind}${said}`, `${buttons}${cancel}`);
 }

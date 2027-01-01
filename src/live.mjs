@@ -15,12 +15,7 @@ const isProduction = (env) => (env.kind ? env.kind === 'production' : env.kindOd
 /** Whether what was merged under a path since `at` can't be told: the question failed, or older commits were left out. */
 const hidden = (env, at) => Boolean(env.error) || Boolean(env.more && env.rows?.length && env.rows.every((r) => Date.parse(r.at) > at));
 
-/**
- * { is: 'live' | 'not-live' | 'unsure', why: 'document' | 'build' | 'line' | null, unread }. `releases` is what `releasesOf` gave, or null
- * without the document, `releasesUnread` why it could not be asked, `notLive` since when the user says it isn't live.
- * `unread`: the document or the builds could not be read, so nothing is decided from their absence.
- */
-export function liveOf({ releases = null, releasesUnread = null, notLive = null } = {}) {
+function judged({ releases = null, releasesUnread = null, notLive = null } = {}) {
   const listed = releases?.environments ?? [];
   const said = liveSaid(releases?.doc?.text);
   if (said === 'yes' || [...listed, ...(releases?.unreadable ?? [])].some((e) => e.live)) return { is: 'live', why: 'document', unread: false };
@@ -33,4 +28,16 @@ export function liveOf({ releases = null, releasesUnread = null, notLive = null 
   if (production.some((e) => e.rows?.some((r) => Date.parse(r.kind === 'build' ? r.at : r.buildMergedAt) > at))) return { is: 'unsure', why: 'build', unread: false };
   const unread = noDocument || Boolean(releases?.error && production.length) || production.some((e) => hidden(e, at));
   return { is: 'not-live', why: null, unread };
+}
+
+/**
+ * { is: 'live' | 'not-live' | 'unsure', why: 'document' | 'build' | 'line' | null, unread }. `releases` is what `releasesOf` gave, or null
+ * without the document, `releasesUnread` why it could not be asked, `notLive` since when the user says it isn't live.
+ * `unread`: the document or the builds could not be read, so nothing is decided from their absence.
+ * `blind`, only when there is one: the environments for production without a `path`, where the board sees no build.
+ */
+export function liveOf(given = {}) {
+  const live = judged(given);
+  const blind = (given.releases?.environments ?? []).filter((e) => !e.path && isProduction(e)).map((e) => e.name);
+  return live.is !== 'live' && blind.length ? { ...live, blind } : live;
 }

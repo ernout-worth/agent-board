@@ -94,3 +94,13 @@ test('a `live` line: yes in any wording is live, no is no, anything else is not 
   assert.deepEqual(of(releases(env('production', 'live: true'))), odd);
   assert.deepEqual(of(releases(env('production', 'live: true')), null), odd);
 });
+
+test('an environment for production without a path is named, as the board sees no build there', () => {
+  const bare = (name, ...lines) => [`- \`${name}\`: invented`, ...lines.map((l) => `  - ${l}`)].join('\n');
+  assert.deepEqual(of(releases(bare('production'))), { ...NOT, blind: ['production'] });
+  assert.deepEqual(of(releases(`${bare('shop', 'kind: production')}\n${bare('prod')}`), null), { ...UNSURE, blind: ['shop', 'prod'] });
+  assert.deepEqual(of(releases(bare('test'))), NOT);
+  assert.deepEqual(of(releases(bare('production', 'kind: sandbox'))), NOT);
+  assert.deepEqual(of(releases(env('production'))), NOT);
+  assert.deepEqual(of(releases(bare('production', 'live: yes'))), LIVE);
+});

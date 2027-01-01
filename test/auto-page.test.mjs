@@ -538,3 +538,14 @@ test('after “Yes” the click says that the user said it is in production', as
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"position":"all","accepted":true,"saidLive":true}']]);
 });
+
+test('the question says which environment the board can’t see going live, and only then (AB-259)', () => {
+  const said = /The board can’t see when &lt;i&gt; or prod goes live: auto-merge only goes back by itself once docs\/releases\.md says “live: yes” there\./;
+  const blind = ['<i>', 'prod'];
+  for (const is of ['unsure', 'not-live']) {
+    assert.match(askWidest({ live: { is, unread: false, blind } }), said, is);
+    assert.doesNotMatch(askWidest({ live: { is, unread: false } }), /can’t see when/, is);
+  }
+  assert.doesNotMatch(askWidest({ live: { is: 'live', unread: false } }), /can’t see when/);
+  assert.doesNotMatch(mergeQuestionHtml({ from: 'off', to: 'ordinary', name: 'Shop', live: { is: 'unsure', unread: false, blind } }), /can’t see when/);
+});
