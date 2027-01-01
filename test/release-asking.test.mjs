@@ -41,7 +41,7 @@ const baseOf = (head, deployments, readAt = at(3, 6)) => ({
  * A board with the switch on, and the fake GitHub, whose head and deployments the test sets. The one question and the
  * compare are the board's own; `questions` counts the calls GitHub got, and `fails` makes the reading fail.
  */
-async function board(t, { head = sha('b') } = {}) {
+async function board(t, { head = sha('b'), unwritable = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'release-asking-'));
   t.after(() => removeTempDir(root));
   let clock = at(1, 9);
@@ -51,6 +51,7 @@ async function board(t, { head = sha('b') } = {}) {
   await switches.set('p', { environment: 'sandbox', on: true }, baseOf(head, []).releases.environments);
   clock = at(3, 6);
   const asks = createReleaseAsks({ root, demo: true, now });
+  if (unwritable) asks.change = async () => { throw Object.assign(new Error('invented'), { code: 'EACCES' }); };
   // A name of its own for each board: a compare is kept by repository and commits.
   const repo = `example/shop${++boards}`;
   const gh = await fakeGitHub({ head, releases: doc.text, deployments: [done], main: [{ at: iso(1, 7), runs: [passed] }], compare: { status: 'ahead', total: 1, shas: [sha('b')] } });
@@ -190,4 +191,13 @@ test('the card says nothing of an ask before anything is read', async (t) => {
   const card = async (base) => (await b.asking.onPage(project, releases, base)).environments[0];
   assert.equal((await card(baseOf(sha('b'), [done]))).ask.record.by, 'you');
   assert.deepEqual([(await card(null)).ask, (await card(null)).byNow.hold], [undefined, 'news-unknown']);
+});
+
+test('a file of asks that can’t be written says so to the click, and is not asked about every minute', async (t) => {
+  const b = await board(t, { unwritable: true });
+  b.set(at(3, 12));
+  await assert.rejects(b.asking.releaseNow(project, { environment: 'sandbox' }), /could not write it down \(EACCES\), so nothing was asked/);
+  await b.run(at(3, 12, 1), 25);
+  // The click, and the daily moment at 12:10 and 12:20: the click's failure counts too.
+  assert.equal((await b.questions()).asked, 3);
 });
