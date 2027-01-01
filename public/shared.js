@@ -125,6 +125,9 @@ export const openFindings = (card) => allOpenOf(card);
 export const refOf = (card) => card.key ?? (card.number ? `#${card.number}` : card.pr ? `PR #${card.pr.number}` : 'Brief');
 
 /* What you open and close is remembered per project, in this browser: { "lane id": true | false }. */
+/** The question and the refusal of a button "Give priority" (AB-209), as long as the page is. */
+export const priorityUi = { asking: null, busy: false, failed: null };
+
 export const foldsOf = (d) => {
   try {
     return JSON.parse(localStorage.getItem(`lanes:${d.id}`)) ?? {};

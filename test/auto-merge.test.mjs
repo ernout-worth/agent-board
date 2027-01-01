@@ -886,3 +886,10 @@ test('after a fix without a new commit it merges by itself only when no other re
   // An attempt of auto-fix that was withdrawn stays the user's.
   assert.deepEqual(ids(blocksOf({ fixes: { 5: asked }, report }, { attempts: [attempt(HEAD, { withdrawn: '2026-01-02T00:00:00Z' })] })), ['withdrawn']);
 });
+
+test('priority changes which pull request goes first and never what may be merged', () => {
+  for (const [id, , over] of [...ALONE, ['nothing', null, {}]]) {
+    const card = cardOf(over);
+    assert.deepEqual(autoMergeBlocks({ ...card, priority: 'Priority' }, ORDINARY), autoMergeBlocks(card, ORDINARY), id);
+  }
+});

@@ -2,7 +2,7 @@
 // who of the team has the turn, and what is good to start next. Text in, text out, so a test can read it.
 import { atWork } from './at-work.js';
 import { firstParagraph } from './brief.js';
-import { autoFixText, briefState, epicTickets, flagWordsHtml, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf, unsaidAfterHtml } from './decision.js';
+import { autoFixText, briefState, epicTickets, flagWordsHtml, leadsBrief, oneRowEach, priorityButtonHtml, rowNameHtml, securityWaitOf, unsaidAfterHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { prototypeLineHtml } from './prototype.js';
 import { esc } from './markdown.js';
@@ -23,7 +23,7 @@ export const TEAM = [
 const PER_ROLE = 3;
 
 /* One row of blocks per epic: what is finished, what is being made, what comes later. */
-export function epicsHtml(d, r, folds = {}) {
+export function epicsHtml(d, r, folds = {}, priorityUi = {}) {
   const epics = d.epics
     .map((e) => ({ e, states: epicTickets(d, e).map((x) => x.state) }))
     .filter((x) => x.states.length);
@@ -33,7 +33,7 @@ export function epicsHtml(d, r, folds = {}) {
     const [done, busy] = [count(states, 'done'), count(states, 'busy')];
     const blocks = [...states].sort((a, b) => order[a] - order[b]).map((s) => `<i class="b-${s}"></i>`).join('');
     const text = done === states.length ? 'Finished' : `${done} of ${states.length} done${busy ? `, ${busy} being made` : ''}`;
-    return `<li><a href="${esc(href({ project: r.project, view: 'stories' }))}" data-want-spot="epic-${e.number ?? 'none'}"><strong>${esc(e.name)}</strong><span class="purpose">${esc(firstParagraph(e.body).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, ''))}</span><span class="blocks" aria-hidden="true">${blocks}</span><span class="muted">${text}</span></a></li>`;
+    return `<li><a href="${esc(href({ project: r.project, view: 'stories' }))}" data-want-spot="epic-${e.number ?? 'none'}"><strong>${esc(e.name)}</strong><span class="purpose">${esc(firstParagraph(e.body).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, ''))}</span><span class="blocks" aria-hidden="true">${blocks}</span><span class="muted">${text}</span></a>${priorityButtonHtml(d, e, priorityUi)}</li>`;
   };
   const isDone = (x) => count(x.states, 'done') === x.states.length;
   const open = epics.filter((x) => !isDone(x)).sort((a, b) => count(b.states, 'busy') - count(a.states, 'busy'));
@@ -141,7 +141,8 @@ export function teamHtml(d, { answered = [], answer = null } = {}) {
 /** The tickets nobody has started and that wait on nothing, the one that holds up the most first. */
 export function freeHtml(d, max = PER_ROLE) {
   const holds = (c) => c.holdsUp ?? 0;
-  const free = d.cards.filter((c) => c.column === 'ready' && !c.waitsOn.length).sort((a, b) => holds(b) - holds(a));
+  // What has priority first (AB-209), then what holds up the most.
+  const free = d.cards.filter((c) => c.column === 'ready' && !c.waitsOn.length).sort((a, b) => Boolean(b.priority) - Boolean(a.priority) || holds(b) - holds(a));
   if (!free.length) return '';
   const note = (c) => (holds(c) ? `${holds(c)} other ticket${holds(c) > 1 ? 's wait' : ' waits'} for it` : '');
   // Without the sessions the board cannot say that nobody is on one.
@@ -153,8 +154,8 @@ export function freeHtml(d, max = PER_ROLE) {
  * Home of a project with tickets, below its head. `waiting` is the box "Waiting for you" as home.js draws it, `answered` and `answer`
  * are the choices you answered and how one is drawn, `folds` what you left open.
  */
-export function blocksHtml(d, r, { waiting, answered = [], answer = null, folds = {} }) {
-  const epics = epicsHtml(d, r, folds);
+export function blocksHtml(d, r, { waiting, answered = [], answer = null, folds = {}, priorityUi = {} }) {
+  const epics = epicsHtml(d, r, folds, priorityUi);
   const team = teamHtml(d, { answered, answer });
   const free = freeHtml(d);
   // A block that stands alone on its line takes the whole line.

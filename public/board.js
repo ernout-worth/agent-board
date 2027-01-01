@@ -1,6 +1,6 @@
 // The tab Board: what is chosen, and the clicks. What it shows is in board-view.js.
 import { positionOf, widens } from './auto-choice.js';
-import { $, foldsOf, keeps, load, loadOverview, render, route, spot, state } from './shared.js';
+import { $, foldsOf, keeps, load, loadOverview, priorityUi, render, route, spot, state } from './shared.js';
 import { askedMerge, boardViewHtml, openSwitch } from './board-view.js';
 
 // "Needs you" and the one column are not remembered: they last while you are on the Board of one project. So do the epic
@@ -18,7 +18,11 @@ function lapse(r) {
   Object.assign(switching, { ...shut, busy: null });
 }
 // Leaving the screen puts both off. This listens before app.js does, so the page is drawn without them.
-for (const event of ['hashchange', 'popstate']) globalThis.addEventListener?.(event, () => lapse(route()));
+for (const event of ['hashchange', 'popstate']) globalThis.addEventListener?.(event, () => {
+  lapse(route());
+  // A question about priority that was left open is gone on another screen (AB-209).
+  Object.assign(priorityUi, { asking: null, failed: null });
+});
 
 /* The epic picked in the list is remembered per project, in this browser. */
 const epicKey = () => `epic:${state.data.id}`;
@@ -32,7 +36,7 @@ export function boardHtml(d, r) {
   if (switching.open && !openSwitch(d, switching)) switching.open = null;
   // A link on another screen can ask for one column: `data-want-spot="column-<id>"`, as for any place on another tab.
   if (spot.id?.startsWith('column-') && spot.address === location.hash) Object.assign(chosen, { column: spot.id.slice('column-'.length), epic: null, folds: {} });
-  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, part, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching });
+  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, part, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching, priorityUi });
 }
 
 /* Compact or Cards, remembered per project with what is folded. */
@@ -175,6 +179,54 @@ $('view').addEventListener('click', (e) => {
   // The keyboard stays on what was pressed. Gone with what it did (the cross): the heading of that column.
   ($(id) ?? $(`column-${dataset.boardAll ?? dataset.boardHidden}`))?.focus();
 });
+/* Priority (AB-209), on Home and on Board. */
+const PRIORITY = '[data-priority-give], [data-priority-yes], [data-priority-no], [data-priority-remove], [data-priority-seen]';
+
+/** Draws again and gives the keyboard to what has the id. */
+function drawAt(id) {
+  render();
+  $(id)?.focus();
+}
+
+/** Gives the epic priority, or with null takes away the choice (and what was said about its end). */
+async function sendPriority(epic, from) {
+  const project = state.data.id;
+  Object.assign(priorityUi, { busy: true, asking: null, failed: null });
+  try {
+    const res = await fetch(`/api/projects/${project}/priority`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ epic }) });
+    if (!res.ok) priorityUi.failed = { at: `${project}/${from}`, why: await res.text() };
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    priorityUi.failed = { at: `${project}/${from}`, why: 'The board’s server did not answer. Reload the page to see whether it went through.' };
+  }
+  try {
+    await load();
+  } finally {
+    priorityUi.busy = false;
+  }
+  // Meanwhile the user may be elsewhere.
+  if (state.data?.id === project) drawAt(`priority-${from}`);
+}
+
+$('view').addEventListener('click', (e) => {
+  const button = e.target.closest(PRIORITY);
+  if (!button || priorityUi.busy) return;
+  const { priorityGive: give, priorityYes: yes, priorityNo: no, priorityRemove: remove, prioritySeen: seen } = button.dataset;
+  if (give) {
+    // Another epic has it: asked first, with the keyboard on the answer that changes nothing.
+    if (!state.data.priority) return sendPriority(Number(give), Number(give));
+    Object.assign(priorityUi, { asking: `${state.data.id}/${give}`, failed: null });
+    return drawAt('priority-no');
+  }
+  if (no) {
+    priorityUi.asking = null;
+    return drawAt(`priority-${no}`);
+  }
+  if (yes) return sendPriority(Number(yes), Number(yes));
+  if (remove) return sendPriority(null, Number(remove));
+  if (seen) return sendPriority(null, Number(seen));
+});
+
 $('view').addEventListener('change', (e) => {
   // "Show finished epics", on Board and on Stories, is kept per project with what is folded.
   if (e.target.id === 'finished-epics') {
