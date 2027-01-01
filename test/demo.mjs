@@ -811,6 +811,23 @@ function lanternProject() {
   };
 }
 
+/** A seventh, where only the tester reports bugs: its repository is public, so Team does not compare them (AB-337). */
+function kioskProject() {
+  const repo = 'example/kiosk';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'kiosk', name: 'Kiosk', code: 'K10S', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+    },
+  };
+}
+
 /** At the start one point has its ticket and one is with the lead (AB-72). */
 const demoPoints = () => [
   { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
@@ -826,6 +843,7 @@ export function demoProject() {
   const library = libraryProject();
   const planner = plannerProject();
   const lantern = lanternProject();
+  const kiosk = kioskProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -941,7 +959,7 @@ export function demoProject() {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern, kiosk].find((p) => p.project.id === id),
     // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
     // The reviewer of 435 is not: with auto-merge on that one says so.
     prove: (cards) => {
@@ -957,7 +975,7 @@ export function demoProject() {
     // And only there the board wrote down when its tickets changed column (AB-130).
     turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project, kiosk.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },

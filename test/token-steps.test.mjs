@@ -296,6 +296,23 @@ test('it says when more than half went to repair, and how often the ticket came 
   assert.deepEqual([found.tickets.standsOut.id, found.tickets.standsOut.mostRepair], ['c5', false]);
 });
 
+test('that more than half went to repair is only said of a ticket whose work is all in these 14 days', () => {
+  const cards = [1, 2, 3, 4, 5, 6].map((n) => card(n));
+  // Five others to compare with: the one with work from before is not compared with.
+  const found = (used, at, more) => count([...[1, 2, 3, 4, 6].map((n) => coder([`LS-${n}`], [[15, 1]])), coder(['LS-5'], used, more)], { cards, byPr: { 105: reviewed(at) }, finished: cards.map((c) => c.id) }).tickets.standsOut;
+  assert.equal(found([[15, 10], [18, 90]], 16).mostRepair, true);
+  // Built before the period and repaired in it: its amount stays, the sentence goes.
+  const older = found([[13, 500], [18, 90]], 13);
+  assert.deepEqual([older.id, older.fresh, older.repair, older.mostRepair], ['c5', 90, 90, false]);
+  // Each of the two signs by itself: tokens from before, and a report from before of a building the board never saw.
+  assert.equal(found([[13, 5], [15, 10], [18, 90]], 16).mostRepair, false);
+  assert.equal(found([[18, 90]], 13).mostRepair, false);
+  // A session that built it before and was never counted says it too.
+  const gone = coder(['LS-5'], [], { gone: true, createdAt: iso(13), lastActivityAt: day(13) });
+  const after = count([...[1, 2, 3, 4, 6].map((n) => coder([`LS-${n}`], [[15, 1]])), gone, coder(['LS-5'], [[18, 90]])], { cards, byPr: { 105: reviewed(16) }, finished: cards.map((c) => c.id) }).tickets.standsOut;
+  assert.deepEqual([after.id, after.mostRepair], ['c5', false]);
+});
+
 test('only numbers, steps and ids of cards come out', () => {
   const text = JSON.stringify(count([coder(['LS-1'], [[15, 1]]), session('designer', 'design', { mark: 'INVENTED-NAME' }, [[15, 1]])], { cards: [card(1, { name: 'INVENTED-NAME' })] }));
   assert.doesNotMatch(text, /INVENTED-NAME|s\d+"/);
