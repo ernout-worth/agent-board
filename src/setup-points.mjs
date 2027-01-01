@@ -210,6 +210,7 @@ export const NEVER_ASKED = {
   },
   data: {
     answers: 'made by your clicks',
+    'baselines-aside.json': 'made by your clicks',
     'auto-merge': 'made by your clicks',
     'changes.json': 'the board notes it itself',
     'merged-seen': 'the lead notes it',

@@ -4,6 +4,7 @@
 // an idea (an issue with the label idea, in a private repository only), and your stars (one label on the issue).
 // And the two switches per project, auto-fix and auto-merge: only the user sets them, on the page (src/auto.mjs).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
+// "Put aside" under the advice to compare with the baselines again writes one small file in data/ (src/baselines-aside.mjs).
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
