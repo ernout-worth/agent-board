@@ -1,17 +1,12 @@
 // Epic: Baselines op Security, ook andere dan OWASP
 // The advice to compare with the baselines again after a build for production (AB-311): on Security and on Releases, with
 // the keyboard. Both clicks are kept by the demo as long as it runs, so every test here has a demo of its own.
-import { fileURLToPath } from 'node:url';
-import { freePort, startDemo } from '../test/ports.mjs';
+import { startDemo } from '../test/ports.mjs';
 import { expect, test } from './test.mjs';
 
 let server;
 let base;
-test.beforeEach(async () => {
-  const port = await freePort();
-  ({ server } = await startDemo({ cwd: fileURLToPath(new URL('..', import.meta.url)), port, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1' } }));
-  base = `http://localhost:${port}`;
-});
+test.beforeEach(async () => ({ server, url: base } = await startDemo()));
 test.afterEach(() => server?.kill());
 
 const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
