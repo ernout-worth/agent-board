@@ -89,10 +89,16 @@ const old = (number, movedAt = '2026-05-07T12:00:00Z') => ({ ...card(number, 'do
 const open = { ...card(1, 'ready'), epic: 90 };
 const shop = (done = [old(3)], cards = [open]) => project({ cards: [...cards, ...done], epics: [...(cards.length ? [epic(90, 'Ordering', cards)] : []), epic(92, 'Paying', done)] });
 const drawn = (d) => storiesHtml(d, { project: 'shop', view: 'stories' }, '', NOW);
-const box = (html) => /<input type="checkbox" id="finished-epics"( checked)?> Show finished epics \((\d+)\)/.exec(html);
-/** With these folds kept in the browser. */
-const keeping = (folds, fn) => {
-  globalThis.localStorage = { getItem: (key) => (key === 'lanes:shop' ? JSON.stringify(folds) : null) };
+/** The choices of the list of epics, as [value, text, chosen]; null when there is no list. */
+const list = (html) => {
+  const found = /<select id="epic">(.*?)<\/select>/.exec(html);
+  return found && [...found[1].matchAll(/<option value="([^"]*)"( selected)?>([^<]*)</g)].map((m) => [m[1], m[3], Boolean(m[2])]);
+};
+const ACTIVE = [['', 'active epics', true], ['all', 'all epics (1 finished)', false]];
+const ALL = [['', 'active epics', false], ['all', 'all epics (1 finished)', true]];
+/** With this choice of the list kept in the browser, for the project `shop`. */
+const keeping = (epicChoice, fn) => {
+  globalThis.localStorage = { getItem: (key) => (key === 'epic:shop' ? epicChoice : null) };
   try {
     return fn();
   } finally {
@@ -100,48 +106,55 @@ const keeping = (folds, fn) => {
   }
 };
 
-test('Stories leaves a finished epic out, and the tick box above the list counts it', () => {
+test('Stories leaves a finished epic out, and the list above it starts at "active epics" (AB-344)', () => {
   const html = drawn(shop());
   assert.doesNotMatch(html, />Paying<|>SH-3</);
   assert.match(html, />Ordering</);
-  assert.equal(box(html)[2], '1');
-  assert.equal(box(html)[1], undefined);
-  assert.ok(html.indexOf('finished-epics') < html.indexOf('<section'));
+  assert.deepEqual(list(html), ACTIVE);
+  assert.ok(html.indexOf('id="epic"') < html.indexOf('<section'));
 });
 
-test('ticked, the finished epic is on Stories again, in its usual place', () => {
-  const html = keeping({ 'board/finished': true }, () => drawn(shop()));
-  assert.equal(box(html)[1], ' checked');
+test('with "all epics" the finished epic is on Stories again, in its usual place', () => {
+  const html = keeping('all', () => drawn(shop()));
+  assert.deepEqual(list(html), ALL);
   assert.ok(html.indexOf('>Ordering<') < html.indexOf('>Paying<'));
 });
 
-test('an epic with a ticket of yesterday stays on Stories, and there is no tick box', () => {
-  const html = drawn(shop([old(3), old(4, '2026-05-09T12:00:00Z')]));
-  assert.match(html, />Paying</);
-  assert.equal(box(html), null);
+test('an epic picked in the list of Board leaves Stories at "active epics"', () => {
+  for (const picked of ['90', '92', 'none']) {
+    const html = keeping(picked, () => drawn(shop()));
+    assert.deepEqual(list(html), ACTIVE);
+    assert.doesNotMatch(html, />Paying</);
+  }
 });
 
-test('a link to a finished epic shows it on Stories while the box is off', () => {
+test('an epic with a ticket of yesterday stays on Stories, and there is no list', () => {
+  const html = drawn(shop([old(3), old(4, '2026-05-09T12:00:00Z')]));
+  assert.match(html, />Paying</);
+  assert.equal(list(html), null);
+});
+
+test('a link to a finished epic shows it on Stories with "active epics" chosen', () => {
   globalThis.location = { hash: '#/shop/stories' };
   Object.assign(spot, { id: 'epic-92', address: '#/shop/stories' });
   try {
     const html = drawn(shop());
     assert.match(html, /<h2 id="epic-92"[^]*>SH-3</);
-    assert.equal(box(html)[1], undefined);
+    assert.deepEqual(list(html), ACTIVE);
   } finally {
     Object.assign(spot, { id: null, address: null });
     delete globalThis.location;
   }
 });
 
-test('with only finished epics Stories lists them, without a tick box; tickets in no epic stay', () => {
+test('with only finished epics Stories lists them without a list, also next to tickets in no epic (AB-344)', () => {
   const only = drawn(shop([old(3)], []));
   assert.match(only, />Paying</);
-  assert.equal(box(only), null);
+  assert.equal(list(only), null);
   const loose = drawn({ ...shop([old(3)], []), cards: [old(3), { ...old(5), epic: null }] });
+  assert.match(loose, />Paying<[^]*>SH-3</);
   assert.match(loose, />Not in an epic<[^]*>SH-5</);
-  assert.doesNotMatch(loose, />Paying</);
-  assert.equal(box(loose)[2], '1');
+  assert.equal(list(loose), null);
 });
 
 test('with a part chosen Stories hides no finished epic', () => {
@@ -150,5 +163,5 @@ test('with a part chosen Stories hides no finished epic', () => {
   const d = { ...shop([cart(old(3))], [cart(open)]), map, briefs: [], choices: [], chats: [] };
   const html = storiesHtml(d, { project: 'shop', view: 'stories' }, 'm:Cart', NOW);
   assert.match(html, />Paying<[^]*>SH-3</);
-  assert.equal(box(html), null);
+  assert.deepEqual(list(html), ACTIVE);
 });
