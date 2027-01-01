@@ -61,14 +61,18 @@ export function noReviewHtml(card, { project, x, merged, change = changeOf(proje
   // The card's own holds, from each reading of the board: kept with the change they would grow old.
   const blocks = card.mergeBlocks ?? [];
   const off = x.busy ? ' disabled' : '';
+  const releases = (card.noReview.releases ?? []).map((line) => `<p class="notice">${esc(seen(line))}</p>`).join('');
   if (x.confirm && !blocks.length) {
-    return `${said}${filesHtml(change.files)}<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)} without a review?</strong> The commits become one commit. You can't undo this here.</p>
+    return `${said}${filesHtml(change.files)}${releases}<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)} without a review?</strong> The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
-  return `${said}${filesHtml(change.files)}
+  return `${said}${filesHtml(change.files)}${releases}
     <p class="actions"><button type="button" id="approve" data-confirm${blocks.length ? ' disabled aria-describedby="panel-why-' + esc(card.id) + '"' : off}>Merge without a review</button></p>
     ${reasonHtml(card, 'panel')}${error}`;
 }
+
+/** In Pre-review: an earlier review is why this one can't skip it. */
+export const noReviewHeldHtml = (card) => (card.noReviewHeld ? `<p class="muted">Needs a review: ${esc(card.noReviewHeld)}</p>` : '');
 
 /** On a merged ticket: that nobody reviewed it, so it can be found back. */
 export const mergedUnreviewedHtml = (card) => (card.mergedUnreviewed ? `<p class="muted">Merged without a review. The lead said: ${esc(seen(sentence(card.mergedUnreviewed.why)))}</p>` : '');

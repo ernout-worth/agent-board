@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { board } from './board-on-fake.mjs';
 import { checks, issue, pull } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const HEAD = '5'.repeat(40);
 const PATCH = '@@ -1 +1 @@\n-# Shop\n+# The shop';
@@ -75,7 +76,7 @@ test('a new commit between the click and the merge takes the word away', async (
 for (const [what, now, says] of [
   ['the change is not the one GitHub counts any more', { compare: [{ ...CHANGE[0], patch: '@@ -1 +1 @@\n+# The shop' }] }, 'can’t show the whole change'],
   ['another line stands in the change, with as many lines', { compare: [{ ...CHANGE[0], patch: '@@ -1 +1 @@\n-# Shop\n+# Our shop' }] }, 'not the one you were looking at'],
-  ['it goes into another branch', { prs: [work({ baseRefName: 'next' })] }, 'not the one you were looking at'],
+  ['it goes into another branch', { prs: [work({ baseRefName: 'next' })] }, 'another branch than the main one'],
   ['the project took the file off its list', { conventions: '# Conventions\n' }, 'names no files'],
   ['the ticket became sensitive', { issues: [issue(1, { body: '**Sensitive:** yes, rights', updatedAt: '2026-07-01T00:00:00Z' })] }, 'sensitive or large'],
 ]) {
@@ -104,6 +105,24 @@ test('a change that can’t be read gives no files, and no word is taken past th
   await assert.rejects(off.lead('5'), (e) => e.stderr.includes('Use: node team.mjs no-review'));
   await assert.rejects(off.lead('9', 'Why.'), (e) => e.stderr.includes('is not on the board'));
   assert.deepEqual(await off.kept(), []);
+});
+
+test('a word that is gone by the time of the click stops it, though the limit has nothing to say', async (t) => {
+  const b = await running(t);
+  await b.lead('5', 'Only the name of the shop.');
+  await b.change();
+  await removeTempDir(join(b.dir, 'data', 'p', 'no-review'));
+  const answer = await b.merge();
+  assert.equal(answer.status, 409, answer.text);
+  assert.ok(answer.text.includes('no longer waits without a review'), answer.text);
+  assert.deepEqual(await b.merges(), []);
+});
+
+const RELEASES = '# Releases\n\n## Environments\n\n- `Shop`: the shop\n  - path: `README.md`\n  - kind: `production`\n';
+test('the card says what merging it releases', async (t) => {
+  const b = await running(t, { releases: RELEASES });
+  await b.lead('5', 'Only the name of the shop.');
+  assert.deepEqual((await b.card()).noReview.releases, ['Merging this puts it live on Shop.']);
 });
 
 test('a changed mode or a link is not shown, and nothing merges', async (t) => {

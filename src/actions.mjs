@@ -113,6 +113,21 @@ export function unreviewedBlocks(card, facts) {
   return [...why, ...mergeWithoutReviewBlocks(card, facts).filter((b) => !(checks && b.id === 'no-check'))];
 }
 
+/**
+ * What the card of a pull request without a review says about releases (D346), a line each: which environment a merge of
+ * these files releases. `rel` is what `releasesOf` gave, null without docs/releases.md; `unread` that it could not be read.
+ */
+export function releaseWords(files, rel, unread) {
+  const unknown = 'The board doesn’t know whether merging this releases something.';
+  if (unread || (rel && rel.doc?.text == null)) return [unknown];
+  const changed = (files ?? []).map(plainPath);
+  const under = (env) => env.path != null && (plainPath(env.path) === '' ? changed.length > 0 : changed.some((f) => isUnder(f, plainPath(env.path))));
+  const lines = (rel?.environments ?? []).filter((e) => !e.odd && under(e)).map((e) => (e.kind === 'production' ? `Merging this puts it live on ${e.name}.` : `Merging this releases ${e.name}.`));
+  // A path the board can't read as one folder may be anything, and so may what is no environment but has a path.
+  const doubt = (rel?.environments ?? []).some((e) => e.odd) || (rel?.unreadable ?? []).some((e) => e.odd || under(e));
+  return doubt ? [...lines, unknown] : lines;
+}
+
 const openOf = (report, severity) => (Array.isArray(report?.findings) ? report.findings : []).filter((f) => f?.severity === severity && f.status !== 'resolved');
 /** A path as GitHub gives it, or as docs/releases.md has it: without "./" in front and a slash at the end. */
 export const plainPath = (path) => String(path).replace(/^(?:\.?\/)+|\/+$/g, '').replace(/^\.$/, '');

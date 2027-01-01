@@ -73,10 +73,17 @@ const never = (path, own) => {
   const low = path.toLowerCase();
   return NEVER.some((pattern) => pattern.test(low))
     // Also a file of the list in a folder of its own: in doubt the answer is no.
-    || (own !== false && (low.startsWith('team/') || isMergingFile(low) || MERGING_FILES.some((file) => low.endsWith(`/${file}`))
-      // It decides what the user gets to see before the click.
-      || low.endsWith('public/no-review.js')));
+    || (own !== false && (low.startsWith('team/') || isMergingFile(low) || MERGING_FILES.some((file) => low.endsWith(`/${file}`))));
 };
+
+/** What an earlier report can hold it for: the card then says why it still needs a review. */
+const EARLIER = ['finding', 'verdict', 'question'];
+
+/** Why an earlier review keeps this pull request from going without one, when nothing else does: words for the card. */
+export function earlierHolds(card, facts) {
+  const why = noReviewBlocks(card, facts);
+  return why.length && why.every((b) => EARLIER.includes(b.id)) ? why.map((b) => b.text).join(' ') : null;
+}
 
 /** Whether a report, about whatever commit, may still hold an important finding that is open. One that can't be read may. */
 const holdsImportant = (report) => !Array.isArray(report.findings) || report.findings.some((f) => !f || typeof f !== 'object' || (f.severity !== 'minor' && f.severity !== 'question' && f.status !== 'resolved'));
@@ -95,6 +102,7 @@ export function noReviewBlocks(card, { cards = [card], list = [], writers = null
   const files = Array.isArray(pr.files) ? pr.files : [];
 
   if (pr.state !== 'OPEN') add('closed', 'This pull request is not open.');
+  if (pr.intoMain !== true) add('branch', 'It goes into another branch than the main one.');
   if (unread) add('unread', "The board can't read everything it needs to decide this.");
   if (!list.length) add('list', 'The project names no files that may go without a review.');
   if (pr.filesComplete !== true || !files.length || files.length !== pr.changedFiles) add('files', "The board can't see all files of this pull request.");
@@ -108,7 +116,11 @@ export function noReviewBlocks(card, { cards = [card], list = [], writers = null
   // A list GitHub cut off may hide a failing check or a sensitive ticket.
   if (pr.restComplete !== true) add('rest', "The board can't see all checks or tickets of this pull request.");
   if (card.reportCurrent) add('reviewed', 'There is a report about the newest commit, and that goes first.');
-  if ([card.report, ...earlier].some((r) => r && r.headSha !== pr.headSha && holdsImportant(r))) add('finding', 'A review of an earlier commit has an important finding that is still open.');
+  const before = [card.report, ...earlier].filter((r) => r && r.headSha !== pr.headSha);
+  if (before.some(holdsImportant)) add('finding', 'A review of an earlier commit has an important finding that is still open.');
+  // In doubt no: also a report without a verdict.
+  if (before.some((r) => r.wouldMerge !== true)) add('verdict', 'A review of an earlier commit would not merge it.');
+  if (before.some((r) => Array.isArray(r.findings) && r.findings.some((f) => f?.severity === 'question' && f.status !== 'resolved'))) add('question', 'A review of an earlier commit has a question that is still open.');
 
   const same = cards.filter((c) => c.pr?.number === pr.number || c.otherPrs?.some((p) => p.number === pr.number));
   const numbers = new Set(same.map((c) => c.number).filter((n) => n != null));

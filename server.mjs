@@ -16,7 +16,7 @@ import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs, unreviewedBlocks } from './src/actions.mjs';
+import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, releaseWords, reviewedSignal, squashMessage, starArgs, unreviewedBlocks } from './src/actions.mjs';
 import { changePrint, factsFor, noReviewListOf, saveUnreviewedMerge, shownChange } from './src/no-review.mjs';
 import { buildBoard, rememberChecks } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks, isFeedback } from './src/feedback.mjs';
@@ -406,6 +406,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
     // Without a review (D346) the button also waits for the change, which the page asks when the card is opened.
+    if (card.noReview) card.noReview.releases = releaseWords(card.pr.files, releases, releasesUnread);
     if (card.column === 'review') card.mergeBlocks = card.noReview ? unreviewedBlocks(card, factsFor(board.noReviewFacts, card.pr, board.cards)).filter((b) => b.id !== 'unshown').map((b) => b.text) : mergeBlocks(card.pr, card.report, null, card.checksWait);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
@@ -787,7 +788,8 @@ async function act(project, number, action, body) {
   let card = data.cards.find((x) => x.pr?.number === number);
   if (!card) throw new Refused(`PR #${number} is not on this board.`);
   // Nobody reviewed this one: its tickets are read again too, so the limit is checked on what holds now (D346).
-  const unreviewed = action === 'merge' && Boolean(card.noReview);
+  // The page sends what it showed of a change: such a click is judged by this limit, also when the card has left it since.
+  const unreviewed = action === 'merge' && (Boolean(card.noReview) || typeof body.change === 'string');
   if (unreviewed && !demo) {
     const tickets = data.cards.filter((c) => c.pr?.number === number && c.number != null).map((c) => c.number);
     asked = await askFresh(project, (repo, account) => readPullAndTickets(repo, account, number, tickets));

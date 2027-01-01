@@ -5,15 +5,15 @@ import { mkdtemp, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { autoMergeBlocks, unreviewedBlocks } from '../src/actions.mjs';
+import { autoMergeBlocks, releaseWords, unreviewedBlocks } from '../src/actions.mjs';
 import { applyAutoFix } from '../src/auto-fix.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { changeArgs, changeReader, oddModes } from '../src/github.mjs';
 import { MERGING_FILES } from '../src/merging-files.mjs';
-import { mergedUnreviewedHtml, noReviewHtml, ofCommit } from '../public/no-review.js';
+import { mergedUnreviewedHtml, noReviewHeldHtml, noReviewHtml, ofCommit } from '../public/no-review.js';
 import { waitNote } from '../public/waiting.js';
 import { verdictOf } from '../public/review.js';
-import { MAX_LINES, MAX_WHY, factsFor, mergeWithoutReviewBlocks, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, saveUnreviewedMerge, shownChange, wordFor } from '../src/no-review.mjs';
+import { MAX_LINES, MAX_WHY, changePrint, factsFor, mergeWithoutReviewBlocks, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, saveUnreviewedMerge, shownChange, wordFor } from '../src/no-review.mjs';
 import { issue, pull } from './demo.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -117,7 +117,7 @@ test('a file without lines is never allowed', () => {
 });
 
 test('no report about an earlier commit has an important finding that is still open', () => {
-  const report = (findings, headSha = NEXT) => ({ headSha, findings });
+  const report = (findings, headSha = NEXT) => ({ headSha, findings, wouldMerge: true });
   const important = { severity: 'important', status: 'open' };
   assert.deepEqual(blocks({}, { report: report([important]) }), ['finding']);
   assert.deepEqual(blocks({}, { report: report([{ severity: 'important' }]) }), ['finding'], 'no status is not solved');
@@ -125,7 +125,7 @@ test('no report about an earlier commit has an important finding that is still o
   assert.deepEqual(blocks({}, { report: report(undefined) }), ['finding'], 'a report the board can’t read');
   assert.deepEqual(blocks({}, { report: report([null]) }), ['finding']);
   assert.deepEqual(blocks({}, {}, { earlier: [report([]), report([important])] }), ['finding']);
-  assert.deepEqual(blocks({}, { report: report([{ severity: 'important', status: 'resolved' }, { severity: 'minor', status: 'open' }, { severity: 'question' }]) }), []);
+  assert.deepEqual(blocks({}, { report: report([{ severity: 'important', status: 'resolved' }, { severity: 'minor', status: 'open' }, { severity: 'question', status: 'resolved' }]) }), []);
 });
 
 test('a report about the newest commit goes before the word, also past Pre-review', () => {
@@ -438,4 +438,51 @@ test('a bundle of two tickets says under it that nobody reviewed it', async () =
   const { cards, columns } = buildBoard({ repo: 'example/demo', sessions: [], issues: [issue(1, 'A-1 · A heading', { body: '**Sensitive:** no' }), issue(2, 'A-2 · Another', { body: '**Sensitive:** no' })], prs: [ofPull({ closes: [1, 2] })], reports: {}, writers: WRITERS, conventions: CONVENTIONS, noReviewWords: { 5: [word()] }, own: false });
   const html = boardViewHtml({ id: 'demo', columns, cards, epics: [], forgotten: [] }, { project: 'demo', view: 'board' });
   assert.match(html, /class="bundle-foot[^]*?Nobody reviewed this/);
+});
+
+test('what merging releases is said in words, and that the board doesn’t know', () => {
+  const env = (over) => ({ name: 'Shop', path: 'site', kind: 'production', ...over });
+  const rel = (...environments) => ({ doc: { text: 'x' }, environments });
+  const unknown = 'The board doesn’t know whether merging this releases something.';
+  const files = ['site/a.md'];
+  assert.deepEqual(releaseWords(files, rel(env())), ['Merging this puts it live on Shop.']);
+  assert.deepEqual(releaseWords(files, rel(env({ kind: 'test' }))), ['Merging this releases Shop.']);
+  assert.deepEqual(releaseWords(files, rel(env({ path: '.', kind: null }))), ['Merging this releases Shop.']);
+  assert.deepEqual(releaseWords(files, rel(env({ path: 'app' }), env({ path: null }))), []);
+  assert.deepEqual(releaseWords(files, null), [], 'a project without releases');
+  assert.deepEqual(releaseWords(files, rel(env({ odd: true }))), [unknown]);
+  assert.deepEqual(releaseWords(files, { ...rel(), unreadable: [env({ kind: null })] }), [unknown]);
+  assert.deepEqual(releaseWords(files, { doc: { text: null }, environments: [] }), [unknown]);
+  assert.deepEqual(releaseWords(files, null, 'not read'), [unknown]);
+  const html = shown({ files: [changed()] }, {}, { noReview: { why: 'w', releases: ['Merging this releases Shop.'] } });
+  assert.ok(html.indexOf('Merging this releases Shop.') > 0 && html.indexOf('Merging this releases Shop.') < html.indexOf('id="approve"'), 'above the button');
+  assert.match(shown({ files: [changed()] }, { confirm: true }, { noReview: { why: 'w', releases: ['Merging this releases Shop.'] } }), /releases Shop[^]*merge-now/);
+});
+
+test('an earlier review that is no clear yes sends it through a review, and the card says why', () => {
+  const earlier = (over) => ({ 5: { headSha: NEXT, createdAt: '2026-01-01T00:00:00Z', summary: 'S', findings: [], wouldMerge: true, ...over } });
+  assert.equal(built({ reports: earlier() }).column, 'review');
+  for (const [over, says] of [[{ wouldMerge: false }, 'would not merge it'], [{ wouldMerge: undefined }, 'would not merge it'], [{ findings: [{ severity: 'question', status: 'open', title: 'T' }] }, 'has a question']]) {
+    const card = built({ reports: earlier(over) });
+    assert.deepEqual([card.column, card.noReview], ['prereview', undefined], says);
+    assert.match(noReviewHeldHtml(card), new RegExp(says));
+  }
+  assert.equal(built({ reports: earlier({ wouldMerge: false }) }, { pr: { additions: MAX_LINES + 1 } }).noReviewHeld, undefined, 'something else holds it too');
+});
+
+test('another branch than the main one needs a review, and the branch is part of what was seen', () => {
+  assert.deepEqual(blocks({ intoMain: false }), ['branch']);
+  assert.notEqual(changePrint([changed()], { baseRefName: 'main' }), changePrint([changed()], { baseRefName: 'next' }));
+});
+
+test('the panel of a ticket that needs a review after all says why', async () => {
+  globalThis.document ??= { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const { state } = await import('../public/shared.js');
+  const { ticketHtml } = await import('../public/ticket.js');
+  const board = buildBoard({ repo: 'example/demo', sessions: [], issues: [issue(1, 'A-1 · A heading', { body: '**Sensitive:** no' })], prs: [ofPull()], reports: { 5: { headSha: NEXT, createdAt: '2026-01-01T00:00:00Z', summary: 'S', findings: [], wouldMerge: false } }, writers: WRITERS, conventions: CONVENTIONS, own: false });
+  const data = { id: 'demo', repo: 'example/demo', ...board, briefs: [], chats: [], choices: [], requests: [], plans: [], problems: [] };
+  state.data = data;
+  const card = board.cards[0];
+  assert.match(ticketHtml(card, data, { project: 'demo', view: 'board', item: card.id }), /Needs a review: A review of an earlier commit would not merge it\./);
 });

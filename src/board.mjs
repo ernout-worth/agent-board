@@ -11,7 +11,7 @@ import { starsOf } from './stars.mjs';
 import { accounts, split } from './writers.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
 import { applyPriority } from './priority.mjs';
-import { factsFor, noReviewBlocks, noReviewListOf, wordFor } from './no-review.mjs';
+import { earlierHolds, factsFor, noReviewBlocks, noReviewListOf, wordFor } from './no-review.mjs';
 
 export const COLUMNS = [
   { id: 'brief', title: 'Brief', hint: 'Agree what it is, and what it is not' },
@@ -610,6 +610,8 @@ export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = n
   for (const card of cards) {
     const merged = card.pr?.state === 'MERGED' && noReviewMerged[card.pr.number];
     if (merged && merged.headSha === card.pr.headSha) card.mergedUnreviewed = { why: merged.why, at: merged.at };
+    const held = card.column === 'prereview' && noReviewFacts.list.length && earlierHolds(card, factsFor(noReviewFacts, card.pr, cards));
+    if (held) card.noReviewHeld = held;
     const word = card.column === 'prereview' && wordFor(noReviewWords, card.pr);
     if (!word || noReviewBlocks(card, factsFor(noReviewFacts, card.pr, cards)).length) continue;
     card.column = 'review';

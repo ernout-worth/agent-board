@@ -9,7 +9,7 @@ import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { ownTicketLineHtml, ownTicketNoteHtml, ownTicketOf } from './own-tickets.js';
 import { slugOf } from './map.js';
-import { forgetChange, forgetMissed, mergedUnreviewedHtml, noReviewHtml, printOf } from './no-review.js';
+import { forgetChange, forgetMissed, mergedUnreviewedHtml, noReviewHeldHtml, noReviewHtml, printOf } from './no-review.js';
 import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { advisedPicks, afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
@@ -429,6 +429,7 @@ export function ticketHtml(current, d, r) {
       ${flagsWhyHtml(card)}
       ${mergedByBoardHtml(card)}
       ${mergedUnreviewedHtml(card)}
+      ${noReviewHeldHtml(card)}
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${card.stars ? `<p>${starsHtml(card.stars)}</p>` : ''}
       ${epicLineHtml(d, r, card.epic)}
