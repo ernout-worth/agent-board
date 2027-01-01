@@ -7,6 +7,7 @@ import { join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { board, ready } from './board-on-fake.mjs';
+import { runWatch } from './ports.mjs';
 
 const run = promisify(execFile);
 const TEXT = ['# Security baselines', '', 'Compared: 2026-03-10, by the security specialist.', '', '## [Invented List](https://example.test/list), edition 2025',
@@ -76,8 +77,9 @@ test('nothing of an answer leaves the computer: not to GitHub, not to another fi
   await (await fetch(`${b.base}/api/overview?refresh`)).text();
   const words = /Zebraword|Quokkaword|Wombatword|a1b2a1b2/;
   // `watch` goes on until something is asked, so it gets a few seconds and is then ended here.
-  const team = async (...args) => {
-    const out = await run(process.execPath, ['team.mjs', ...args], { cwd: b.dir, env: b.env, timeout: 6000, killSignal: 'SIGKILL' }).catch((e) => e);
+  const options = { cwd: b.dir, env: b.env, timeout: 6000, killSignal: 'SIGKILL' };
+  const team = async (command, ...args) => {
+    const out = await (command === 'watch' ? runWatch(args, options) : run(process.execPath, ['team.mjs', command, ...args], options)).catch((e) => e);
     return `${out.stdout}${out.stderr}`;
   };
   for (const args of [['status', 'p'], ['open', 'p'], ['watch', 'p'], ['baselines', 'p']]) assert.doesNotMatch(await team(...args), words, args.join(' '));
