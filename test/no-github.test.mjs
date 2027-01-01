@@ -152,13 +152,15 @@ test('what a test file and its programs leave in the temporary folder is gone af
 });
 
 test('a copy of code in the temporary folder is read as it is anywhere else', async (t) => {
-  const { env } = await computer(t);
-  const { code, out } = await inATestRun(t, `const fs = await import('node:fs'); const { join } = await import('node:path'); const { tmpdir } = await import('node:os'); const { pathToFileURL } = await import('node:url');
+  const { tmp, env } = await computer(t);
+  const { code, out } = await inATestRun(t, `const fs = await import('node:fs'); const { dirname, join } = await import('node:path'); const { tmpdir } = await import('node:os'); const { pathToFileURL } = await import('node:url');
 test('copies', async () => {
   const at = fs.mkdtempSync(join(tmpdir(), 'copy-'));
   fs.writeFileSync(join(at, 'kinds.js'), 'export const KIND = 1;');
   fs.writeFileSync(join(at, 'reads.mjs'), "import { KIND } from './kinds.js'; export default KIND;");
   assert.equal((await import(pathToFileURL(join(at, 'reads.mjs')).href)).default, 1);
+  // Also not a package.json that says nothing: newer versions of Node then warn about such a file.
+  for (let d = at; d !== ${JSON.stringify(tmp)}; d = dirname(d)) assert.ok(!fs.existsSync(join(d, 'package.json')), d);
 });`, env);
   assert.equal(code, 0, out);
 });

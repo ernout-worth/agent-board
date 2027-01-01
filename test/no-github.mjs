@@ -18,23 +18,24 @@ import { afterEach } from 'node:test';
 
 if (!process.env.AGENT_BOARD_GH_GUARD) {
   const dir = mkdtempSync(join(tmpdir(), 'no-github-'));
-  writeFileSync(join(dir, 'package.json'), '{"type":"commonjs"}');
-  writeFileSync(join(dir, 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2).join(' ');\nrequire('node:fs').appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, a.slice(0, 200) + '\\n');\nconsole.error('gh: no test prepared this question: ' + a.slice(0, 200));\nprocess.exit(1);\n`);
-  chmodSync(join(dir, 'gh'), 0o755);
+  // In a folder of its own: its `package.json` must say nothing about what a test puts in the temporary folder below.
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'package.json'), '{"type":"commonjs"}');
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2).join(' ');\nrequire('node:fs').appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, a.slice(0, 200) + '\\n');\nconsole.error('gh: no test prepared this question: ' + a.slice(0, 200));\nprocess.exit(1);\n`);
+  chmodSync(join(bin, 'gh'), 0o755);
   mkdirSync(join(dir, 'no-chats'));
   // The temporary folder of the run and of every program it starts, so no test can leave one behind (AB-353). Nothing that
   // runs share lives there: the queue for heavy runs is in the board's own data/.
   const tmp = join(dir, 'tmp');
   mkdirSync(tmp);
-  // Code that a test copies there is read as in any temporary folder, not by the rule above for the stand-in.
-  writeFileSync(join(tmp, 'package.json'), '{}');
   Object.assign(process.env, { TMPDIR: tmp, TEMP: tmp, TMP: tmp });
   process.env.AGENT_BOARD_SESSIONS = join(dir, 'no-chats');
   // The board's own record of its switches (src/own-record.mjs): never the one in the user's folder.
   process.env.AGENT_BOARD_OWN_RECORD = join(dir, 'own-record');
   // Where Claude Code keeps whole conversations: a folder that is not there.
   process.env.CLAUDE_CONFIG_DIR = join(dir, 'no-claude');
-  Object.assign(process.env, { AGENT_BOARD_GH_GUARD: dir, PATH: `${dir}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'signed-out'), GH_TOKEN: 'invented' });
+  Object.assign(process.env, { AGENT_BOARD_GH_GUARD: dir, PATH: `${bin}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'signed-out'), GH_TOKEN: 'invented' });
   delete process.env.GITHUB_TOKEN;
   // What stays is what a program still writes in or a test locked, and the run is no worse for it.
   const remove = (path) => {
