@@ -578,3 +578,13 @@ test('`watch` wakes for an update, and not any more once it is taken', async (t)
   assert.match(await w.team(...request.after.split(' ').slice(2)), /^Choice 1 is taken\./);
   assert.deepEqual((await w.watch(4000)).found, []);
 });
+
+test('a file of an update without a version of that form is said to be unread', async () => {
+  const root = await board();
+  await ask(root);
+  const file = join(asksDir(root, 'demo'), '1.json');
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), version: '1' }));
+  const unread = [];
+  assert.deepEqual(await readAsks(root, 'demo', unread), []);
+  assert.match(unread.join(), /The choice 1\.json from the prototype does not have the form of a choice/);
+});

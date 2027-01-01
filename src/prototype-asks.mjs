@@ -220,7 +220,6 @@ export async function takeAsk(root, id, n) {
     if (ask.kind !== 'update') throw new Refused(`Choice ${ask.n} is not an update of the stories: use node team.mjs prototype-brief.`);
     if (ask.status === 'dropped') throw new Refused(`Choice ${ask.n} was dropped already.`);
     await saveAsk(root, id, { ...ask, status: 'taken' });
-    return ask;
   });
 }
 
@@ -280,12 +279,8 @@ export async function dropAsk(root, id, n, ids = [], { now = new Date() } = {}) 
 
 async function freeStories(root, id, ask, ids, now) {
   if (ask.status === 'dropped') throw new Refused(`Choice ${ask.n} was dropped already.`);
-  if (ask.kind === 'update') {
-    if (ids.length) throw new Refused(`Choice ${ask.n} is an update of the stories: it is dropped as a whole.`);
-    const gone = { ...ask, status: 'dropped', droppedAt: now.toISOString() };
-    await saveAsk(root, id, gone);
-    return gone;
-  }
+  // An update has no stories, so without `ids` it is dropped below like a choice with all of them given free.
+  if (ask.kind === 'update' && ids.length) throw new Refused(`Choice ${ask.n} is an update of the stories: it is dropped as a whole.`);
   const asked = ids.length ? [...new Set(ids.map((s) => String(s).toUpperCase()))] : ask.stories.filter((s) => !ask.free.includes(s));
   for (const s of asked) {
     if (!ask.stories.includes(s)) throw new Refused(`Story ${s.replace(/[^\w-]/g, ' ')} is not in choice ${ask.n}.`);
