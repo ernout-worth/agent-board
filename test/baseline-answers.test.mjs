@@ -99,7 +99,7 @@ test('comment signs are refused, also with a sign between them that can’t be s
 
 test('a key or a password is refused for the file, without repeating it, and kept when it stays here', async () => {
   const key = `ghp_${'a1b2'.repeat(6)}`;
-  for (const words of [key, `ghp_\u200B${'a1b2'.repeat(6)}`, 'postgres://admin:hunter2@db.example.test/shop']) {
+  for (const words of [key, `ghp_\u200B${'a1b2'.repeat(6)}`, `ghp_a1b2**${'a1b2'.repeat(5)}**`, `ghp_a1b2&#97;1b2${'a1b2'.repeat(4)}`, 'postgres://admin:hunter2@db.example.test/shop']) {
     const b = await board();
     await assert.rejects(b.click({ words }), (e) => e instanceof Refused && /key or a password/.test(e.message) && !e.message.includes('a1b2') && !e.message.includes('hunter2'));
     assert.deepEqual(await b.names(), []);
@@ -245,6 +245,76 @@ test('an answer whose question changed or went away stands apart and is put with
   assert.deepEqual(answersOf(model(file([ITEM('A1'), q('Who may stay?')])), [rec({ kind: 'unknown', words: undefined })]).stray, []);
   // One that reached the file is not apart, also when the question is another one by now.
   assert.deepEqual(answersOf(model(file([ITEM('A1'), a('2026-03-20', 'The owner.'), q('Who may stay?')])), [rec()]).stray, []);
+});
+
+test('an answer kept here stands under no other question, also when the file has one of the same day', () => {
+  const own = rec({ keep: 'here', question: 'Old question?', words: 'For the old one.' });
+  for (const [what, items] of [['answered below another question', [ITEM('A1'), q('Who may join?'), a('2026-03-20')]], ['above a reworded question', [ITEM('A1'), a('2026-03-20'), q('Who may join?')]]]) {
+    const state = answersOf(model(file(items)), [own]);
+    assert.equal(state.here.size, 0, what);
+    assert.equal(state.entries[0]?.earlier?.words ?? '', '', what);
+    assert.deepEqual(state.stray.map((r) => r.words), ['For the old one.'], what);
+  }
+  assert.match(answerFormHtml(answersOf(model(file([ITEM('A1'), a('2026-03-20'), q('Who may join?')])), [own]).entries[0], { id: 'bq-1', name: 'Shop' }), /The words of then are not here\.<\/p>[\s\S]*maxlength="2000"><\/textarea>/);
+});
+
+test('the file’s answer under another question is not yours, also with the same words', () => {
+  const state = answersOf(model(file([ITEM('A1'), q('Who may stay?'), a('2026-03-20', 'The owner.')])), [rec()]);
+  assert.deepEqual(state.stray.map((r) => r.words), ['The owner.']);
+});
+
+test('an answer kept here shows at the item of its own baseline and edition only', () => {
+  const head = (name, edition) => `## [${name}](https://example.test/${edition}), edition ${edition}\n${ITEM('A1')}\n${q('Who may join?')}\n${a('2026-03-20')}\n`;
+  for (const [what, second] of [['two baselines', ['Other List', '2025']], ['two editions', ['Invented List', '2027']]]) {
+    const read = model(`# Security baselines\n\nCompared: 2026-03-10, by the security specialist.\n\n${head('Invented List', '2025')}\n${head(...second)}`);
+    const [one, other] = read.lists.filter((l) => !l.closed);
+    for (const list of [one, other]) {
+      const { here } = answersOf(read, [record({ baseline: list.name, edition: list.edition, keep: 'here' })]);
+      assert.deepEqual([...here.keys()], [list.items[0]], what);
+    }
+  }
+});
+
+test('an unsent answer is not lost when the file has another one of the same day', () => {
+  // Other words in the file, under the same question and under another one.
+  for (const question of ['Who may join?', 'Who may stay?']) {
+    const state = answersOf(model(file([ITEM('A1'), q(question), a('2026-03-20', 'A colleague.')])), [rec()]);
+    assert.equal((state.entries[0]?.answer?.words ?? state.stray[0]?.words), 'The owner.', question);
+  }
+});
+
+test('asked again on the day it was answered, a saved answer counts and one saved before stays', async () => {
+  for (const words of [null, 'The owner.']) {
+    const b = await board();
+    await b.click();
+    // Sent, merged and asked again, all on one day.
+    b.gh.text = file([ITEM('A1'), a('2026-03-20', words), q('Who may join?')]);
+    await b.click({ words: words ?? 'Once more.' });
+    await b.click({ words: words ?? 'Once more.' });
+    assert.equal((await b.names()).length, 2, String(words));
+    const [entry] = answersOf(model(b.gh.text), await b.kept()).entries;
+    // With the same words in the file there is nothing to tell them apart but the day it was saved after.
+    assert.equal(entry.state, 'answered', String(words));
+    // Merged again: now it is in the file.
+    b.gh.text = file([ITEM('A1'), q('Who may join?'), a('2026-03-20', words ?? null)]);
+    assert.deepEqual(answersOf(model(b.gh.text), await b.kept()).entries, [], String(words));
+  }
+});
+
+test('the same question in two baselines, and in two editions, keeps its own answer', async () => {
+  const head = (name, edition) => `## [${name}](https://example.test/${edition}), edition ${edition}\n${ITEM('A1')}\n${q('Who may join?')}\n${ITEM('B1', 'covered. Decision 1')}\n`;
+  for (const [what, second] of [['two baselines', ['Other List', '2025']], ['two editions', ['Invented List', '2027']]]) {
+    const text = `# Security baselines\n\nCompared: 2026-03-10, by the security specialist.\n\n${head('Invented List', '2025')}\n${head(...second)}`;
+    const lists = model(text).lists.filter((l) => !l.closed);
+    assert.equal(lists.length, 2, what);
+    const own = record({ edition: lists[0].edition });
+    assert.deepEqual(answersOf(model(text), [own]).entries.map((e) => e.state), ['answered', 'waits'], what);
+    const b = await board(text);
+    await b.click({ edition: lists[0].edition });
+    await b.click({ baseline: lists[1].name, edition: lists[1].edition, words: 'The other one.' });
+    assert.deepEqual((await b.kept()).map((r) => [r.baseline, r.edition, r.words]), [[lists[0].name, lists[0].edition, 'The owner.'], [lists[1].name, lists[1].edition, 'The other one.']], what);
+    await assert.rejects(b.click({ edition: 'edition 1999' }), /not in the file as you saw it/);
+  }
 });
 
 test('a question asked again waits, with the earlier answer from the file or from this computer', () => {

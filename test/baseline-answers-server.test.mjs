@@ -2,11 +2,12 @@
 // answer leaves the computer. Everything here is invented; GitHub is the fake of board-on-fake.mjs.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { board, ready, sleep } from './board-on-fake.mjs';
+import { startServer } from './free-port.mjs';
 import { runWatch } from './ports.mjs';
 
 const run = promisify(execFile);
@@ -67,6 +68,28 @@ test('before the project was read a click is refused', async (t) => {
   const refused = await b.post('baseline-answer', b.answer(...ONE));
   assert.equal(refused.status, 409);
   assert.match(refused.text, /has not been read/);
+});
+
+test('what was read before the board started is not enough to save on', async (t) => {
+  const first = await started(t);
+  await first.get();
+  // The reading is kept on disk, for the next start.
+  const saved = join(first.dir, 'data', 'p', 'github', 'last.json');
+  for (let i = 0; i < 100 && !(await access(saved).then(() => true, () => false)); i++) await sleep(100);
+  const gone = new Promise((resolve) => first.server.once('exit', resolve));
+  first.server.kill();
+  await gone;
+  // The next start shows that reading while GitHub is still being asked.
+  await first.fake.set({ slow: 20_000 });
+  const { server, port } = await startServer({ cwd: first.dir, env: first.env });
+  t.after(() => server.kill());
+  const base = `http://127.0.0.1:${port}`;
+  const shown = await (await fetch(`${base}/api/projects/p`)).json();
+  assert.equal(shown.privateRepo, true);
+  const res = await fetch(`${base}/api/projects/p/baseline-answer`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(first.answer(...ONE)) });
+  assert.equal(res.status, 409);
+  assert.match(await res.text(), /has not been read from GitHub since the board started/);
+  assert.deepEqual(await first.kept(), []);
 });
 
 test('nothing of an answer leaves the computer: not to GitHub, not to another file, the server’s output or team.mjs', async (t) => {

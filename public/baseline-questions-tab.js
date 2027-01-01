@@ -14,8 +14,20 @@ export const keyOf = (r) => JSON.stringify([r.baseline, r.edition ?? null, r.cod
 /** Only exactly `file` is for the project's file. Anything else stays on this computer. */
 export const keepOf = (keep) => (keep === 'file' ? 'file' : 'here');
 
-/** Is this what the file holds at the item? The day says it: where an answer is, is never saved. */
-export const inTheFile = (record, item) => record.kind === 'answer' && Boolean(item?.answer) && item.answer.day === record.day;
+/**
+ * Is this the answer the file holds at the item? Worked out, as where an answer is, is never saved: the day of the file's
+ * answer, and its words where the file has them. An answer below the question belongs to that question, and without words
+ * only the question says whose it is. One that stands above the question and was there when the record was saved (`after`)
+ * is an earlier one.
+ */
+export function heldByFile(record, item) {
+  const answer = item?.answer;
+  if (record.kind !== 'answer' || !answer || answer.day !== record.day) return false;
+  const below = answer.line > item.question.line;
+  if (!below && record.after === answer.day) return false;
+  const asked = item.question.text === record.question;
+  return answer.words === null ? asked : answer.words === record.words && (asked || !below);
+}
 
 /** Put aside until its baseline has a later comparison. An item checked on its own changes nothing. */
 export const stillAside = (record, list) => (list.compared ?? '') <= record.compared;
@@ -41,11 +53,11 @@ export function answersOf(model, records = []) {
     const key = keyOf({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text });
     const record = latest.get(key);
     const waits = waitsFor(item);
-    const live = record && !inTheFile(record, item) ? record : null;
+    const live = record && !heldByFile(record, item) ? record : null;
     const entry = { list, item, key };
     if (waits && item.answer) {
       // The words come from the file, or from this computer when they were kept here.
-      const own = records.findLast((r) => placeOf(r)?.item === item && inTheFile(r, item));
+      const own = records.findLast((r) => placeOf(r)?.item === item && heldByFile(r, item));
       entry.earlier = { day: item.answer.day, months: item.term?.months ?? null, words: item.answer.words ?? own?.words ?? '' };
     }
     if (live && (waits || live.kind === 'answer')) used.add(key);
@@ -53,11 +65,11 @@ export function answersOf(model, records = []) {
     else if (waits && live?.kind === 'aside' && stillAside(live, list)) entries.push({ ...entry, state: 'aside', aside: live });
     else if (waits) entries.push({ ...entry, state: 'waits', unknown: live?.kind === 'unknown' ? live : null, kept: live?.words ? live : null });
   }
-  const stray = [...latest].filter(([key, r]) => r.words && !used.has(key) && !inTheFile(r, placeOf(r)?.item)).map(([, r]) => r);
+  const stray = [...latest].filter(([key, r]) => r.words && !used.has(key) && !heldByFile(r, placeOf(r)?.item)).map(([, r]) => r);
   const here = new Map();
   for (const { item } of places) {
     if (item.answer?.words !== null) continue;
-    const own = records.findLast((r) => placeOf(r)?.item === item && inTheFile(r, item));
+    const own = records.findLast((r) => placeOf(r)?.item === item && heldByFile(r, item));
     if (own) here.set(item, own.words);
   }
   return { entries, stray, here };

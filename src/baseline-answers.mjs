@@ -6,8 +6,8 @@
 // (public/baseline-questions-tab.js) and never saved.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { answersOf, inTheFile, keepOf, keyOf } from '../public/baseline-questions-tab.js';
-import { inUse, parseBaselines } from '../public/baselines.js';
+import { answersOf, heldByFile, keepOf, keyOf } from '../public/baseline-questions-tab.js';
+import { inUse, parseBaselines, waitsFor } from '../public/baselines.js';
 import { localDay } from '../public/baselines-again.js';
 import { MAX_REQUEST } from '../public/request.js';
 import { looksSecret } from './post-check.mjs';
@@ -96,7 +96,7 @@ export async function answerClick({ root, project, body, securityRole, load, now
     if (!answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
     const latest = records.filter((r) => keyOf(r) === key).at(-1);
     // One that is in the file stays; the new one comes next to it.
-    const replaced = latest && !inTheFile(latest, item) ? latest : null;
+    const replaced = latest && !heldByFile(latest, item) ? latest : null;
     if (body.action === 'back') {
       if (replaced?.kind !== 'aside') throw no('that question was not put aside.');
       // The words written before stay, for the field.
@@ -109,6 +109,8 @@ export async function answerClick({ root, project, body, securityRole, load, now
       kind: body.action === 'save' ? 'answer' : body.action,
       baseline: list.name, edition, code: item.code, question: item.question.text, day: localDay(now),
       ...(body.action === 'save' && { words: cleanAnswer(body.words, body.keep), keep: keepOf(body.keep) }),
+      // The file can hold an answer already when a question is asked again: on the same day that one is not this one.
+      ...(body.action === 'save' && item.answer && waitsFor(item) && { after: item.answer.day }),
       // "I don't know" and "Not now" never throw away what was written and not sent.
       ...(body.action !== 'save' && replaced?.words && { words: replaced.words, keep: replaced.keep }),
       ...(body.action === 'aside' && { compared: list.compared ?? '' }),

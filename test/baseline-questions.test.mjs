@@ -276,14 +276,15 @@ test('Home counts what waits: after an answer, "I don’t know", "Not now", and 
   assert.match(homeRow(answered(record(1, { kind: 'unknown', words: undefined }))), />Security: 4 questions about the baselines</);
   assert.match(homeRow(answered(record(1, { kind: 'aside', words: undefined, compared: '2099-01-01' }))), />Security: 3 questions about the baselines</);
   const all = answered(record(1), record(2), record(3), record(4));
-  assert.match(homeRow(all), />Security: 4 answered about the baselines, not sent yet</);
+  assert.match(homeRow(all), />Security: 4 answers about the baselines not sent yet</);
   assert.doesNotMatch(draw(all), /questions? for you<\/b>/);
+  assert.match(waitListHtml(all, [{ baselineQuestions: 0, baselineUnsent: 1 }], {}), />Security: 1 answer about the baselines not sent yet</);
   // The overview gets the two numbers and no words, and says the same.
   const part = waitingPart({ ...answered(record(1)), briefs: [] });
   assert.deepEqual([part.baselineQuestions, part.baselineUnsent], [3, 1]);
   assert.doesNotMatch(JSON.stringify(part), /Words of|Question number/);
   assert.match(waitListHtml(part, waitingOf(part), {}), />Security: 3 questions about the baselines, 1 answered, not sent yet</);
-  assert.match(waitListHtml(waitingPart({ ...all, briefs: [] }), waitingOf(waitingPart({ ...all, briefs: [] })), {}), />Security: 4 answered about the baselines, not sent yet</);
+  assert.match(waitListHtml(waitingPart({ ...all, briefs: [] }), waitingOf(waitingPart({ ...all, briefs: [] })), {}), />Security: 4 answers about the baselines not sent yet</);
 });
 
 test('a saved answer counts as "answered, no outcome" in its row, and one put aside as "not looked at"', () => {
