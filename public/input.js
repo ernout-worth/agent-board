@@ -17,7 +17,10 @@ export const KINDS = [
   { id: 'feedback', tag: 'Feedback', many: 'Feedback', yours: 'Your feedback', none: 'No feedback' },
   { id: 'bug', tag: 'Bug', many: 'Bugs', yours: 'Your bug report', none: 'No bugs' },
 ];
-const kindOf = (x) => KINDS.find((k) => k.id === x.type);
+/** Which of the three kinds a row stands under. A point from a test keeps the tester's own word as its label. */
+const POINT_KINDS = { improvement: 'idea', question: 'feedback', bug: 'bug' };
+const filterOf = (x) => (x.point ? POINT_KINDS[x.type] : x.type);
+const kindOf = (x) => KINDS.find((k) => k.id === filterOf(x));
 /** What names a row: the number of its issue, or for a point from a test, which has none, its own id. */
 const keyOf = (x) => String(x.id ?? x.number);
 /** A point's kind is one of the tester's, which has its own words. */
@@ -95,7 +98,7 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   const found = about ? new Map(f.items.map((x) => [x, partsOf(x.body, about.map)])) : null;
   const kind = KINDS.some((k) => k.id === ui.kind) ? ui.kind : '';
   const part = about ? choiceFor(ui.part, about.modules) : '';
-  const shown = f.items.filter((x) => (!kind || x.type === kind) && (!found || inChoice(found.get(x), part, about.modules)));
+  const shown = f.items.filter((x) => (!kind || filterOf(x) === kind) && (!found || inChoice(found.get(x), part, about.modules)));
   const drawn = (id, rows) => (ui.more?.has(id) || rows.length <= SHOWN ? rows : rows.slice(0, SHOWN));
   // The ids that start with "input-" give the keyboard its place back after a redraw (app.js).
   const btn = (act, x, label) => `<button type="button" class="quiet" id="input-${act}-${x.number}" data-fb="${act}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>${label}</button>`;
@@ -153,7 +156,7 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   const seg = (id, label, rows) => `<button type="button" id="input-kind-${id || 'all'}" data-in-kind="${id}" aria-pressed="${id === kind}">${label} <span class="count">${rows.length}</span></button>`;
   // Where nothing may go to GitHub there is nothing to add.
   const add = f.local ? '' : `<button type="button" id="input-add" data-in-add>Add</button>`;
-  const filters = `<div class="bar-left"><div class="seg" role="group" aria-label="Show">${seg('', 'All', whole)}${KINDS.map((k) => seg(k.id, k.many, whole.filter((x) => x.type === k.id))).join('')}</div>
+  const filters = `<div class="bar-left"><div class="seg" role="group" aria-label="Show">${seg('', 'All', whole)}${KINDS.map((k) => seg(k.id, k.many, whole.filter((x) => filterOf(x) === k.id))).join('')}</div>
     ${found ? partFilterHtml([...found.values()], about.modules, part) : ''}</div>`;
   // With nothing at all there is one line, and no bar with four zeros.
   const bar = `<div class="bar">${f.items.length ? filters : '<div class="bar-left"></div>'}${add}</div>`;

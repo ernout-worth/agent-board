@@ -715,3 +715,44 @@ test('the line about a failed add is written once, and goes when its project lea
     goTo('#/demo/feedback');
   }
 });
+
+test('every point from a test stands under one of the three filters, and their numbers together are that of "All"', () => {
+  const point = (id, type) => ({ id, type, name: `Point ${id}`, column: 'new', createdAt: '2026-12-20T10:00:00Z', point: { report: 1, steps: [] } });
+  const f = { ...list(), items: [...list().items, point('t1', 'bug'), point('t2', 'improvement'), point('t3', 'question')] };
+  const html = (kind) => page({ kind, more: new Set(), unfolded: new Set() }, f);
+  const counts = Object.fromEntries([...html('').matchAll(/data-in-kind="(\w*)" aria-pressed="\w+">\w+ <span class="count">(\d+)</g)].map((m) => [m[1] || 'all', Number(m[2])]));
+  assert.equal(counts.idea + counts.feedback + counts.bug, counts.all);
+  // Each filter shows what it counts: the rows that still wait, and not those under Done and Rejected.
+  const open = (kind) => [...html(kind).split('<details')[0].matchAll(/<li class="in-row[^"]*" data-n="(\w+)"/g)].map((m) => m[1]);
+  for (const kind of ['idea', 'feedback', 'bug']) assert.equal(open(kind).length, counts[kind], kind);
+  assert.equal(open('').length, counts.all);
+  // The point stands under its filter and keeps the tester's own word.
+  for (const [id, kind, word] of [['t1', 'bug', 'Bug'], ['t2', 'idea', 'Improvement'], ['t3', 'feedback', 'Question']]) {
+    assert.ok(open(kind).includes(id), `${word} under ${kind}`);
+    assert.equal(tagOf(html(kind), id), word);
+  }
+  // The line about what a filter hides goes by the same rule: it names the points that stand under the other two.
+  for (const [kind, hidden] of [['bug', ['t2', 't3']], ['idea', ['t1', 't3']], ['feedback', ['t1', 't2']]]) {
+    const line = /<p class="hides">[\s\S]*?<\/p>/.exec(page({ kind }, { ...f, items: f.items.filter((x) => x.point) }))[0];
+    assert.deepEqual([...line.matchAll(/“Point (\w+)”/g)].map((m) => m[1]), hidden, kind);
+  }
+});
+
+test('Tests names the model of a report as the board does, and says nothing for a report without one', async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  globalThis.document ??= { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
+  const { testsHtml } = await import('../public/tests.js');
+  const { testsOfPage } = await import('../src/test-reports.mjs');
+  const facts = (model) => {
+    const report = { asked: 'Invented.', createdAt: '2027-03-06T10:00:00Z', commit: 'a'.repeat(40), model, browser: 'Chrome', summary: 'Invented.', note: '', runs: [], checked: [], findings: [] };
+    const tests = testsOfPage({ project: { id: 'p', repo: 'o/r' }, tests: { reports: [report], problems: [] }, doc: null, there: true });
+    return testsHtml({ id: 'p', name: 'Demo', repo: 'o/r', briefs: [], tests }, { ago: () => 'then', folds: {} });
+  };
+  assert.match(facts('claude-sonnet-5-6'), /<\/a> · Sonnet 5\.6 · Chrome/);
+  assert.doesNotMatch(facts('claude-sonnet-5-6'), /claude-/);
+  // A name that is no code stays as it was written.
+  assert.match(facts('Sonnet'), /<\/a> · Sonnet · Chrome/);
+  assert.match(facts('claude-3-5-sonnet-20241022'), /<\/a> · claude-3-5-sonnet-20241022 · Chrome/);
+  assert.match(facts(undefined), /<\/a> · Chrome/);
+  assert.doesNotMatch(facts(undefined), /Unknown model/);
+});

@@ -4,7 +4,7 @@ import { TEST_KINDS } from './kinds.js';
 import { markHtml } from './marks.js';
 import { partsOfDoc } from './releases.js';
 import { screenHeadHtml } from './screen-head.js';
-import { href } from './shared.js';
+import { href, modelName } from './shared.js';
 import { COMPARES, inBuildHtml, inBuildLine } from './tested-view.js';
 
 const moment = (at) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -94,7 +94,7 @@ const yourSteps = (d, r) => {
 /** One report: first what did not work, then what did, then what was not tested. `head`: the latest, with its counts and builds. */
 function reportHtml(d, r, folds, head = null) {
   const commit = r.commit && (d.repo ? `<a href="${esc(`https://github.com/${d.repo}/commit/${r.commit}`)}" target="_blank" rel="noopener"><code>${esc(r.commit.slice(0, 7))}</code></a>` : `<code>${esc(r.commit.slice(0, 7))}</code>`);
-  const facts = [esc(moment(r.at)), commit && `commit ${commit}`, esc(r.model ?? ''), esc(r.browser ?? '')].filter(Boolean).join(' · ');
+  const facts = [esc(moment(r.at)), commit && `commit ${commit}`, esc((/claude-[a-z]+-\d/.test(r.model) ? modelName(r.model) : r.model) ?? ''), esc(r.browser ?? '')].filter(Boolean).join(' · ');
   const subject = subjectHtml(d, r);
   const found = r.findings && [...r.findings].sort((a, b) => rank(a) - rank(b));
   const runs = r.runs?.map((x) => `<li><code>${esc(x.command ?? 'a command')}</code> ${x.passed ?? '?'} passed, ${x.failed ? `<strong>${x.failed} failed</strong>` : `${x.failed ?? '?'} failed`}</li>`).join('');
