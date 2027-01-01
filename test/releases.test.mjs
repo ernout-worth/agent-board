@@ -456,3 +456,15 @@ test('the lines "reports" and "takes": capitals, backticks, before and after the
   // Without a line that counts, the environment is as it was: in code, commented out, or none at all.
   for (const lines of [['- path: p'], ['```', '- reports: deployments', '```'], ['<!--', '- reports: deployments', '-->']]) assert.deepEqual(of(...lines), [undefined, undefined, undefined], lines.join(' '));
 });
+
+test('the line `live` says that real users work with an environment, only with yes (AB-259)', () => {
+  const live = (...lines) => environmentsOf(`## Environments\n- \`a\`: x\n  - path: \`p\`\n${lines.join('\n')}\n`)[0].live;
+  for (const line of ['  - live: yes', '  - Live: YES', '  - `live`: `yes`', '  * live : yes  ']) assert.equal(live(line), true, line);
+  for (const line of ['  - live: no', '  - live: yes, from May', '  - live:', 'live: yes']) assert.equal(live(line), undefined, line);
+  assert.equal(live('  - live: yes', '  - live: yes'), true);
+  // Lines that differ: yes counts, as it only makes the board more careful.
+  assert.equal(live('  - live: no', '  - live: yes'), true);
+  assert.equal(live('```', '  - live: yes', '```'), undefined);
+  assert.equal(live('<!--', '  - live: yes', '-->'), undefined);
+  assert.deepEqual(environmentsOf('## Environments\n- `a`: x\n  - path: `p`\n'), [{ name: 'a', what: 'x', path: 'p', kind: null }]);
+});

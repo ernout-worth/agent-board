@@ -8,9 +8,10 @@ import { bringIntoView } from './place.js';
 // a total chose (it goes with the column) and the lanes folded while a filter is on (they go when a filter changes).
 const chosen = { project: null, needs: false, column: null, epic: null, folds: {}, part: '' };
 // The switches: whose panel is open (and whether auto-fix was on then), the position of auto-merge that is asked about, the
-// one that is being saved, and why the last click failed.
-const switching = { open: null, was: undefined, asking: null, busy: null, error: null };
-const shut = { open: null, asking: null, error: null };
+// one that is being saved, and why the last click failed. `saidLive` and `read` go with the question that stands.
+const switching = { open: null, was: undefined, asking: null, busy: null, error: null, saidLive: false, read: false };
+const fresh = { saidLive: false, read: false };
+const shut = { open: null, asking: null, error: null, ...fresh };
 // A question that stands, or a choice on its way. A panel that only tells something holds nothing you would lose.
 keeps(() => Boolean(switching.asking || switching.busy || (switching.open === 'fix' && !switching.was)));
 function lapse(r) {
@@ -77,9 +78,10 @@ function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, board
   return true;
 }
 
-/** A click that sets a switch: `body` is { on }, or { position } for auto-merge. Wider came past its question. `focus` gets
-    the keyboard back; the panel stays open only with `stays`. */
-async function turn(which, body, focus, stays = false) {
+/** A click that sets a switch: `body` is { on }, or { position } for auto-merge, with `accepted` for a live project, or what
+    AB-259 adds: { notYet } and { seen }. Wider came past its question. `focus` gets the keyboard back; the panel stays open
+    only with `stays`, and the question only with `asks`. */
+async function turn(which, body, focus, stays = false, asks = null) {
   const { project } = chosen;
   Object.assign(switching, { busy: which, error: null });
   render();
@@ -96,7 +98,7 @@ async function turn(which, body, focus, stays = false) {
   loadOverview(); // its mark per project is read again too
   // Meanwhile the user may be on another project or tab: what was said here does not follow.
   if (chosen.project !== project) return;
-  Object.assign(switching, { asking: null, busy: null, error: failed }, !stays && { open: null });
+  Object.assign(switching, { asking: asks, busy: null, error: failed, ...fresh }, !stays && { open: null });
   render();
   $('said').textContent = said;
   $(focus)?.focus();
@@ -104,7 +106,7 @@ async function turn(which, body, focus, stays = false) {
 
 /** Opens or closes a question of auto-merge. `focus` gets the keyboard. */
 function ask(asking, focus) {
-  Object.assign(switching, { asking, error: null });
+  Object.assign(switching, { asking, error: null, ...fresh });
   render();
   $(focus)?.focus();
 }
@@ -134,17 +136,26 @@ function close() {
 const choosePosition = (position) => turn('merge', { position }, `auto-merge-${position}`, true);
 
 $('view').addEventListener('click', (e) => {
-  const button = e.target.closest('[data-switch], [data-switch-close], [data-auto-yes], [data-auto-no], [data-auto-off], [data-auto-ok], [data-merge], [data-merge-yes], [data-merge-no]');
+  const button = e.target.closest('[data-switch], [data-switch-close], [data-auto-yes], [data-auto-no], [data-auto-off], [data-auto-ok], [data-merge], [data-merge-yes], [data-merge-no], [data-not-yet], [data-said-live], [data-back-ok]');
   if (!button || switching.busy) return;
-  const { switch: which, switchClose, autoYes, autoNo, autoOff, autoOk, merge, mergeYes, mergeNo } = button.dataset;
+  const { switch: which, switchClose, autoYes, autoNo, autoOff, autoOk, merge, mergeYes, mergeNo, accept, notYet, saidLive, backOk } = button.dataset;
   // The focus on the panel can move the page, so that a button comes under the pointer: a double click answers nothing.
-  if ((which || autoYes || autoOff || merge || mergeYes) && e.detail > 1) return;
+  if ((which || autoYes || autoOff || merge || mergeYes || notYet !== undefined || saidLive !== undefined) && e.detail > 1) return;
   if (which) return openSwitch(state.data, switching) === which ? close() : show(which);
   if (switchClose !== undefined || autoNo) return close();
   if (autoYes) return turn(autoYes, { on: true }, `auto-${autoYes}`);
   if (autoOff) return turn(autoOff, { on: false }, `auto-${autoOff}`);
   if (autoOk) return turn(autoOk, { on: false }, `auto-${autoOk}`, true);
-  if (mergeYes) return choosePosition(mergeYes);
+  // "Not yet" is kept, and the question for a project that isn't live follows.
+  if (notYet !== undefined) return turn('merge', { notYet: true }, 'auto-merge-ask', true, switching.asking);
+  // "Yes" is not kept: the question for live follows.
+  if (saidLive !== undefined) {
+    Object.assign(switching, { saidLive: true, error: null });
+    render();
+    return $('auto-merge-ask')?.focus();
+  }
+  if (backOk !== undefined) return turn('merge', { seen: true }, 'auto-merge', true);
+  if (mergeYes) return accept !== undefined ? turn('merge', { position: mergeYes, accepted: true }, `auto-merge-${mergeYes}`, true) : choosePosition(mergeYes);
   if (mergeNo !== undefined) return ask(null, `auto-merge-${switching.asking}`);
   if (merge) {
     const at = positionOf(state.data.auto.merge);
@@ -152,6 +163,14 @@ $('view').addEventListener('click', (e) => {
     if (merge === at) return ask(null, `auto-merge-${merge}`);
     return widens(at, merge) ? ask(merge, 'auto-merge-ask') : choosePosition(merge);
   }
+});
+
+// The tick under the question for a live project: only then "Turn on anyway" works.
+$('view').addEventListener('change', (e) => {
+  if (e.target.dataset?.read === undefined) return;
+  switching.read = e.target.checked;
+  render();
+  $('auto-merge-read')?.focus();
 });
 
 // Escape in the Board is "Cancel" while a question of auto-merge is open, and else closes the panel. It is used up, so it

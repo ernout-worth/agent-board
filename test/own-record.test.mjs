@@ -80,7 +80,7 @@ test('each of the four combinations stands after a restart as it was, twice in a
     await switches.set('shop', 'merge', want[1]);
     for (let n = 0; n < 2; n++) assert.deepEqual(await restarted(root), { on: want, all: false, notice: null }, String(want));
   }
-  await start(root).setPosition('shop', 'all');
+  await start(root).setPosition('shop', 'all', { live: { is: 'not-live' } });
   assert.deepEqual(await restarted(root), { on: [true, true], all: true, notice: null });
 }));
 

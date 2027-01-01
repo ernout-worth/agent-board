@@ -1,5 +1,5 @@
 // Auto-merge as one choice of three (AB-258): the three buttons, the sentence that goes with them and the question before a
-// wider position. Only text in, text out; where it stands and what a click does is the board's (board-view.js, board.js).
+// wider position, with what AB-259 asks about a project that is or may be live. Only text in, text out; where it stands and what a click does is the board's (board-view.js, board.js).
 import { esc } from './markdown.js';
 import { sinceText } from './shared.js';
 
@@ -13,8 +13,19 @@ export const positionOf = (merge) => (merge?.on ? (merge.all === true ? 'all' : 
 
 const lineOf = (position, merge, now) => (position === 'off' ? 'Every ticket waits for you.' : `Since ${sinceText(merge.since, now)}. Sensitive and large tickets ${position === 'all' ? 'go too' : 'wait for you'}.`);
 
-/** `merge`: `auto.merge` as the server gives it. `asking`: the position a question is open about. `busy`: a click is on its way. */
-export function autoChoiceHtml(merge, { now = Date.now(), asking = null, busy = false } = {}) {
+/** "today at 14:20", or "3 Jan at 14:20" for another day. */
+const whenText = (time, now) => sinceText(time, now).replace(/^(.*?) ?(\d\d:\d\d)$/, (_, day, clock) => `${day || 'today'} at ${clock}`);
+
+const WHY = { document: (name) => `${name} is in production`, build: () => 'a build for production was merged', unsure: (name) => `the board can’t tell whether ${name} is in production` };
+
+/** What the board says after it put auto-merge back by itself: `back` is `auto.back`, { at, why }. */
+export const backText = (name, back, now = Date.now()) => `Auto-merge is back on “${NAMES.ordinary}” since ${whenText(back.at, now)}: ${WHY[back.why](name)}. Sensitive and large tickets wait for you again.`;
+
+/**
+ * `merge`: `auto.merge` as the server gives it. `asking`: the position a question is open about. `busy`: a click is on its way.
+ * `name` and `live` (what `liveOf` gave, src/live.mjs) say under the buttons that the project is in production.
+ */
+export function autoChoiceHtml(merge, { now = Date.now(), asking = null, busy = false, name = '', live = null } = {}) {
   const at = positionOf(merge);
   const later = [];
   const button = (position) => {
@@ -25,7 +36,7 @@ export function autoChoiceHtml(merge, { now = Date.now(), asking = null, busy = 
     return `<button type="button" id="${id}" data-merge="${position}" aria-pressed="${position === at}"${open}${!built ? ` disabled aria-describedby="${id}-later"` : busy ? ' disabled' : ''}>${NAMES[position]}</button>`;
   };
   const buttons = Object.keys(NAMES).map(button).join('');
-  return `<div class="three"><span>Auto-merge</span><div class="seg" role="group" aria-label="Auto-merge">${buttons}</div><span class="muted auto-line">${esc(lineOf(at, merge, now))}</span>${later.join('')}</div>`;
+  return `<div class="three"><span>Auto-merge</span><div class="seg" role="group" aria-label="Auto-merge">${buttons}</div><span class="muted auto-line">${esc(lineOf(at, merge, now))}${live?.is === 'live' ? ` ${esc(name)} is in production.` : ''}</span>${later.join('')}</div>`;
 }
 
 const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]);
@@ -40,6 +51,12 @@ function readyText(ready) {
 
 const ORDINARY = '<li><strong>Ordinary:</strong> everything that is not sensitive and not large.</li>';
 const WIDE = '<li><strong>Sensitive:</strong> signing in, rights, customer data and links with other systems.</li><li><strong>Large:</strong> tickets that touch very many files.</li>';
+const ROLLS_OUT = 'Don’t turn auto-merge on for a project where merging also rolls out. ';
+const TICK = 'I have read this. Mistakes in these tickets can reach customers before I see them.';
+const REAL = '<strong>Real customers use it now.</strong> A mistake in signing in, in a payment or in customer data goes along with the next release. Only agents have looked at it, and undoing a merge doesn’t take back what a customer already noticed.';
+
+/** The same strip as the questions, for what comes before one. */
+const strip = (title, text, actions) => `<div class="confirm ask-strip" id="auto-merge-ask" tabindex="-1" role="group" aria-labelledby="auto-merge-ask-title"><p class="ask-title" id="auto-merge-ask-title">${esc(title)}</p>${text}<p class="actions">${actions}</p></div>`;
 
 /** The title and the first words of the three questions, by "from-to". */
 const QUESTIONS = {
@@ -52,21 +69,46 @@ const QUESTIONS = {
  * The question before a wider position; '' when `to` is not wider than `from`. `ready`: the tickets that go when the answer is
  * yes, as [{ key, href }]; from off to all, `ordinary` are those that go with only ordinary tickets. `specialist`: the project
  * has a security specialist.
+ *
+ * For the widest position: `live` is what `liveOf` gave (src/live.mjs) and `notLive` since when the user says it isn't live.
+ * `saidLive`: the user said on this page that it is in production. `read`: they ticked that they read what that means. Without
+ * `live` the question is the one for a project that isn't live, and the server decides.
  */
-export function mergeQuestionHtml({ from, to, name, ready = [], ordinary = [], specialist = false, busy = false }) {
+export function mergeQuestionHtml({ from, to, name, ready = [], ordinary = [], specialist = false, busy = false, live = null, notLive = null, saidLive = false, read = false, now = Date.now() }) {
   const question = QUESTIONS[`${from}-${to}`];
   if (!question) return '';
   const off = busy ? ' disabled' : '';
   const skips = from === 'off' && to === 'all';
+  const widest = to === 'all' && live !== null;
+  const inProduction = widest && (saidLive || live.is === 'live');
+  const cancel = `<button type="button" class="quiet" id="auto-merge-no" data-merge-no${off}>Cancel</button>`;
+  if (widest && !inProduction && live.unread) return strip(`The board can’t tell just now whether ${name} is in production.`, '<p>It could not read what it needs for that. Try again later.</p>', cancel);
+  // Not sure: first that one question.
+  if (widest && !inProduction && live.is !== 'not-live') {
+    return strip(`Is ${name} in production?`, '<p>The board can’t tell from its documents.</p>', `<button type="button" id="auto-merge-not-yet" data-not-yet${off}>Not yet</button><button type="button" class="quiet" id="auto-merge-live" data-said-live${off}>Yes</button>${cancel}`);
+  }
   const also = skips && ready.length ? (ordinary.length ? ` With only ordinary tickets that is ${linked(ordinary)}.` : ' With only ordinary tickets none is.') : '';
   const security = specialist === true ? 'Where a security review is needed, it found nothing important.' : '<strong>This project has no security specialist, so nobody looks at security apart.</strong>';
   const waits = `${to === 'ordinary' ? '<li>Sensitive and large tickets.</li>' : ''}<li>A change to the rules for merging, or to .github/, where the checks are.</li><li>A change that rolls out to an environment.</li><li>A ticket that doesn’t say clearly if it is sensitive.</li>`;
-  const note = `${skips ? 'Don’t turn auto-merge on for a project where merging also rolls out. ' : ''}What is merged stays merged.`;
+  const backs = widest && !inProduction ? `The board goes back to “${NAMES.ordinary}” by itself when ${name} goes to production. ` : '';
+  const note = `${skips ? ROLLS_OUT : ''}${inProduction ? 'It stays on until you change it. ' : esc(backs)}What is merged stays merged.`;
   const yes = (position, words, quiet = '') => `<button type="button"${quiet} id="auto-merge-yes-${position}" data-merge-yes="${position}"${off}>${words}</button>`;
   const buttons = skips ? `${yes('ordinary', 'Start with ordinary tickets')}${yes('all', 'Turn on for almost all', ' class="quiet"')}` : yes(to, 'Turn on');
   const column = (title, items) => `<div><h4>${title}</h4><ul>${items}</ul></div>`;
+  const title = !inProduction ? question.title(name) : skips ? `${name} is in production, and auto-merge is off now. Turn it on for almost all tickets at once?` : `${name} is in production. Still let the board merge almost all tickets?`;
+  const columns = `<div class="ask-cols">${column('What you let go', `${question.go}<li>${readyText(ready)}${also}</li>`)}${column('What stays as it is', `<li>The checks pass.</li><li>The reviewer says “Would merge”. ${security}</li><li>No question and no important finding is open.</li>`)}${column('What still waits for you', waits)}</div>`;
   // The keyboard goes to the question and not to a button: Enter twice must turn nothing on.
-  return `<div class="confirm ask-strip" id="auto-merge-ask" tabindex="-1" role="group" aria-labelledby="auto-merge-ask-title"><p class="ask-title" id="auto-merge-ask-title">${esc(question.title(name))}</p><p>${esc(question.text(name))}</p>
-    <div class="ask-cols">${column('What you let go', `${question.go}<li>${readyText(ready)}${also}</li>`)}${column('What stays as it is', `<li>The checks pass.</li><li>The reviewer says “Would merge”. ${security}</li><li>No question and no important finding is open.</li>`)}${column('What still waits for you', waits)}</div>
-    <p class="muted">${note}</p><p class="actions">${buttons}<button type="button" class="quiet" id="auto-merge-no" data-merge-no${off}>Cancel</button></p></div>`;
+  const ask = (text, extra, actions) => `<div class="confirm ask-strip" id="auto-merge-ask" tabindex="-1" role="group" aria-labelledby="auto-merge-ask-title"><p class="ask-title" id="auto-merge-ask-title">${esc(title)}</p><p>${text}</p>
+    ${columns}
+    <p class="muted">${note}</p>${extra}<p class="actions">${actions}</p></div>`;
+  if (inProduction) {
+    // The filled button is the smaller step: keep ordinary tickets, or start with them.
+    const keep = skips ? yes('ordinary', 'Start with ordinary tickets') : `<button type="button" id="auto-merge-no" data-merge-no${off}>Keep “${NAMES.ordinary}”</button>`;
+    const anyway = `<button type="button" class="quiet" id="auto-merge-yes-all" data-merge-yes="all" data-accept${busy || !read ? ' disabled' : ''}>Turn on anyway</button>`;
+    const first = read ? '' : '<span class="muted">First tick that you read it</span>';
+    const tick = `<label class="read"><input type="checkbox" id="auto-merge-read" data-read${read ? ' checked' : ''}${off}> <span>${TICK}</span></label>`;
+    return ask(REAL, tick, `${keep}${anyway}${skips ? cancel : ''}${first}`);
+  }
+  const said = widest && notLive ? `<p>You say it isn’t in production, since ${esc(sinceText(notLive, now))}. <button type="button" class="quiet" id="auto-merge-live" data-said-live${off}>It is in production now</button></p>` : '';
+  return ask(esc(question.text(name)), said, `${buttons}${cancel}`);
 }
