@@ -215,6 +215,7 @@ export const NEVER_ASKED = {
     'changes.json': 'the board notes it itself',
     'merged-seen': 'the lead notes it',
     'auto-fix-stuck.json': 'the board notes it itself',
+    'release-notes.json': 'the lead notes it',
     github: 'the board keeps its last reading there',
     'play-taken.json': 'the lead notes it',
     'priority.json': 'made by your clicks',
