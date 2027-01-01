@@ -1196,8 +1196,10 @@ const sendAnswers = (project, body) =>
     body,
     securityRole: roleOn(project, 'security'),
     load: () => (demo ? fromGitHub(project, true) : askFresh(project, async (repo, account) => ({ isPrivate: await readPrivate(repo, account) }))),
-    askPrivate: async () => (demo ? (await fromGitHub(project, true)).data?.isPrivate : readPrivate(project.repo, project.account)),
-    list: async () => (demo ? demo.requests() : await readRequests(here, project.id)),
+    // The demo has one project whose repository became public after it was read.
+    askPrivate: async () => (demo ? !demo.other(project.id)?.publicNow && (await fromGitHub(project, true)).data?.isPrivate : readPrivate(project.repo, project.account)),
+    // The demo keeps the requests of its own project only.
+    list: async () => (demo ? (demo.other(project.id) ? [] : demo.requests()) : await readRequests(here, project.id)),
     save: async (request) => (demo ? demo.request(request) : await writeRequest(here, project.id, request)),
     create: async (request, isPrivate) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate, request })),
     ...(demo && { store: demo.baselineAnswers(project.id) }),

@@ -734,6 +734,27 @@ function quietProject() {
   };
 }
 
+const BAKERY_TEXT = [
+  '# Security baselines of the demo bakery', '', 'Compared: 2026-09-01, by the security specialist.', '',
+  '## [OWASP Top 10](https://owasp.org/Top10/), edition 2025',
+  '- A01 [Broken Access Control](https://owasp.org/Top10/): not looked at',
+  '  <!-- Question: Who may change the prices in the order system? Why: The code has one account and does not say who holds it. -->', '',
+].join('\n');
+
+/**
+ * An invented project whose repository became public after the board read it (AB-349): a click on "Send" finds that out, and
+ * nothing is sent.
+ */
+function publicNowProject() {
+  const baselines = () => readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BAKERY_TEXT).digest('hex'), byteSize: BAKERY_TEXT.length, isBinary: false, isTruncated: false, text: BAKERY_TEXT } }, 'example/bakery');
+  return {
+    project: { id: 'bakery', name: 'Bakery', code: 'B4KE', repo: 'example/bakery', dir: '.', designs: null, roles: ['security'] },
+    publicNow: true,
+    github: () => ({ readme: null, map: null, docs: greenhouseDocs(), baselines: baselines(), viewer: OWNER, isPrivate: true, external: {}, releases: null, issues: [], prs: [] }),
+    local: () => nothingLocal(),
+  };
+}
+
 /** A third invented project that cannot be read: GitHub does not answer for it, so the overview must not say that nothing waits. */
 function brokenProject() {
   return {
@@ -866,6 +887,7 @@ export function demoProject() {
   const planner = plannerProject();
   const lantern = lanternProject();
   const kiosk = kioskProject();
+  const bakery = publicNowProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -985,7 +1007,7 @@ export function demoProject() {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner, lantern, kiosk].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern, kiosk, bakery].find((p) => p.project.id === id),
     // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
     // The reviewer of 435 is not: with auto-merge on that one says so.
     prove: (cards) => {
@@ -1001,7 +1023,7 @@ export function demoProject() {
     // And only there the board wrote down when its tickets changed column (AB-130).
     turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project, kiosk.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project, kiosk.project, bakery.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },

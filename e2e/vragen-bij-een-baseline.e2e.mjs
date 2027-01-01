@@ -56,3 +56,16 @@ test('what goes out is shown first; "Not yet" sends nothing, and after sending t
   await page.goto(`${base}/#/demo/home`);
   await expect(page.getByRole('link', { name: 'Security: 2 questions about the baselines' })).toHaveCount(1);
 });
+
+test('the project whose repository became public sends nothing, and says why', async ({ page }) => {
+  await page.goto(`${base}/#/bakery/security`);
+  const block = page.locator('#baseline-questions');
+  await block.getByLabel('Your own answer').fill('The owner.');
+  await block.getByRole('button', { name: 'Save answer' }).press('Enter');
+  await block.getByRole('button', { name: 'I’m done' }).press('Enter');
+  await block.getByRole('button', { name: 'Send this one' }).press('Enter');
+  await expect(block.getByRole('alert')).toContainText('the repository of Bakery is public now');
+  // Every answer stays here now, and what would go says so.
+  await expect(block.locator('.bq-line')).toContainText('The answer is not in this file.');
+  await expect(block.locator('.bq-sent')).toHaveCount(0);
+});
