@@ -1,8 +1,9 @@
 // The tab Releases: what was merged under the path of each environment, which tickets went with it, and the document about releases.
 // It says when something was merged, and never itself that it runs: that stands there only as what the project reports.
 import { esc, markdown } from './markdown.js';
+import { markHtml } from './marks.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partTagsHtml } from './parts.js';
-import { buildWordHtml } from './release-block.js';
+import { buildWordHtml, timeWords } from './release-block.js';
 import { buildId, count, envCardsHtml, switchNotesHtml, out, short, size, ticketLink, wentBackTo, when } from './releases-view.js';
 import { screenHeadHtml } from './screen-head.js';
 import { foldsOf, href } from './shared.js';
@@ -202,4 +203,28 @@ export function latestHtml(d, rel, ui) {
       ? `Rolled back on ${name}, ${time}`
       : `Latest build on ${name}: merged ${time}${row.counts ? `, ${count(row.counts.tickets, 'ticket')}` : ''}${after ? `, then ${count(after, 'change')}` : ''}`;
   return toTab(text);
+}
+
+/**
+ * The line on Home under the latest build (AB-316): a release to a test or sandbox environment failed or went quiet, so
+ * nothing new arrives there until someone does something. The newest of them, and how many more. Nothing when all is
+ * well, and once a new one is asked. Only a line: it counts for nothing that waits for the user.
+ */
+export function stuckReleaseHtml(d, rel, now = Date.now()) {
+  const stuck = (rel?.environments ?? [])
+    .filter((e) => ['test', 'sandbox'].includes(e.kind) && !['asked', 'not-begun'].includes(e.ask?.progress.stage))
+    .flatMap((env) => {
+      const release = env.report?.release;
+      if (!release || !(release.quiet || release.state === 'failed')) return [];
+      return [{ env, release, at: release.quiet ? release.lastWord : release.since }];
+    })
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  if (!stuck.length) return '';
+  const [{ env, release, at }, ...others] = stuck;
+  const to = `<a href="${esc(href({ project: d.id, view: 'releases' }))}">The release to <code>${esc(env.name)}</code></a>`;
+  const mark = release.quiet ? markHtml('later', `No word since ${timeWords(at, now).replace(/^today at /, '')}`) : markHtml('open', 'Release failed');
+  const said = release.quiet ? `${to}: whether it is there is not known.` : `${to} failed ${esc(timeWords(at, now))}, the project says.`;
+  const still = env.auto?.on ? ' The daily moment stands still.' : '';
+  const known = env.report.error ? ` GitHub could not be read now: this is what was known ${esc(timeWords(env.report.readAt, now))}.` : '';
+  return `<p class="home-says">${mark}<span>${said}${still}${known}${others.length ? ` And ${others.length} more.` : ''}</span></p>`;
 }

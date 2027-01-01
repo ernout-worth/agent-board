@@ -1,3 +1,8 @@
+/* On Home: a release that failed or went quiet (AB-316). At the top, so what is added at the end of this file stays apart. */
+.home-says { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; margin: .15rem 0 0; }
+.home-says > span:last-child { overflow-wrap: anywhere; min-width: 0; }
+.home-says .tag { margin: 0; }
+
 /* How far a release is, as the project reports it, on the card of an environment (AB-312). */
 .env-cell.release p { overflow-wrap: anywhere; }
 .env-cell.release .tag { margin-right: .25rem; }
