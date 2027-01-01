@@ -33,7 +33,7 @@ const every = file(DAY, list('One', 'version 1.0', ...EVERY.map((s, i) => item(`
 test('a row says the name, the edition, the number of items, a square for each, the counts in words and the date, in the one order', () => {
   const html = row(draw(every));
   assert.deepEqual(squaresOf(html), ORDER.map((o) => SQUARE[o]));
-  assert.equal(words(html).replace('? ', '').replace('? ', ''), 'One version 1.0 · 7 items 1 gap 1 partly 1 not looked at 1 not known 1 covered 1 arranged elsewhere 1 does not apply Compared on 10 Mar 2026');
+  assert.equal(words(html).replace('? ', '').replace('? ', ''), 'One version 1.0 · 7 items 1 gap 1 partly 1 not looked at 1 not known 1 covered 1 arranged elsewhere 1 does not apply Compared on 10 Mar 2026 2 need a ticket');
   assert.match(html, /<i class="q unk">\?<\/i>/);
   // What is open stands out in the words as well.
   assert.deepEqual([...html.matchAll(/<span class="open">.*?<\/span>(\d [^<]*)</g)].map((m) => m[1]), ['1 gap', '1 partly', '1 not looked at', '1 not known']);
@@ -111,7 +111,7 @@ test('an item says what it hangs on, when it was checked and when it has to be a
   assert.match(of('A1'), /data-open-attack="risk-1">Risk 1<\/button>, <code>src\/a_b\*\.mjs<\/code>, <code>test\/&lt;b&gt;\.mjs<\/code>/);
   assert.match(of('A1'), /Every 6 months, next on 5 Nov 2026: people come and go\.<\/span><\/span><span class="at">Checked 5 May 2026</);
   assert.match(of('A2'), /class="at">Never checked</);
-  assert.match(of('A3'), /class="on"><\/span><span class="at">Checked 10 Mar 2026</);
+  assert.match(of('A3'), /class="on"><span><span class="tag later">Needs a ticket<\/span><\/span><\/span><span class="at">Checked 10 Mar 2026</);
   assert.match(of('A4'), /class="at">Not known when it was checked</);
   assert.match(of('A5'), /<span class="tag apart"><span aria-hidden="true">–<\/span> Does not apply<\/span>.*No till\./);
 });
@@ -242,10 +242,10 @@ test('a gap for the organisation counts as a gap everywhere, stands last, and sa
   const html = draw(text);
   const [software, loose, organisation, ...more] = [.../<ul class="gaps">([\s\S]*?)<\/ul>/.exec(html)[1].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]);
   assert.equal(more.length, 0);
-  assert.match(software, /Software\.[\s\S]*No risk yet[\s\S]*No ticket yet/);
+  assert.match(software, /Software\.[\s\S]*No risk yet[\s\S]*Needs a ticket/);
   assert.match(loose, /No line under “Gaps”/);
   assert.match(organisation, /tag open[\s\S]*Policy\.[\s\S]*<span class="goes"><span>For the organisation, not for the software<\/span><\/span>/);
-  assert.doesNotMatch(organisation, /No risk yet|No ticket yet/);
+  assert.doesNotMatch(organisation, /No risk yet|Needs a ticket/);
   assert.match(html, /Where the gaps are <span class="count">3<\/span> <span class="muted">· 1 for the organisation\.<\/span>/);
   assert.deepEqual(countsIn(row(html)), ['3 gaps']);
   assert.match(box(text), /<b>3 gaps<\/b><span>against 1 baseline, compared on 10 Mar 2026\. 1 gap is for the organisation\./);
@@ -337,4 +337,87 @@ test('an item with an outcome that was not read does not say that it was checked
   const { items } = parseBaselines(text).lists[0];
   assert.deepEqual(items.map((x) => [x.outcome, x.checked]), [['partly', '2026-03-10'], [null, null], [null, '2026-01-05']]);
   assert.match(words(draw(text)), /A2 Name A2 not looked Not known when it was checked/);
+});
+
+// What is being done about a gap or a partly covered item (AB-345).
+const ticket = (number, column = 'ready', more = {}) => ({ number, key: `S-${number}`, name: `Invented work ${number}`, url: `https://example.test/t${number}`, column, pr: null, ...more });
+const CARDS = [ticket(1), ticket(2, 'building'), ticket(3, 'done', { pr: { state: 'MERGED', mergedAt: '2026-03-01T12:00:00Z' } }), ticket(4, 'done', { dropped: true }), ticket(5, 'done')];
+const measure = (state, number) => ({ state, ...(number && { ticket: number }) });
+const attack = (number, ...measures) => ({ number, title: `Attack ${number}`, measures, against: null });
+const ATTACKS = [attack(1, measure('ticket', 2), measure('built')), attack(2, measure('ticket', 1), measure(null)), attack(3, measure(null)), attack(4, measure('built'), measure('built')), attack(5), attack(6, measure('ticket', 4))];
+const about = (said, lines = [], { cards = CARDS, risks = ATTACKS } = {}) => {
+  const d = data(file(DAY, list('One', 'version 1', item('A1', said)), lines.length ? gaps(...lines) : []), { cards });
+  const html = baselinesHtml(d, baselinesOf(d, risks, NOW), { folds: {} });
+  return { html, at: /<span class="on">([\s\S]*?)<\/span><span class="at">/.exec(html)[1] };
+};
+const needs = (html) => html.includes('>Needs a ticket</span>');
+
+test('at a gap each ticket says where it stands, and "Needs a ticket" only when none runs (AB-345)', () => {
+  for (const [number, said, marked] of [[1, 'Not started.', false], [2, 'Being built.', false], [3, 'Merged, not seen yet.', false], [4, 'Dropped, so nothing is being built.', true], [5, 'Closed, not seen.', true], [9, 'Not on the board.', false]]) {
+    const { at } = about(`gap. Ticket #${number}`);
+    assert.ok(words(at).includes(`${number === 9 ? '#9' : `S-${number} Invented work ${number}`} ${said}`), `${number}: ${words(at)}`);
+    assert.equal(needs(at), marked, said);
+  }
+  // A running one among others is enough.
+  assert.equal(needs(about('gap. Ticket #4, ticket #2').at), false);
+  assert.match(about('gap. Ticket #4').at, /Needs a ticket[\s\S]*<a href="https:\/\/example\.test\/t4"[^>]*>S-4<\/a>/);
+});
+
+test('at an item a risk says how many measures are built and where their tickets stand (AB-345)', () => {
+  const with_ = about('partly. Risk 1').at;
+  assert.match(words(with_), /Risk 1 Attack 1 1 of 2 measures built\. S-2 Being built\./);
+  assert.match(with_, /data-open-attack="risk-1"/);
+  assert.equal(needs(with_), false);
+  assert.match(words(about('gap. Risk 2').at), /0 of 2 measures built, 1 without a ticket\. S-1 Not started\./);
+  assert.equal(needs(about('gap. Risk 2').at), false);
+  for (const [n, said] of [[3, 'none started, no ticket yet'], [4, '2 of 2 measures built'], [5, 'No measure named'], [6, 'S-4 Dropped']]) {
+    const { at } = about(`gap. Risk ${n}`);
+    assert.ok(words(at).includes(said), words(at));
+    assert.equal(needs(at), true, said);
+  }
+  // Of an attack that could not be read the board can't say that nothing runs.
+  assert.equal(needs(about('gap. Risk 8').at), false);
+  assert.equal(needs(about('gap. Risk 3', [], { risks: null }).at), false);
+});
+
+test('nothing at all needs a ticket, what stands only under "Gaps" counts, and a covered item says nothing (AB-345)', () => {
+  assert.match(about('gap').at, /^<span><span class="tag later">Needs a ticket<\/span><\/span>$/);
+  assert.equal(needs(about('partly').at), true);
+  const line = (follow) => [`- Missing. Items: A1. Follow-up: ${follow}`];
+  assert.match(words(about('gap', line('ticket #2')).at), /^S-2 Invented work 2 Being built\.$/);
+  assert.match(words(about('gap', line('Risk 1')).at), /^Risk 1 Attack 1 1 of 2 measures built\. S-2 Being built\.$/);
+  assert.equal(words(about('gap', line('the organisation')).at), 'For the organisation. No ticket needed.');
+  assert.equal(needs(about('gap', [...line('the organisation'), ...line('no risk yet')]).at), true, 'one line is for the software');
+  for (const said of ['covered. Ticket #4', 'not looked at', 'does not apply. No till.', 'arranged elsewhere. The bank']) assert.doesNotMatch(about(said).at, /ticket needed|Needs a ticket|Invented work/i, said);
+});
+
+test('the gaps block marks a line by the same rule, also by what stands at its item (AB-345)', () => {
+  const lines = ['- Missing. Items: A1. Follow-up: no risk yet'];
+  const of = (said, more) => gapOf(about(said, more ?? lines).html);
+  assert.equal(needs(of('gap')), true);
+  assert.equal(needs(of('gap. Ticket #2')), false);
+  assert.equal(needs(of('gap. Ticket #4')), true);
+  assert.equal(needs(of('gap', ['- Missing. Items: A1. Follow-up: Risk 4'])), true, 'every measure is built');
+  assert.equal(needs(of('gap', ['- Missing. Items: A1. Follow-up: ticket #9'])), false);
+});
+
+test('a folded baseline and each group say how many need a ticket, and a replaced one says nothing (AB-345)', () => {
+  const groups = ['### Doors', item('A1', 'gap'), item('A2', 'partly'), item('A3', 'gap. Ticket #2'), '### Windows', item('B1', 'partly'), item('B2', 'covered. Risk 1'), '### Roof', item('C1', 'covered. Risk 1')];
+  const html = draw(file(DAY, list('One', 'version 1', ...groups)), { cards: CARDS });
+  assert.match(words(row(html)), /3 need a ticket$/);
+  const of = [...html.matchAll(/<details class="g"[^>]*><summary>([\s\S]*?)<\/summary>/g)].map((m) => words(m[1]));
+  assert.match(of[0], /2 need a ticket$/);
+  assert.match(of[1], /1 needs a ticket$/);
+  assert.doesNotMatch(of[2], /ticket/);
+  const gone = draw(file(DAY, list('One', 'version 1', 'No longer used since: 2026-03-01.', '### Doors', item('A1', 'gap'))));
+  assert.doesNotMatch(gone, /needs? a ticket/i);
+  const replaced = draw(file(DAY, list('Old', 'edition 2021', item('A1', 'gap')), list('Old', 'edition 2025', 'Replaces: edition 2021.', item('B1', 'covered. Risk 1'))));
+  assert.doesNotMatch(replaced, /needs? a ticket/i);
+});
+
+test('the name of a ticket and of an attack at an item are text (AB-345)', () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const { html, at } = about('gap. Ticket #1, Risk 1', [], { cards: [ticket(1, 'ready', { key: bad, name: bad, url: 'javascript:alert(1)' })], risks: [{ ...attack(1), title: bad }] });
+  assert.doesNotMatch(html, /<img|javascript:/);
+  assert.equal([...at.matchAll(/&lt;img/g)].length, 4);
 });

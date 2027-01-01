@@ -5,6 +5,7 @@ import { againOf, counts as stillCounts, dueOf, localDay } from './baselines-aga
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { requestsOnItems, RUNNING } from './request.js';
+import { measureState } from './security.js';
 
 export const many = (n, word, words = `${word}s`) => `${n} ${n === 1 ? word : words}`;
 export const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -68,6 +69,86 @@ export function ticketLink(d, number) {
   return out(card?.url, esc(card?.key ?? `#${number}`));
 }
 
+const TICKET = { merged: 'Merged, not seen yet.', building: 'Being built.', closed: 'Closed, not seen.', unknown: 'Not on the board.' };
+
+const stateOf = (d, number) => measureState({ state: 'ticket', ticket: number }, d.cards);
+
+/** Where a ticket stands, in a few words. */
+function stands(d, number) {
+  const { state, card } = stateOf(d, number);
+  return TICKET[state] ?? (card?.dropped ? 'Dropped, so nothing is being built.' : 'Not started.');
+}
+
+/** A ticket with its name and where it stands, as the gaps block and an item say it. */
+export function ticketSpan(d, number) {
+  const card = d.cards.find((c) => c.number === number);
+  return `<span>${ticketLink(d, number)}${card?.name ? ` ${esc(card.name)}` : ''} <span class="muted">${stands(d, number)}</span></span>`;
+}
+
+/** In a few words what stands against an attack a gap hangs on. Nothing for a risk in the old form, which has its own text. */
+function builtAgainst(d, risk) {
+  if (risk.against !== null) return '';
+  const all = risk.measures.map((m) => ({ state: measureState(m, d.cards).state, loose: m.state === null }));
+  if (!all.length) return 'No measure named.';
+  const built = all.filter((m) => m.state === 'built').length;
+  const loose = all.filter((m) => m.state === 'waiting' && m.loose).length;
+  const unread = risk.unread ? ' Some lines of this attack could not be read.' : '';
+  if (loose === all.length) return `${many(all.length, 'measure')}, none started, no ticket yet.${unread}`;
+  return `${built} of ${many(all.length, 'measure')} built${loose ? `, ${loose} without a ticket` : ''}.${unread}`;
+}
+
+const ticketsOf = (risk) => risk.measures.filter((m) => m.state === 'ticket').map((m) => m.ticket);
+
+/** An attack with its title and what is built against it. With `tickets` also those of its measures, each with where it stands. */
+export function riskSpan(d, b, n, { tickets = false } = {}) {
+  const risk = b.risks.find((r) => r.number === n);
+  if (!risk) return `<span>Risk ${n} <span class="muted">${b.unnumbered ? '' : 'is not in docs/security.md'}</span></span>`;
+  const built = builtAgainst(d, risk);
+  const its = tickets ? ticketsOf(risk).map((t) => ` ${ticketLink(d, t)} <span class="muted">${stands(d, t)}</span>`).join('') : '';
+  return `<span>${riskLink(b, n)} ${esc(plain(risk.title))}${built ? ` <span class="muted">${built}</span>` : ''}${its}</span>`;
+}
+
+/**
+ * The one rule for "Needs a ticket": it is not for the organisation, and no ticket runs for it, its own or one of a measure of
+ * its attacks. Running is not started, being built or merged. Of a ticket or an attack the board doesn't know it says nothing.
+ */
+export function needsTicket(d, b, { tickets, risks, organisation }) {
+  const attacks = risks.map((n) => b.risks.find((r) => r.number === n));
+  if (organisation || attacks.includes(undefined)) return false;
+  return [...tickets, ...attacks.flatMap(ticketsOf)].every((n) => {
+    const { state, card } = stateOf(d, n);
+    return state === 'closed' || (state === 'waiting' && Boolean(card?.dropped));
+  });
+}
+
+/** What an item hangs on, at the item itself and in the lines under "Gaps" that name it. */
+function followUp(b, x) {
+  const lines = b.model.gaps.filter((g) => g.asks.some((a) => a.items.includes(x)));
+  const both = (key) => [...new Set([x, ...lines].flatMap((of) => of[key]))];
+  return { tickets: both('tickets'), risks: both('risks'), organisation: lines.length > 0 && lines.every((g) => g.organisation) };
+}
+
+const isMissing = (x) => x.outcome === 'gap' || x.outcome === 'partly';
+const lacksTicket = (d, b, x) => isMissing(x) && !b.model.lists[x.list].closed && needsTicket(d, b, followUp(b, x));
+
+/** "3 need a ticket", with the space before it, or nothing. */
+function needMark(d, b, items) {
+  const n = items.filter((x) => lacksTicket(d, b, x)).length;
+  return n ? ` ${markHtml('later', `${n} ${n === 1 ? 'needs' : 'need'} a ticket`)}` : '';
+}
+
+/** What is being done about a gap or a partly covered item, as the lines under what it says. */
+function doneAbout(d, b, x) {
+  if (!isMissing(x)) return [];
+  const { tickets, risks, organisation } = followUp(b, x);
+  return [
+    lacksTicket(d, b, x) ? markHtml('later', 'Needs a ticket') : '',
+    organisation ? 'For the organisation. No ticket needed.' : '',
+    ...risks.map((n) => riskSpan(d, b, n, { tickets: true })),
+    ...tickets.map((n) => ticketSpan(d, n)),
+  ];
+}
+
 /** What an item hangs on, with its risks and tickets as links and its files as text. */
 function hangsOn(d, b, note) {
   const words = (text) => plain(text).split(/(\brisks?\s+#?\d+(?:\s*(?:[,&]|\band\b)\s*\d+)*|#\d+)/i).map((part, i) => {
@@ -126,6 +207,7 @@ function itemHtml(d, b, x) {
   const at = counted(b, x) ? dueOf(x, b.today) : null;
   const said = [
     elsewhere ? esc(plain(x.where)) : hangsOn(d, b, x.note),
+    ...doneAbout(d, b, x),
     x.until ? `${at?.past && b.today >= at.ends ? 'Ended on' : 'Until'} ${esc(day(x.until))}.` : '',
     x.term ? termText(x, at, b.today) : '',
     ...answerText(x),
@@ -273,6 +355,7 @@ function compared(d, b, l, i, ui, trend) {
     again.again.length ? `<span>${again.again.length} checked again since, last on ${esc(day(again.last))}</span>` : '',
     again.past.length ? markHtml('later', `${again.past.length} to check again`) : again.next ? `<span>First to check again on ${esc(day(again.next))}</span>` : '',
     asked ? markHtml('turn', `${asked} asked`) : '',
+    needMark(d, b, l.items).trim(),
     buildsSince(b, l),
     since ? sinceMark(since, 'since') : '', same ? sinceMark(same, 'that day') : '',
     newer?.state === 'not yet' && !newer.closed ? markHtml('later', `Newer: ${besides(l, newer)}, ${isUnclear(newer) ? 'could not be read' : 'not compared yet'}`) : '', l.closed ? closedMark(b, l) : '',
@@ -289,7 +372,7 @@ function compared(d, b, l, i, ui, trend) {
     groups.length ? `<h3>${many(groups.length, 'group')} <span class="muted">What is open stands first in each.</span></h3><div class="gs">${groups.map((g) => {
       const own = inRow(g.items);
       const past = again.past.filter((x) => x.group === g.name);
-      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, past)} ${countsHtml(own)}${pastMark(past.length)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
+      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, past)} ${countsHtml(own)}${pastMark(past.length)}${needMark(d, b, g.items)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
     }).join('')}</div>` : '',
     https(l.url) ? `<p class="muted">${out(l.url, 'Open the list')}</p>` : '',
   ].join('');
