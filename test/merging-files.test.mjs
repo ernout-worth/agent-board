@@ -23,7 +23,7 @@ const rules = (files, over = {}) => {
 
 /** One file of each group on the list, and for a name that is the start of test files, one of those. */
 const GROUPS = [
-  'src/merging-files.mjs', 'src/actions.mjs', 'src/merge-facts.mjs', 'src/board.mjs', 'src/merge-order.mjs', 'src/priority.mjs', 'public/review.js', 'src/releases.mjs', 'src/release-round.mjs',
+  'src/merging-files.mjs', 'src/actions.mjs', 'src/merge-facts.mjs', 'src/board.mjs', 'public/review.js', 'src/release-round.mjs',
   'src/post-check.mjs', 'team/roles/reviewer.md', 'team/settings.json', 'package-lock.json', '.npmrc', 'test/no-github.mjs',
   'test/auto-merge-run.test.mjs', 'test/release-switch-server.test.mjs',
 ];
@@ -39,7 +39,7 @@ test('a pull request with a file of each group on the list waits, and its reason
 });
 
 test('a screen, a style, a document or a file that nearly every ticket changes is not held for the rules for merging', () => {
-  assert.equal(rules(['public/ticket.js', 'public/style.css', 'docs/map/AB-1.md', 'README.md', 'src/project.mjs', 'server.mjs', 'team.mjs', 'src/team.mjs', 'public/decision.js', 'src/actions.mjs.orig']), undefined);
+  assert.equal(rules(['public/ticket.js', 'public/style.css', 'docs/map/AB-1.md', 'README.md', 'src/project.mjs', 'server.mjs', 'team.mjs', 'src/team.mjs', 'public/decision.js', 'src/priority.mjs', 'test/priority.test.mjs', 'src/merge-order.mjs', 'src/local.mjs', 'src/actions.mjs.orig']), undefined);
   // The list is that of the board's own folder.
   assert.equal(rules(['src/actions.mjs'], { own: false }), undefined);
 });
