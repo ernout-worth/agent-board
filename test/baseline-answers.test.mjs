@@ -550,3 +550,13 @@ test('the lines land under their own questions, and nothing else in the file cha
   assert.deepEqual([other.gone, other.written], [['A1', 'A1'], []]);
   assert.equal(other.text, text.replaceAll('Who may join?', 'Who may stay?'));
 });
+
+test('the request, the issue and the start text are made of what `linesToSend` gives, and of no record', async () => {
+  const read = (name) => readFile(new URL(`../${name}`, import.meta.url), 'utf8');
+  for (const name of ['src/requests.mjs', 'src/request-issue.mjs', 'src/team.mjs']) assert.doesNotMatch(await read(name), /readBaselineAnswers|baseline-answers\.mjs|answersOf\(model/, name);
+  const sending = /export async function sendClick[^]*?\n}\n/.exec(await read('src/baseline-answers.mjs'))[0];
+  assert.deepEqual(sending.match(/(?:const )?\blines = [^\n]+/g), ['const lines = linesToSend(model, records, out);']);
+  // The records are read for the lines, and written when the repository is public. Nothing of them goes into the request.
+  const request = /let request = \{[^\n]+/.exec(sending)[0];
+  assert.doesNotMatch(request, /records|record\b|\.words|body/);
+});
