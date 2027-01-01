@@ -643,6 +643,10 @@ test('nothing is asked on what was saved before the board started', async (t) =>
   assert.ok(page.baselines.text, 'the saved reading is shown');
   assert.equal(page.baselines.trends, undefined);
   assert.deepEqual(await questions(first.fake), before);
+  // Gone before the test ends: `board` then removes the stand-in, and a server that still runs asks the next `gh` on PATH.
+  const ended = new Promise((resolve) => server.once('exit', resolve));
+  server.kill();
+  await ended;
 });
 
 test('the texts are asked by their ids, and one that GitHub does not have is left out', async (t) => {
