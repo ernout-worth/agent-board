@@ -17,15 +17,16 @@ const close = () => {
 };
 
 /** Send the request. The server looks at the documents again on fresh GitHub data. */
-async function send({ tab, path, version, decision, line, risk, measure, focus }, text) {
+async function send({ tab, path, version, decision, line, risk, measure, baseline, edition, codes, focus }, text) {
   if (draft.busy) return;
   Object.assign(draft, { text, error: null, busy: true });
   render();
   const said = decision != null ? `req-said-${decision}` : 'req-said';
-  // A decision of the map is named by its number and its line; a document by its path and version; a measure by its attack and its words.
-  const about = measure != null ? { risk: Number(risk), measure, version } : decision != null ? { decision, line } : { path, version };
+  // A decision of the map is named by its number and its line; a document by its path and version; a measure by its attack and its words;
+  // items of a baseline by the baseline and their codes.
+  const about = codes != null ? { baseline, edition: edition || null, codes: codes.split(','), version } : measure != null ? { risk: Number(risk), measure, version } : decision != null ? { decision, line } : { path, version };
   try {
-    const res = await fetch(`/api/projects/${state.data.id}/requests`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: draft.kind, tab, ...about, text: draft.text }) });
+    const res = await fetch(`/api/projects/${state.data.id}/requests`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: draft.kind, tab: tab ?? 'security', ...about, text: draft.text }) });
     if (!res.ok) throw new Error(await res.text());
     $('said').textContent = (await res.json()).message;
     draft = null;
@@ -33,12 +34,14 @@ async function send({ tab, path, version, decision, line, risk, measure, focus }
     draft.busy = false;
     draft.error = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
   }
-  await load();
+  // A refused check is said where it was asked, also when the next reading hides the whole block: so no reading now.
+  if (codes == null || !draft) await load();
   render();
   // A short version has no form and a card no line about it: the keyboard goes back to the button, or on to the card it was on.
   const card = () => [...$('view').querySelectorAll('.rule strong a')].find((a) => a.getAttribute('href').endsWith(`/${encodeURIComponent(path.split('/').pop())}`));
   // After Send the keyboard goes to the line that says what you asked.
-  if (measure != null) $(focus)?.focus();
+  // Items of a baseline: the keyboard stays on their row, or on the heading above them.
+  if (measure != null || codes != null) $(focus)?.focus();
   else if (draft) ($('req-text') ?? $('view').querySelector?.(`[data-req="short"][data-path="${path}"]`))?.focus();
   else ($(said) ?? (path && card()))?.focus();
 }
@@ -48,10 +51,10 @@ $('view').addEventListener('click', (e) => {
   if (!button) return;
   const kind = button.dataset.req;
   if (kind === 'cancel') return draft && close();
-  const { path, decision, risk, measure } = button.dataset;
-  draft = { kind, path, decision, risk, measure, text: '', error: null, busy: false };
-  // A short version and a ticket for a measure are asked for with one click.
-  if (kind === 'short' || kind === 'ticket') return send(button.dataset, '');
+  const { path, decision, risk, measure, focus } = button.dataset;
+  draft = { kind, path, decision, risk, measure, focus, project: state.data.id, text: '', error: null, busy: false };
+  // A short version, a ticket for a measure and checking items again are asked for with one click.
+  if (kind === 'short' || kind === 'ticket' || kind === 'check') return send(button.dataset, '');
   render();
   $('req-text')?.focus();
 });

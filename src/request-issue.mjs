@@ -13,6 +13,9 @@ export const requestTitle = ({ kind, title }) => ideaTitle(`Board request: ${ASK
 const TAB_NAMES = { adr: 'ADR', design: 'Design system', specs: 'Specs' };
 const WHAT = { change: 'What should be different', withdraw: 'Their reason to withdraw it', delete: 'Their reason to delete it' };
 
+/** The text of a file of the project, made safe to put in an issue or a message: no HTML, no code marks, and no name that is told. */
+export const plain = (s) => String(s).replace(/[<>`]/g, '').replace(/@(?=\w)/g, '@\u200b').replace(/\s+/g, ' ').trim();
+
 const blob = (repo, path) => `https://github.com/${repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}`;
 
 /**
@@ -20,6 +23,16 @@ const blob = (repo, path) => `https://github.com/${repo}/blob/HEAD/${path.split(
  * A request on a decision in the specs (`tab: 'specs'`) names the decision and links to docs/map.md, and to the ADR it links to.
  */
 export function requestBody({ repo, request }) {
+  // Names and codes only: what is wrong, and why an item is past, stays in the file.
+  if (request.kind === 'check') {
+    const safe = (s) => plain(s).replace(/#(?=\d)/g, '#\u200b').replace(/[[\]]/g, '');
+    return [
+      'A request from the agent board: check items of a baseline again.',
+      `Baseline: ${safe(request.baseline)}${request.edition ? `, ${safe(request.edition)}` : ''}`,
+      request.items.map((x) => `- ${safe(x.code)} ${safe(x.name)}`).join('\n'),
+      `Comparison: [\`${request.path}\`](${blob(repo, request.path)})`,
+    ].join('\n\n');
+  }
   if (request.kind === 'answer') {
     return [
       'A request from the agent board: answer an open question on the Specs tab.',

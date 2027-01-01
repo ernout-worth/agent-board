@@ -279,7 +279,7 @@ export function securityHtml(d, r, ui, file) {
     : screenHeadHtml('security', d);
   const whole = out(doc.url, 'Open the whole file');
   // Without a risk file that can be read the numbers of the risks are not known, so none is checked against it.
-  const baselines = baselinesOf(d, mode === 'unread' ? null : model.risks);
+  const baselines = baselinesOf(d, mode === 'unread' ? null : model.risks, ui.now);
   const compared = baselinesHtml(d, baselines, ui);
   if (mode === 'unread') return `<div class="docs docs-security">${head}<p class="not-read" role="status">Security could not be read: docs/security.md is too large, or is not text, to show here. ${whole}</p>${compared}</div>`;
 

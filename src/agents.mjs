@@ -25,7 +25,7 @@ const JOB_NAMES = {
 };
 /** Jobs about a brief. A test can be about one too. */
 const ON_BRIEF = ['plan', 'securityPlan', 'design', 'test'];
-const REQUEST_ROLE = { adr: 'architect', specs: 'architect', design: 'designer' };
+const REQUEST_ROLE = { adr: 'architect', specs: 'architect', design: 'designer', security: 'security' };
 
 const cardItem = ({ id, key, name }) => ({ kind: 'ticket', id, key: key ?? null, name });
 /** The one that fits, or null: with two that fit the board does not choose. */

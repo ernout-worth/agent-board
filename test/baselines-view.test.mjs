@@ -40,7 +40,7 @@ const data = (text, over = {}) => ({
   docs: [{ id: 'security', docs: [{ name: 'security.md', path: 'docs/security.md', version: 'v1', url: 'https://github.com/example/shop/blob/main/docs/security.md', text: RISKS }] }],
   baselines: text === null ? null : doc(text), ...over,
 });
-const draw = (d) => securityHtml(d, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, href: (r) => `#/${r.project}/${r.view}` });
+const draw = (d) => securityHtml(d, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, now: Date.parse('2026-03-20T12:00:00'), href: (r) => `#/${r.project}/${r.view}` });
 /** The block alone, without the list of attacks and the row of counts. */
 const block = (d) => /<section class="baselines"[\s\S]*<\/section>/.exec(draw(d))?.[0] ?? '';
 const fact = (d) => /<li[^>]*><b>[^<]*<\/b><span>[^\n]*?security-baselines[^\n]*?<\/li>/.exec(draw(d))?.[0] ?? '';

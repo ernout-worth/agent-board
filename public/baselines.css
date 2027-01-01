@@ -58,6 +58,8 @@
 .baselines .q.cov { background: var(--green-mark); }
 .baselines .q.else { border: 1.5px solid var(--edge); background: linear-gradient(135deg, transparent 42%, var(--edge) 42% 58%, transparent 58%); }
 .baselines .q.na { background: linear-gradient(var(--edge), var(--edge)) center / 8px 2px no-repeat; }
+/* Past its date: a dotted edge around the square, whatever its outcome. The row says how many in words. */
+.baselines .q.due { outline: 1.5px dotted var(--ink); outline-offset: 1px; }
 .baselines .cnt { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .93rem; }
 .baselines .cnt > span { display: inline-flex; gap: .35rem; align-items: center; }
 .baselines .cnt > span > span { display: inline-flex; }
@@ -71,6 +73,10 @@
 .baselines .r .on, .baselines .r .at { font-size: .87rem; color: var(--soft); }
 .baselines .r .on { display: grid; gap: .1rem; }
 .baselines .r .at { text-align: right; }
+.baselines .due-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem 1rem; }
+.baselines .due-head h3 { margin: 0; }
+/* Nothing was asked: in plain ink, amber is only for what waits for you. */
+.baselines .refused { display: block; font-weight: 600; color: var(--ink); }
 .baselines .gs { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 .baselines .g { border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
 .baselines .g > summary { display: grid; grid-template-columns: 1rem 9rem minmax(0, 1fr); gap: .3rem .6rem; padding: .6rem .8rem; border-radius: 8px; align-items: start; }
