@@ -616,6 +616,22 @@ test('ticked, the finished epics stand last and closed; without one there is no 
   assert.equal(box(view_(project({ epics: [epic(11, 'At work')], cards: [card(3, 'building', { epic: 11 })] }))), null);
 });
 
+test('the tick box stands at the top, with the other filters, in Compact and in Cards', () => {
+  for (const folds of [{}, { 'board/cards': true }]) {
+    const [tools, board] = view_(withFinished(), { folds }).split('<div class="board');
+    assert.ok(box(tools), JSON.stringify(folds));
+    assert.equal(box(board), null);
+  }
+});
+
+test('a listed ticket of another repository that is open keeps the epic on the board', () => {
+  const d = withFinished();
+  d.epics[0].groups[0].items = [{ ref: 'example/other#4', state: 'OPEN' }];
+  assert.deepEqual(lanesIn(view_(d)), ['11 open', '10']);
+  d.epics[0].groups[0].items[0].state = 'CLOSED';
+  assert.deepEqual(lanesIn(view_(d)), ['11 open']);
+});
+
 test('with the finished epic chosen, the column Done, a part or "Needs you", its tickets are not hidden', () => {
   const d = withFinished();
   assert.equal(box(view_(d))[2], '1', 'with nothing chosen it is hidden');

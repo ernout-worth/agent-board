@@ -157,8 +157,22 @@ const DONE_LISTED_MS = 2 * 86_400_000;
 /** When the ticket came to Done: its issue closed, or later when its pull request was merged after that. */
 const doneAt = (card) => Math.max(Date.parse(card.movedAt) || 0, Date.parse(card.pr?.mergedAt) || 0);
 
-/** An epic leaves the board when all its tickets are in Done and Done lists none of them any more (AB-339). */
-const isFinished = (lane, now) => Boolean(lane.epic) && lane.cards.every((c) => c.column === 'done' && now - doneAt(c) >= DONE_LISTED_MS);
+/**
+ * The epics that leave Board and Stories (AB-339): all their tickets are in Done and Done lists none of them any more.
+ * A listed ticket that has no card here, such as one of another repository, is done when it is closed.
+ */
+export function finishedEpics(d, now) {
+  const done = (c) => c.column === 'done' && now - doneAt(c) >= DONE_LISTED_MS;
+  const finished = (e) => {
+    const own = d.cards.filter((c) => c.epic === e.number);
+    const listed = e.groups.flatMap((g) => g.items).map((i) => (i.number != null && d.cards.find((c) => c.number === i.number)) || i);
+    return own.length > 0 && own.every(done) && listed.every((x) => (x.column ? done(x) : x.state === 'CLOSED'));
+  };
+  return new Set(d.epics.filter(finished).map((e) => e.number));
+}
+
+/** The tick box that brings them back, at the top of both screens. One choice per project: `board/finished` with the folds. */
+export const finishedBoxHtml = (n, ticked) => (n ? `<p class="filter"><label><input type="checkbox" id="finished-epics"${ticked ? ' checked' : ''}> Show finished epics (${n})</label></p>` : '');
 
 const storiesOf = (e) => new Set(e.groups.flatMap((g) => g.items).map((i) => i.number).filter((n) => n != null));
 const inEpic = (epic) => {
@@ -383,7 +397,8 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const lanes = all.map((l) => ({ ...l, cards: l.cards.filter(wanted) })).filter((l) => l.cards.some((c) => !only || c.column === only.id));
   // With a filter on you asked for what is shown, so nothing is hidden. Is there nothing but finished epics, then they show.
   const forced = Boolean(chosen || needsOn || only || byPart?.name);
-  const finished = forced ? [] : lanes.filter((l) => isFinished(l, now));
+  const done = forced ? new Set() : finishedEpics(d, now);
+  const finished = lanes.filter((l) => done.has(l.epic?.number));
   const boxed = finished.length < lanes.length ? finished : [];
   const ticked = Boolean(folds['board/finished']);
   const rest = lanes.filter((l) => !boxed.includes(l));
@@ -434,9 +449,8 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     : '';
   const nothing = !shown.length && (only || chosen || byPart?.name) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
-  const finishedBox = boxed.length ? `<p class="finished-epics"><label><input type="checkbox" id="finished-epics"${ticked ? ' checked' : ''}> Show finished epics (${boxed.length})</label></p>` : '';
-  return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
+  return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}${finishedBoxHtml(boxed.length, ticked)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
-    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}${finishedBox}</div>
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}</div>
     ${othersHtml(d.others, folds, now)}`;
 }

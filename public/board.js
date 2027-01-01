@@ -1,6 +1,5 @@
 // The tab Board: what is chosen, and the clicks. What it shows is in board-view.js.
 import { positionOf, widens } from './auto-choice.js';
-import { bringIntoView } from './place.js';
 import { $, foldsOf, keeps, load, loadOverview, render, route, spot, state } from './shared.js';
 import { askedMerge, boardViewHtml, openSwitch } from './board-view.js';
 
@@ -177,14 +176,11 @@ $('view').addEventListener('click', (e) => {
   ($(id) ?? $(`column-${dataset.boardAll ?? dataset.boardHidden}`))?.focus();
 });
 $('view').addEventListener('change', (e) => {
-  // "Show finished epics" is kept per project with what is folded.
+  // "Show finished epics", on Board and on Stories, is kept per project with what is folded.
   if (e.target.id === 'finished-epics') {
     localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'board/finished': e.target.checked }));
     render();
-    const box = $('finished-epics');
-    box?.focus();
-    // The epics come and go above the box: it stays in sight.
-    if (box?.getBoundingClientRect) bringIntoView(box);
+    $('finished-epics')?.focus();
     return;
   }
   if (e.target.id !== 'epic') return;
