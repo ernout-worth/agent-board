@@ -130,6 +130,8 @@ test('asked: the box and the items say where it stands, and only a ready compari
 
 test('closed without a merge or left out for a running request: it says so', () => {
   assert.match(box(draw(page({ requests: [asked('closed')] }))), /closed without merging, so nothing changed[\s\S]*Ask to compare again/);
+  // Compared since, for example asked in the chat: the old request says nothing any more.
+  assert.doesNotMatch(box(draw(page({ requests: [asked('closed', { at: '2026-08-01T10:00:00' })] }))), /closed without merging/);
   const items = { n: 1, kind: 'check', baseline: 'Alpha', edition: '1', codes: ['A1'], state: 'new', at: '2026-12-30T10:00:00' };
   const html = draw(page({ requests: [items] }));
   assert.match(box(html), /after the last comparison of Beta, version 1\.<\/p><p class="muted">Alpha, version 1 is left out: it is in a request that still runs\./);

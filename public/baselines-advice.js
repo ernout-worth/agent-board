@@ -51,7 +51,7 @@ const covers = (request, list) => request.lists?.some((l) => l.name === list.nam
  * - `build`: the day of the newest build, `behind` the baselines that were compared before it;
  * - `aside`: { at, until } while the advice is put aside, else null;
  * - `offer`: the baselines the advice is about now, `busy` those of `behind` that a running request holds;
- * - `closed`: the last request for whole baselines ended without a merge.
+ * - `closed`: the last request for whole baselines ended without a merge, and nothing was compared since.
  * `putAside` is { at, compared } as the board keeps it.
  */
 export function adviceOf({ lists = [], releases = null, requests = [], putAside = null }) {
@@ -69,5 +69,5 @@ export function adviceOf({ lists = [], releases = null, requests = [], putAside 
   const aside = until && behind.length && !(builds.days[0] > until) ? { at: put.at, until } : null;
   const busy = behind.filter((l) => running.some((r) => covers(r, l)));
   const offer = whole || aside ? [] : behind.filter((l) => !busy.includes(l));
-  return { builds, since, whole, build: builds?.days[0] ?? null, behind, aside, offer, busy, closed: !whole && last?.state === 'closed', compared: latest };
+  return { builds, since, whole, build: builds?.days[0] ?? null, behind, aside, offer, busy, closed: !whole && last?.state === 'closed' && !(latest > localDay(last.at)), compared: latest };
 }

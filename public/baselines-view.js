@@ -138,7 +138,6 @@ function gapsHtml(d, b) {
   return `<h3>Where the gaps are <span class="count">${b.gaps.length}</span>${said ? ` <span class="muted">· ${said}</span>` : ''}</h3><ul class="gaps">${b.gaps.map((g) => gapHtml(d, b, g)).join('')}</ul>`;
 }
 
-/** The block under the attacks: the baselines, the gaps, and then what does not count any more. */
 /** One of "A", "A and B", "A, B and C". */
 const named = (lists) => {
   const names = lists.map((l) => esc(plain([l.name, editionOf(l)].filter(Boolean).join(', '))));
@@ -218,6 +217,7 @@ function adviceHtml(d, b, ui) {
   return box('A good moment to compare again', null, `<p>A build for production was merged on ${esc(day(a.build))}, after the last comparison of ${of}.${along}</p>${closed}${busy}<p class="advice-buttons">${button('check', 'Ask to compare again', a.offer)} ${button('aside', 'Put aside', null, ' class="quiet"')}</p><p class="muted">A job for the security specialist. It uses tokens and starts only after your click.${costs(d)}</p>`);
 }
 
+/** The block under the attacks: the baselines, the gaps, and then what does not count any more. */
 export function baselinesHtml(d, b, ui) {
   if (!b) return '';
   const { doc, model } = b;
