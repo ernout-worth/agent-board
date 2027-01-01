@@ -8,7 +8,7 @@ import { privateOnly } from './private-only.mjs';
 export const requestBlocks = (isPrivate) => privateOnly(isPrivate, 'request');
 
 /** `Board request: <Change|Withdraw|Delete|Answer> · <title of the decision>`, at most 100 characters, no backticks. */
-export const requestTitle = ({ kind, title }) => ideaTitle(`Board request: ${ASKS[kind].button} · ${String(title).replaceAll('`', '')}`);
+export const requestTitle = ({ kind, title, lists }) => ideaTitle(`Board request: ${lists ? 'Ask to compare again' : ASKS[kind].button} · ${String(title).replaceAll('`', '')}`);
 
 const TAB_NAMES = { adr: 'ADR', design: 'Design system', specs: 'Specs' };
 const WHAT = { change: 'What should be different', withdraw: 'Their reason to withdraw it', delete: 'Their reason to delete it' };
@@ -26,11 +26,13 @@ export function requestBody({ repo, request }) {
   // Names and codes only: what is wrong, and why an item is past, stays in the file.
   if (request.kind === 'check') {
     const safe = (s) => plain(s).replace(/#(?=\d)/g, '#\u200b').replace(/[[\]]/g, '');
+    const file = `Comparison: [\`${request.path}\`](${blob(repo, request.path)})`;
+    if (request.lists) return ['A request from the agent board: compare with baselines again.', request.lists.map((l) => `- ${safe(l.title)}`).join('\n'), file].join('\n\n');
     return [
       'A request from the agent board: check items of a baseline again.',
       `Baseline: ${safe(request.baseline)}${request.edition ? `, ${safe(request.edition)}` : ''}`,
       request.items.map((x) => `- ${safe(x.code)} ${safe(x.name)}`).join('\n'),
-      `Comparison: [\`${request.path}\`](${blob(repo, request.path)})`,
+      file,
     ].join('\n\n');
   }
   if (request.kind === 'answer') {

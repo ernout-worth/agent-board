@@ -39,6 +39,7 @@ import { checkStories, storiesJob } from './src/prototype.mjs';
 import { askCommand, askLines, askRequests } from './src/prototype-asks.mjs';
 import { partsFor } from './src/added-parts.mjs';
 import { reportTold } from './src/refused-reports.mjs';
+import { priorityRequests, tellPriority } from './src/priority.mjs';
 import { refusedReader } from './src/refused-watch.mjs';
 import { codeWatch, endOutright, guardedLooks, waitingReader, watchUntil } from './src/watch-guard.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
@@ -54,6 +55,7 @@ node team.mjs open <project>               where it stands, and what the last le
 node team.mjs status <project>
 node team.mjs next <project> "<what you do next>"   every role asks this before each step (team/pause.md)
 node team.mjs play-taken <project> [time of the Play]   the lead sent every agent on after Play
+node team.mjs priority-told <project> <epic|none>         the lead heard which epic has priority now
 node team.mjs turn [--light] <project> <ticket> -- <command>   runs a test command when it is its turn (team/pause.md)
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard]
 node team.mjs start <architect|designer|security> <project> request <number>
@@ -87,7 +89,7 @@ node team.mjs setup <project> <point> yes|later|no|open   saves your answer; ope
 node team.mjs role <project> <role> on|off  turns a per-project role on or off: security (private repository only), tester (on until off)
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until a report of a reviewer lies refused, or the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, stories of a prototype are chosen, or the board merged by itself
+node team.mjs watch [project]            waits until a report of a reviewer lies refused, or the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, stories of a prototype are chosen, or the board merged by itself, or which epic has priority changes
 node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what the board merged, or did not merge, by itself
 node team.mjs fix-sent <project> <PR number>
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
@@ -219,6 +221,12 @@ async function main() {
       unnoted = ` Your next step could not be noted on the board (${e.code}): name it in your report.`;
     });
     throw new Error(`${pausedText(project.name, pause)}. Do not begin this: save what you have and end your turn. The lead tells you when it goes on.${unnoted}${pause.notice ? ` ${pause.notice}` : ''}`);
+  } else if (command === 'priority-told') {
+    const project = projectOf(rest[0]);
+    // The epic the lead was handed: a choice made since then stays to be told.
+    const epic = rest[1] === 'none' ? null : Number(rest[1]);
+    if (epic !== null && !(Number.isSafeInteger(epic) && epic > 0)) throw new Error('Run the command under "after", as printed.');
+    await tellPriority(here, project.id, epic);
   } else if (command === 'play-taken') {
     const project = projectOf(rest[0]);
     const pause = await readPause(here, project.id);
@@ -545,6 +553,13 @@ async function main() {
       // Read by themselves for their lines: `boardMerges` stops at the first folder that can't be opened.
       async (project) => (lines.push(...(await readMerging(here, project.id)).notices), []),
       async (project) => (lines.push(...(await readOwnTickets(here, project.id)).notices), []),
+      'the priority',
+      // Which epic goes first (AB-209): on this computer only.
+      async (project) => {
+        const { requests, notices } = await priorityRequests(here, project.id);
+        lines.push(...notices);
+        return requests;
+      },
       'what the board merged',
       async (project) => (await boardMerges(project)).requests,
     ];

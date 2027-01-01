@@ -4,6 +4,7 @@
 // an idea (an issue with the label idea, in a private repository only), and your stars (one label on the issue).
 // And the two switches per project, auto-fix and auto-merge: only the user sets them, on the page (src/auto.mjs).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
+// "Put aside" under the advice to compare with the baselines again writes one small file in data/ (src/baselines-aside.mjs).
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
@@ -22,6 +23,8 @@ import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
+import { baselinesJob, putAside, readAside } from './src/baselines-aside.mjs';
+import { checkPriority, noteEnd, removePriority, setPriority } from './src/priority.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
 import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
@@ -284,7 +287,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id), priority: demo.priority(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [], priority: demo.priority(project.id) } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -308,6 +311,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const order = demo ? demo.order : await readOrder(here, project.id);
   // Asked beside the page, and never on a reading from before this start: that may say private of a repository that is public now.
   const trends = history && baselines && !gh.old ? await history.look(project, { isPrivate, security: roleOn(project, 'security'), file: baselines, refresh: force }) : null;
+  // What the advice to compare with the baselines again needs of this computer (AB-311).
+  const advised = baselines && roleOn(project, 'security');
+  const baselinesAside = advised ? (demo ? demo.baselinesAside(project.id) : await readAside(here, project.id, notices)) : null;
+  const strongJob = advised ? await baselinesJob(join(here, 'team', 'settings.json')) : null;
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
   const changes = demo ? { marks: demo.changes(project.id) } : project.repo ? await noteChanges(here, project.id, { fresh: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.docsUnread && !mapUnread), readAt: gh.readAt, docs, map: map?.text, commit: gh.data?.docsCommit }) : { marks: null };
@@ -360,6 +367,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   notices.push(...merging.notices);
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues: yours.issues, prs: yours.prs })));
+  // The choice of priority that has ended is written down, by the same rule: only on a reading that went well (AB-209).
+  if (!demo && gh.data && !gh.old && !(gh.stale ?? gh.error)) await notePriorityEnd(project, board, local.priority).catch((e) => notices.push(`The board can’t write down that the priority ended: ${e.message}`));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
   const { setup: setUp, notice: setupNotice } = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
   if (setupNotice) notices.push(setupNotice);
@@ -432,6 +441,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
     ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
     baselines: trends ? { ...baselines, trends } : baselines,
+    // Only there while the advice was put aside.
+    ...(baselinesAside && { baselinesAside }),
+    baselinesJob: strongJob,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
     releases: await asking.onPage(project, withSwitches(tested.releases, byItself), lastRead(project)),
@@ -545,6 +557,34 @@ function inLine(key, click) {
   const done = (lines.get(key) ?? Promise.resolve()).then(click);
   lines.set(key, done.catch(() => {}));
   return done;
+}
+
+/*
+ * Priority (AB-209): one line per project, so a click and the note that a choice ended never write over each other.
+ */
+const priorityLine = (project, work) => inLine(`${project.id}/priority`, work);
+const notePriorityEnd = (project, board, choice) => priorityLine(project, () => noteEnd(here, project.id, board, choice));
+
+/** One click on "Give priority", "Remove" or "OK": { epic } is the number of an epic, or null for none. */
+async function clickPriority(project, { epic }) {
+  // Read before the line, as a reading can wait in it itself.
+  const board = epic === null ? null : await projectData(project, false, false);
+  return priorityLine(project, async () => {
+    if (epic === null) {
+      if (demo) demo.setPriority(project.id, null);
+      else await removePriority(here, project.id);
+      return { message: 'No epic has priority now.' };
+    }
+    try {
+      if (demo) demo.setPriority(project.id, checkPriority(board, epic).number);
+      else await setPriority(here, project.id, board, epic);
+    } catch (e) {
+      // An error of the disk is not the user's to answer.
+      if (e.code) throw e;
+      throw new Refused(e.message);
+    }
+    return { message: 'The epic has priority now.' };
+  });
 }
 
 // Why the last try for a pull request made no request, per project. Kept here, and on disk for `status`.
@@ -1163,6 +1203,10 @@ const askForChange = (project, body) =>
     create: async (request, isPrivate) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate, request })),
   });
 
+/** A click on "Put aside" under the advice to compare with the baselines again (AB-311). */
+const putBaselinesAside = (project, body) =>
+  putAside({ root: here, project, body, securityRole: roleOn(project, 'security'), load: () => fromGitHub(project, true), ...(demo && { save: (kept) => demo.putBaselinesAside(project.id, kept) }) });
+
 /**
  * A click on the tab Prototype (AB-116). GitHub is read again first, so a story that got a ticket meanwhile is refused.
  * For "Update the stories" (AB-118) Git is asked again, not the answer kept for the page.
@@ -1260,13 +1304,15 @@ const server = createServer(async (req, res) => {
       const typer = idea && projects.find((p) => p.id === idea[1]);
       const ans = /^\/api\/projects\/([\w-]+)\/briefs\/([\w-]+)\/(answer|approve)$/.exec(path);
       const asked = ans && projects.find((p) => p.id === ans[1]);
-      const rq = /^\/api\/projects\/([\w-]+)\/requests$/.exec(path);
+      const rq = /^\/api\/projects\/([\w-]+)\/(requests|baselines-aside)$/.exec(path);
       const wanter = rq && projects.find((p) => p.id === rq[1]);
       const pick = /^\/api\/projects\/([\w-]+)\/choices\/(\d+)\/answer$/.exec(path);
       const picker = pick && projects.find((p) => p.id === pick[1]);
       const sw = /^\/api\/projects\/([\w-]+)\/auto-(fix|merge)$/.exec(path);
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
+      const prio = /^\/api\/projects\/([\w-]+)\/priority$/.exec(path);
+      const ranker = prio && projects.find((p) => p.id === prio[1]);
       const rs = /^\/api\/projects\/([\w-]+)\/release-(switch|now)$/.exec(path);
       const releaser = rs && projects.find((p) => p.id === rs[1]);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
@@ -1276,12 +1322,13 @@ const server = createServer(async (req, res) => {
       const chooser = pt && projects.find((p) => p.id === pt[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser && !ranker) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
         // "Release by itself" and "Release now": the first asks nothing of GitHub, the second one question and one compare.
         if (releaser) return send(res, 200, { message: await (rs[2] === 'now' ? asking.releaseNow : asking.click)(releaser, await readBody(req)) });
+        if (ranker) return send(res, 200, await clickPriority(ranker, await readBody(req)));
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (chooser) return send(res, 200, { message: await clickPrototype(chooser, pt[2], await readBody(req, 12_000)) });
@@ -1289,7 +1336,7 @@ const server = createServer(async (req, res) => {
         if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
         if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
-        if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
+        if (wanter) return send(res, 200, await (rq[2] === 'requests' ? askForChange : putBaselinesAside)(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
         if (asked && ans[3] === 'approve') return send(res, 200, await approveBrief(asked, ans[2]));

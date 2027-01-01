@@ -862,6 +862,8 @@ export function demoProject() {
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
   const picked = new Map(); // choice number -> the answer given on the page
+  // Which epic goes first (AB-209), by project. AGENT_BOARD_DEMO_PRIORITY names another one, 941 for one that is finished.
+  const first = new Map([[SHOP.id, { epic: Number(process.env.AGENT_BOARD_DEMO_PRIORITY ?? 191), at: daysBefore(1) }]]);
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, stars, at }
@@ -885,6 +887,7 @@ export function demoProject() {
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
   // after another 20 seconds it is merged, and the document is as asked.
   const asked = [];
+  const asides = {};
   const age = (r) => Date.now() - Date.parse(r.at);
   const DATE = () => new Date().toISOString().slice(0, 10);
   const edit = (r, text) => {
@@ -1077,6 +1080,11 @@ export function demoProject() {
     }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
+    // "Put aside" on the advice to compare again (AB-311), in memory too.
+    baselinesAside: (id) => asides[id] ?? null,
+    putBaselinesAside: (id, kept) => {
+      asides[id] = kept;
+    },
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 600 + asked.length }),
     requests: () => [...[ASKED_BEFORE, ...ON_DOCS, ALONG, CHECK_BEFORE].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && followed(r) ? { status: 'pr', pr: 700 + r.n } : {}) }))],
@@ -1191,7 +1199,7 @@ export function demoProject() {
         // A small epic that is under way with nothing to review, for the line "Now" of its brief.
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
-        issue(193, 'DEMO-193 · The monthly letter', { labels: ['build', 'status:ready'] }),
+        issue(193, 'DEMO-193 · The monthly letter', { labels: ['build', 'status:ready'], body: '**Depends on:** #5' }),
       ].map(decided).concat(issue(871, 'Please add a shopping list I can share', { author: 'invented-visitor', labels: [], createdAt: hours(30) }), shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: ['idea', ...(t.kind === 'idea' ? [] : [`kind:${t.kind}`]), ...(t.stars ? [`stars:${t.stars}`] : []), ...(Date.now() - t.at > 20_000 ? ['epic:8'] : [])], body: t.part ? `**Part:** ${t.part}\n\n${t.text}` : t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
@@ -1261,6 +1269,8 @@ export function demoProject() {
     // Three invented choices of the lead, as `node team.mjs ask` keeps them (AGENT_BOARD_DEMO_CHOICES=0 for none). The first was asked in the invented waiting chat,
     // so that chat has no row of its own. The third is answered and the lead has not handled it yet, so it is under "With the lead".
     answerChoice: (n, a) => picked.set(n, a),
+    priority: (id) => first.get(id) ?? null,
+    setPriority: (id, epic) => (epic === null ? first.delete(id) : first.set(id, { epic, at: new Date().toISOString() })),
     choices: () => (process.env.AGENT_BOARD_DEMO_CHOICES === '0' ? [] : [
       { n: 1, at: new Date(now - 25 * 60e3).toISOString(), chat: 'local_chat1', text: '- **Which payment provider should the shop start with?** Both work with the checkout we have.\n  - Advies: The one with a Dutch bank\n    - Customers know it and trust it.\n  - The cheaper one\n    - Lower fee per payment.' },
       { n: 2, at: new Date(now - 4 * 3600e3).toISOString(), chat: null, text: '- **May DEMO-9 start now?** It shares one file with DEMO-5, which is still in review.\n  - Advies: Yes, start it\n  - Wait until DEMO-5 is merged\n  - Not this week\n    - Leave it in Ready.' },

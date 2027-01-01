@@ -3,7 +3,7 @@
 // function gets its data. An order only places pull requests and adds holds; it never takes one away.
 //
 // `items` are all open pull requests of one project, one each, also when several tickets share one:
-// { pr, ref, tickets: [their numbers], waiting: [numbers of the tickets that wait for them], since: when it began to wait, or null }.
+// { pr, ref, priority: one of its tickets has priority (AB-209), tickets: [their numbers], waiting: [numbers of the tickets that wait for them], since: when it began to wait, or null }.
 // `waits` are pairs { pr, on }: `pr` waits until `on` is merged (`advicePairs` in src/waits.mjs gives them of the advice).
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -131,10 +131,12 @@ const mostHeldUp = (item, behind) => {
   for (const own of item.tickets ?? []) tickets.delete(own);
   return -tickets.size;
 };
+// What the user gave priority goes first (AB-209), and so does what has to be merged before it.
+const hasPriority = (item, behind) => (behind.some((other) => other.priority) ? 0 : 1);
 const longestWaiting = (item) => item.since ?? Number.MAX_SAFE_INTEGER;
 const lowestTicket = (item) => Math.min(Number.MAX_SAFE_INTEGER, ...(item.tickets ?? []));
 const lowestPr = (item) => item.pr;
-const STEPS = [mostHeldUp, longestWaiting, lowestTicket, lowestPr];
+const STEPS = [hasPriority, mostHeldUp, longestWaiting, lowestTicket, lowestPr];
 
 const compare = (a, b) => {
   const at = a.findIndex((value, i) => value !== b[i]);
@@ -216,6 +218,7 @@ export function itemsOf(cards) {
     if (!isOpen(card.pr)) continue;
     const item = of(card.pr.number);
     item.cards.push(card);
+    if (card.priority) item.priority = true;
     if (card.number != null) item.tickets.push(card.number);
     item.waiting.push(...(card.heldUpBy ?? []));
     if (card.report?.createdAt) item.since = reviewedAt(card);

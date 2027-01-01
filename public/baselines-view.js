@@ -4,10 +4,12 @@
 import { baselineHtml, baselineId, day, editionOf, foldOf, isUnclear, listed, many, markOf, out, outcomesHtml, plain, riskLink, ticketLink } from './baseline-row.js';
 import { trendFoldHtml, trendSideHtml } from './baselines-trend.js';
 import { parseBaselines } from './baselines.js';
+import { adviceOf } from './baselines-advice.js';
 import { againOf, localDay } from './baselines-again.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { measureState } from './security.js';
+import { href } from './shared.js';
 
 /**
  * What the block and the row of counts are drawn from. Null where there is neither: without the security specialist, or
@@ -29,7 +31,8 @@ export function baselinesOf(d, risks, now = Date.now()) {
   const writers = new Set(model?.lists.filter((l) => l.state === 'compared').map((l) => l.by));
   // Only those of the text that is shown: the places in the file would not be the same in another one.
   const trends = doc?.trends && doc.trends.version === doc.version ? doc.trends.lists : [];
-  return { doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks, today: localDay(now) };
+  const advice = adviceOf({ lists: model?.lists, releases: d.releases, requests: d.requests, putAside: d.baselinesAside });
+  return { advice, doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks, today: localDay(now) };
 }
 
 /** What is not compared yet, in a sentence for each newer edition and one for the rest. */
@@ -135,6 +138,89 @@ function gapsHtml(d, b) {
   return `<h3>Where the gaps are <span class="count">${b.gaps.length}</span>${said ? ` <span class="muted">· ${said}</span>` : ''}</h3><ul class="gaps">${b.gaps.map((g) => gapHtml(d, b, g)).join('')}</ul>`;
 }
 
+/** One of "A", "A and B", "A, B and C". */
+const named = (lists) => {
+  const names = lists.map((l) => esc(plain([l.name, editionOf(l)].filter(Boolean).join(', '))));
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+};
+
+/** Where the request for whole baselines stands: the word beside it, the head and what is said. */
+const ASKED = {
+  new: ['turn', 'Asked', 'You asked to compare again', (r) => `Asked on ${esc(day(localDay(r.at)))}. The lead starts the security specialist. Until the answer is there, everything below stays as it was.`],
+  taken: ['making', 'Being compared', 'The comparison is under way', () => 'The security specialist is at work. Everything below is still the comparison of before.'],
+  pr: ['you', 'Waits for you', 'The new comparison is ready', (r) => `It is in ${r.pr ? (r.pr.url ? out(r.pr.url, `PR #${esc(r.pr.number)}`) : `PR #${esc(r.pr.number)}`) : 'a pull request'}. It counts once you merge it, and then the trend shows what changed.`],
+};
+
+const adviceButton = (version, ui, kind, words, lists, cls = '') => `<button type="button"${cls} data-req="${kind}"${lists ? ` data-baselines="${esc(JSON.stringify(lists.map((l) => ({ name: l.name, edition: l.edition }))))}"` : ''} data-version="${esc(version)}" data-focus="advice"${ui.req?.busy ? ' disabled' : ''}>${words}</button>`;
+
+/** Why the last click under the advice was refused, only in its own project. */
+function refusedHtml(d, ui) {
+  const mine = ['check', 'aside'].includes(ui.req?.kind) && ui.req.focus === 'advice' && (ui.req.project ?? d.id) === d.id;
+  return mine && ui.req.error ? `<span class="refused" role="alert">${esc(ui.req.error)}</span>` : '';
+}
+
+const costs = (d) => (d.baselinesJob?.strong ? ' It runs on a stronger model and costs more.' : '');
+
+/** What the card on Releases says of a running comparison: its mark and its words. Nothing on that screen is amber. */
+const ON_RELEASES = {
+  new: ['turn', 'Asked', (r) => `You asked on ${esc(day(localDay(r.at)))} to compare again.`],
+  taken: ['making', 'Being compared', () => 'The security specialist is at work.'],
+  pr: ['turn', 'Comparison ready', () => 'The new comparison is in a pull request.'],
+};
+
+/**
+ * The quiet part "Security baselines" on the card of the production environment with the newest build (AB-311): the same
+ * advice as on Security, with the same two buttons. Nothing when there is nothing to advise, and it holds no release up.
+ */
+export function baselinesCellHtml(d, env, ui) {
+  if (!d.securityRole || !d.privateRepo || env.kind !== 'production' || !d.baselines?.text) return '';
+  const a = adviceOf({ lists: parseBaselines(d.baselines.text).lists, releases: d.releases, requests: d.requests, putAside: d.baselinesAside });
+  if (a.builds?.on !== env.name) return '';
+  const refused = refusedHtml(d, ui);
+  if (!a.whole && !a.offer.length && !refused) return '';
+  const see = `<a href="${esc(href({ project: d.id, view: 'security' }))}" data-want-spot="security-baselines">See where they stand</a>`;
+  let body = '';
+  if (a.whole) {
+    const [icon, word, said] = ON_RELEASES[a.whole.state];
+    body = `<p>${markHtml(icon, word)} ${said(a.whole)} ${see}</p>`;
+  } else if (a.offer.length) {
+    body = `<p>Last compared before this build was merged. A good moment to compare again. ${see}</p><p class="advice-buttons">${adviceButton(d.baselines.version, ui, 'check', 'Ask to compare again', a.offer, ' class="quiet"')} ${adviceButton(d.baselines.version, ui, 'aside', 'Put aside', null, ' class="quiet"')}</p><p class="muted">It uses tokens and starts only after your click.${costs(d)}</p>`;
+  }
+  return `<div class="env-cell" id="advice" tabindex="-1"><h3>Security baselines</h3>${body}${refused}</div>`;
+}
+
+/**
+ * Above the baselines, one advice at a time: a good moment to compare again, where your request stands, or that you put it
+ * aside. Nothing starts by itself, and nothing here waits for you except a comparison that is ready.
+ */
+function adviceHtml(d, b, ui) {
+  const a = b.advice;
+  const button = (...of) => adviceButton(b.doc.version, ui, ...of);
+  const refused = refusedHtml(d, ui);
+  const box = (head, mark, body) => `<div class="advice" id="advice" tabindex="-1"><h3>${head}${mark ? ` ${markHtml(...mark)}` : ''}</h3>${body}${refused}</div>`;
+  if (a.whole) {
+    const [icon, word, head, said] = ASKED[a.whole.state];
+    return box(head, [icon, word], `<p>${said(a.whole)}</p>`);
+  }
+  const closed = a.closed ? '<p class="muted">The pull request for your last request was closed without merging, so nothing changed.</p>' : '';
+  const held = a.busy.length ? `${named(a.busy)} ${a.busy.length === 1 ? 'is' : 'are'}` : '';
+  const heldBy = `${a.busy.length === 1 ? 'it is' : 'they are'} in a request that still runs.`;
+  const busy = held ? `<p class="muted">${held} left out: ${heldBy}</p>` : '';
+  if (a.aside) {
+    const free = a.behind.filter((l) => !a.busy.includes(l));
+    return `<div class="advice aside" id="advice" tabindex="-1"><p>You put the advice to compare again aside on ${esc(day(localDay(a.aside.at)))}. It comes back at the first production build after ${esc(day(a.aside.until))}.</p>${free.length ? `<p>${button('check', 'Ask to compare again after all', free, ' class="quiet"')}</p>` : ''}${closed}${busy}${refused}</div>`;
+  }
+  // A refusal stays to be read, also when the reading after it finds no advice.
+  // Everything behind is in a request that runs: no button, and the reason in its place.
+  const why = held ? `${closed}<p class="muted">Nothing to ask now: ${held} in a request that still runs.</p>` : '';
+  if (!a.offer.length) return why || refused ? `<div class="advice aside" id="advice" tabindex="-1">${why}${refused}</div>` : '';
+  const every = a.offer.length === a.since.size;
+  const of = every ? (a.offer.length === 1 ? 'this baseline' : `these ${a.offer.length} baselines`) : named(a.offer);
+  const past = a.offer.reduce((n, l) => n + againOf(l, b.today).past.length, 0);
+  const along = past ? ` The ${many(past, 'item')} to check again ${past === 1 ? 'comes' : 'come'} along.` : '';
+  return box('A good moment to compare again', null, `<p>A build for production was merged on ${esc(day(a.build))}, after the last comparison of ${of}.${along}</p>${closed}${busy}<p class="advice-buttons">${button('check', 'Ask to compare again', a.offer)} ${button('aside', 'Put aside', null, ' class="quiet"')}</p><p class="muted">A job for the security specialist. It uses tokens and starts only after your click.${costs(d)}</p>`);
+}
+
 /** The block under the attacks: the baselines, the gaps, and then what does not count any more. */
 export function baselinesHtml(d, b, ui) {
   if (!b) return '';
@@ -165,5 +251,5 @@ export function baselinesHtml(d, b, ui) {
   // A baseline without items says so itself.
   const none = model.state !== 'compared' && b.items.length ? `<p class="not-read"><strong>${b.used.some(isUnclear) ? 'Not known if it was compared.</strong> No outcome in it could be read.' : 'Not compared yet.</strong> The file has no date, or no item in it was looked at.'} That does not mean all is fine.</p>` : '';
   return block(head, `<p class="source-line">Where ${esc(d.name)} stands next to the lists of what a product like this should have in order. One square is one item of the list. The security specialist compares and the board only shows it: no seal and no score.</p>
-    ${problems}${none}${outcomesHtml(ui)}${list}${b.items.length || b.gaps.length ? gapsHtml(d, b) : ''}${before}`);
+    ${problems}${none}${adviceHtml(d, b, ui)}${outcomesHtml(ui)}${list}${b.items.length || b.gaps.length ? gapsHtml(d, b) : ''}${before}`);
 }

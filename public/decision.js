@@ -282,8 +282,26 @@ export const unsaidMarkHtml = (c) => (c.unsaidMark ? markHtml('later', 'Not clea
 /** A space and the mark, or nothing: behind the name of a ticket on a row. */
 export const unsaidAfterHtml = (c) => (c.unsaidMark ? ` ${unsaidMarkHtml(c)}` : '');
 
+/** Why a ticket goes first (AB-209), in words: on a row, a line and a card. */
+export const priorityTagHtml = (c) => (c.priority ? `<span class="tag priority">${esc(c.priority)}</span>` : '');
+
+/**
+ * What stands at an epic on Home and on Board: the button that gives it priority, or "Priority" with "Remove". While another
+ * epic has it, a click asks first. `ui` is { asking: '<project>/<epic>', failed: { at, why } }.
+ */
+export function priorityButtonHtml(d, epic, { asking = null, failed = null } = {}) {
+  if (!epic?.takesPriority) return '';
+  const n = Number(epic.number);
+  const at = `${d.id}/${n}`;
+  const of = (words) => `<span class="visually-hidden">${words} ${esc(epic.name)}</span>`;
+  const why = failed?.at === at ? `<span class="notice" role="alert">${esc(failed.why)}</span>` : '';
+  if (d.priority?.epic === n) return `<span class="priority-at"><span class="tag priority">Priority</span> <button type="button" class="quiet" id="priority-${n}" data-priority-remove="${n}">Remove${of(' priority from')}</button>${why}</span>`;
+  if (asking === at && d.priority) return `<span class="priority-at" role="group" aria-labelledby="priority-ask"><span id="priority-ask">Give ${esc(epic.name)} priority instead of ${esc(d.priority.name)}?</span> <button type="button" id="priority-yes" data-priority-yes="${n}">OK</button> <button type="button" class="quiet" id="priority-no" data-priority-no="${n}">Cancel</button>${why}</span>`;
+  return `<span class="priority-at"><button type="button" class="quiet" id="priority-${n}" data-priority-give="${n}">Give priority${of(' to')}</button>${why}</span>`;
+}
+
 /** The key and name of a ticket on a row; a bundle names every ticket. */
-export const rowNameHtml = (card) => bundleOf(card).map((c) => `${c.key ? `<span class="key">${esc(c.key)}${flagWordsHtml(c)}</span> ${esc(c.name)}` : `${esc(c.name)}${flagWordsHtml(c)}`}${unsaidAfterHtml(c)}`).join(', ');
+export const rowNameHtml = (card) => bundleOf(card).map((c) => `${c.key ? `<span class="key">${esc(c.key)}${flagWordsHtml(c)}</span> ${esc(c.name)}` : `${esc(c.name)}${flagWordsHtml(c)}`}${unsaidAfterHtml(c)}${c.priority ? ` ${priorityTagHtml(c)}` : ''}`).join(', ');
 
 /** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl, ownUrl } = {}) {
@@ -379,7 +397,8 @@ export const holdsUpText = (card) => (card.holdsUp ? `${card.holdsUp} ticket${ca
 
 /** When the review came in: since then the ticket waits for the user. A report that doesn't say goes last. */
 export const reviewedAt = (card) => Date.parse(card.report?.createdAt || '') || Number.MAX_SAFE_INTEGER;
-const mostHeldUpFirst = (a, b) => (b.holdsUp ?? 0) - (a.holdsUp ?? 0) || reviewedAt(a) - reviewedAt(b);
+// What has priority comes before what holds up the most (AB-209).
+const mostHeldUpFirst = (a, b) => Boolean(b.priority) - Boolean(a.priority) || (b.holdsUp ?? 0) - (a.holdsUp ?? 0) || reviewedAt(a) - reviewedAt(b);
 /** By the one sequence of the pull requests, with the orders of the lead (AB-278): the board gives each card its `place`. */
 export const inSequence = (a, b) => (a.place ?? Number.MAX_SAFE_INTEGER) - (b.place ?? Number.MAX_SAFE_INTEGER) || mostHeldUpFirst(a, b);
 /** "Best after AB-10, before AB-12: the reason", or nothing for a pull request without an order. */

@@ -8,7 +8,7 @@ export const localDay = (time) => {
 };
 
 /** A day this many months and days later. A month that is too short gives its last day. Null past the year 9999. */
-function later(day, months, days = 0) {
+export function laterDay(day, months, days = 0) {
   const [year, month, date] = day.split('-').map(Number);
   const last = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
   const at = new Date(Date.UTC(year, month - 1 + months, Math.min(date, last) + days));
@@ -16,7 +16,7 @@ function later(day, months, days = 0) {
 }
 
 /** The first day a term is past, counting from the day of the last check. */
-export const termDue = (checked, months) => later(checked, months);
+export const termDue = (checked, months) => laterDay(checked, months);
 
 /**
  * When an item has to be checked again, or null when nothing in it says so: `on` is the first day it is past, `term` that day
@@ -26,7 +26,7 @@ export const termDue = (checked, months) => later(checked, months);
 export function dueOf(item, today) {
   if (item.outcome === null || item.outcome === 'not looked at') return null;
   const term = item.term && item.checked ? termDue(item.checked, item.term.months) : null;
-  const ends = item.until ? later(item.until, 0, 1) : null;
+  const ends = item.until ? laterDay(item.until, 0, 1) : null;
   const on = [term, ends].filter(Boolean).sort()[0];
   return on ? { on, term, ends, past: today >= on } : null;
 }
