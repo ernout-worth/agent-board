@@ -3,7 +3,7 @@ import { parseMap } from './map.js';
 import { specQuestionsOf } from './decision.js';
 import { workOf } from './view-work.js';
 import { choiceIn, flowKey, topHtml, viewsHtml } from './specs-views.js';
-import { stepTarget } from './specs-panel.js';
+import { setOf, stepTarget } from './specs-panel.js';
 import { esc, markdown } from './markdown.js';
 import { decisionRequestHtml, requestsOnDecision, requestsOnQuestion } from './request.js';
 import { changedSegHtml, hidesHtml } from './docs.js';
@@ -112,6 +112,13 @@ export function specsHtml(d, r, item, ui) {
   // Where a part runs. The line is only missed when the map says it of other parts.
   const runsOn = (p) => {
     if (p.outside || !map.parts.some((x) => x.runs)) return '';
+    // A part that stands for others says on how many places those are, when they say it (AB-354).
+    const inside = p.runs ? [] : [...setOf(map, p.slug)].filter((slug) => slug !== p.slug).map(part);
+    const placed = inside.filter((x) => x.runs);
+    if (placed.length) {
+      const some = placed.length < inside.length ? `${placed.length} of its ${inside.length} parts` : inside.length === 1 ? 'Its one part' : 'Its parts';
+      return `<p>${some} ${placed.length === 1 ? 'is' : 'are'} on ${plural(new Set(placed.map((x) => x.runs)).size, 'place')}.</p>`;
+    }
     return `<p>Runs on: ${p.runs ? esc(p.runs) : markHtml('later', 'Not known')}</p>`;
   };
 

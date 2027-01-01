@@ -21,7 +21,7 @@ function headHtml(map, c, part, kind, places) {
   const mini = miniHtml(places, c.name, (slug) => (slug === part.slug ? 'd-chosen' : near.has(slug) ? 'd-near' : set.has(slug) ? '' : 'd-calm'), `${part.name} in the whole drawing.`);
   return `<nav class="pm-path" aria-label="Where you are"><button type="button" class="quiet" id="chosen-back" data-specs-go="${esc(whole)}" data-focus="part-${esc(part.slug)}">← The whole product</button>${
     around ? `<span aria-hidden="true">›</span>${c.who(around, `part-up-${around.slug}`)}` : ''}<span aria-hidden="true">›</span><span aria-current="page">${esc(part.name)}</span></nav>
-    <div class="pm-head"><div><p class="muted s-kind">${esc(kind[0].toUpperCase() + kind.slice(1))}${around ? ` in ${esc(around.name)}` : ''}</p><h2 id="chosen-title" tabindex="-1">${esc(part.name)}</h2>${part.about ? `<p>${c.inl(part.about)}</p>` : ''}${c.runsOn(part)}
+    <div class="pm-head"><div><p class="muted s-kind">${esc(kind[0].toUpperCase() + kind.slice(1))}${around ? ` in ${esc(around.name)}` : ''}</p><h2 id="chosen-title" tabindex="-1">${esc(part.name)}</h2>${part.about ? `<p>${c.inl(part.about)}</p>` : ''}${c.view === 'runs' && set.size > 1 && !part.runs ? '' : c.runsOn(part)}
       <p><a class="button quiet" id="chosen-page" href="${c.to(part)}">Open the page of ${esc(part.name)}</a></p></div>
       <button type="button" class="pm-mini" id="chosen-mini" data-specs-go="${esc(whole)}" data-focus="part-${esc(part.slug)}">${mini}<span>Show in the whole drawing</span></button></div>`;
 }

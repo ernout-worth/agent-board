@@ -98,13 +98,16 @@ const LINES = mapOf([flowOf('Order', [1, 2, 3])], [
   part('Lonely', 'place: middle'),
 ]);
 
-test('a part that does no step has a row per line it gives or gets, the step on the other side', () => {
+test('a part that does no step shows each step once, with all its lines of that step', () => {
   const [flow] = flowsOf(page(LINES, { part: 'reader' }));
   assert.equal(flow.does, 'Does no step itself');
-  assert.deepEqual(flow.rows.map((r) => [r.before, seen(r.html.mid), r.after]), [
-    [null, 'Gives Search: a title', 1], [1, 'Gets from Search: what was found', null], [null, 'Gives Search: a card number', 2],
-  ]);
-  assert.match(flow.rows[1].html.before, /<span class="pw-label" aria-hidden="true">At step<\/span>/);
+  // Step 1 is both before and after it: it stands in the part. Step 2 it only gives to.
+  assert.deepEqual(flow.rows.map((r) => [r.before, r.own, r.after]), [[null, [1], null], [null, [], 2]]);
+  assert.match(seen(flow.rows[0].html.mid), /Do 1\. by Search This step goes past Reader\. Gives Search: a title Gets from Search: what was found/);
+  assert.equal(seen(flow.rows[1].html.mid), 'Gives Search: a card number');
+  assert.match(flow.rows[1].html.after, /<span class="pw-label" aria-hidden="true">At step<\/span>/);
+  const [gets] = flowsOf(page(mapOf([flowOf('Order', [1])], [part('Till', 'place: middle'), part('Shop', 'place: middle', 'steps: 1'), part('Cart', 'place: middle', 'to Till: what was picked [1]')]), { part: 'till' }));
+  assert.deepEqual(gets.rows.map((r) => [r.before, r.own, r.after]), [[1, [], null]]);
 });
 
 test('a row names the other end of its line, also when another part does the step', () => {
@@ -113,8 +116,9 @@ test('a row names the other end of its line, also when another part does the ste
     part('Shop', 'place: middle', 'steps: 1'), part('Cart', 'place: middle'), part('Bank', 'place: middle'),
   ]);
   const [flow] = flowsOf(page(map, { part: 'till' }));
-  assert.deepEqual(flow.rows.map((r) => seen(r.html.mid)), ['Gives Bank: the amount', 'Gets from Cart: what was picked']);
-  assert.match(flow.rows[0].html.after, />Shop</);
+  assert.equal(flow.rows.length, 1);
+  assert.match(seen(flow.rows[0].html.mid), /Gives Bank: the amount Gets from Cart: what was picked/);
+  assert.match(flow.rows[0].html.mid, />Shop</);
 });
 
 test('a step with no part and a part in no flow say so', () => {

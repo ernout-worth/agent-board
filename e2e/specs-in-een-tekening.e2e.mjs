@@ -317,3 +317,24 @@ test('in dark mode the five views are dark and their words can be read', async (
     expect(ratio, name).toBeGreaterThan(4.5);
   }
 });
+
+// "Show" behind a line takes you to it (AB-354): wide to its two parts, narrow to the text about it.
+for (const [with_, press] of [['a click', (page, show) => show.click()], ['the keyboard', (page, show) => enterOn(page, show)]]) {
+  test(`with ${with_}, "Show" behind the last line brings the line into view`, async ({ page }) => {
+    await open(page);
+    await page.getByText(/^All \d+ lines in words$/).click();
+    const show = page.getByRole('button', { name: /^Show the line from / }).last();
+    await show.scrollIntoViewIfNeeded();
+    const [, from, to] = /from (.+) to (.+) in the drawing/.exec(await show.textContent());
+    const panel = page.locator('.s-panel');
+    await press(page, show);
+    const title = panel.getByRole('heading');
+    await expect(title).toBeFocused();
+    if (narrow(page)) await expect(panel).toBeInViewport({ ratio: 1 });
+    else for (const name of [from, to]) await expect(block(page, name)).toBeInViewport({ ratio: 1 });
+    // The keyboard is at the text: Tab goes on from there.
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('button', { name: from, exact: true })).toBeFocused();
+    expect(await sideways(page)).toBe(0);
+  });
+}

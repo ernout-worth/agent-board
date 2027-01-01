@@ -126,6 +126,26 @@ const seen = (el) => el && (el.checkVisibility?.() ?? true);
 /** The first of these places that is on the screen gets the keyboard. */
 const focusOn = (...ids) => ids.map((id) => id && $(id)).find(seen)?.focus();
 
+/**
+ * "Show" takes you to the line (AB-354): to its two parts in the drawing or, where no lines are drawn, to the text about
+ * it. The keyboard goes to that text, so a next Tab goes on from there. Less motion asked: a jump, not a slide.
+ */
+function toLine() {
+  const title = $('chosen-title');
+  title?.focus({ preventScroll: true });
+  const panel = title?.closest?.('.s-panel');
+  if (!panel) return;
+  const drawing = $('view').querySelector('.d-svg');
+  const ends = seen(drawing) && drawing ? [...panel.querySelectorAll('[data-choose-part]')].map((b) => $(`part-${b.dataset.choosePart}`)).filter(seen) : [];
+  const boxes = (ends.length ? ends : [panel]).map((el) => el.getBoundingClientRect());
+  const top = Math.min(...boxes.map((b) => b.top));
+  const bottom = Math.max(...boxes.map((b) => b.bottom));
+  if (top >= 0 && bottom <= innerHeight) return;
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  // Both in the middle; too far apart for one screen, the upper one first.
+  scrollBy({ top: bottom - top <= innerHeight ? (top + bottom - innerHeight) / 2 : top - 16, behavior });
+}
+
 /** One choice is one step for Back. `keyboard`: the places the keyboard may go, the first that is there. */
 function go(changes, ...keyboard) {
   const { project } = route();
@@ -246,7 +266,12 @@ $('view').addEventListener('click', (e) => {
   const to = e.target.closest('[data-specs-go]');
   if (to) go(Object.fromEntries([...new URLSearchParams(to.dataset.specsGo)].filter(([key]) => KEYS.includes(key))), to.dataset.focus ?? 'chosen-title');
   const line = e.target.closest('[data-show-line]');
-  if (line) go({ part: undefined, mark: undefined, line: line.dataset.showLine === shown.get(route().project)?.line ? undefined : line.dataset.showLine }, line.id);
+  if (line) {
+    // A second click takes the line away again, and the keyboard stays on the button.
+    const off = line.dataset.showLine === shown.get(route().project)?.line;
+    go({ part: undefined, mark: undefined, line: off ? undefined : line.dataset.showLine }, off ? line.id : null);
+    if (!off) toLine();
+  }
   const nothing = e.target.closest('[data-choose-nothing]');
   if (nothing) go({ mark: undefined, line: undefined });
   const risk = e.target.closest('[data-open-attack]')?.dataset.openAttack;

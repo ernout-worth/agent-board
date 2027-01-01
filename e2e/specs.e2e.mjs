@@ -118,7 +118,8 @@ test('a line in words can be shown in the drawing, with its flow and step in the
   await show.click();
   await expect(panel(page)).toContainText('what was picked');
   await expect(panel(page)).toContainText('Step 1 of 2: Order.');
-  await expect(show).toBeFocused();
+  // The keyboard goes along to the text about the line (AB-354).
+  await expect(panel(page).getByRole('heading')).toBeFocused();
   await expect(page).toHaveURL(/line=cart\.checkout$/);
   // New data draws the page again: the keyboard stays on the button that shows the line, and in the panel.
   let name;

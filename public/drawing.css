@@ -176,11 +176,11 @@ button.pm-mini:hover { background: var(--tag); }
 .pw-name h3 { font-size: 1.05rem; }
 .pw-does { color: var(--soft); font-size: .9rem; }
 .pw-own { display: grid; gap: .45rem; }
-.pw-own li, .pw-card { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: 0 .5rem; align-content: start; }
+.pw-own li, .pw-card, .pw-past { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: 0 .5rem; align-content: start; }
 .pw-own li > div, .pw-own li > div > * { display: block; justify-self: start; }
 .pw-on { background: var(--tag); border-radius: 4px; }
 .pw-card { position: relative; background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: .45rem .65rem; font-size: .9rem; }
-.pw-card > .m-no { grid-row: span 2; grid-column: 1; }
+.pw-card > .m-no, .pw-past > .m-no { grid-row: span 2; grid-column: 1; }
 .pw-by { grid-column: 2; }
 .pw-label { display: none; grid-column: 1 / -1; font-size: .82rem; color: var(--soft); }
 .pw-end { font-size: .9rem; }
