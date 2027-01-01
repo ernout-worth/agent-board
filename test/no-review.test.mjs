@@ -9,7 +9,7 @@ import { autoMergeBlocks, releaseWords, unreviewedBlocks } from '../src/actions.
 import { applyAutoFix } from '../src/auto-fix.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { changeArgs, changeReader, oddModes } from '../src/github.mjs';
-import { MERGING_FILES } from '../src/merging-files.mjs';
+import { isMergingFile, MERGING_FILES } from '../src/merging-files.mjs';
 import { mergedUnreviewedHtml, noReviewHeldHtml, noReviewHtml, ofCommit } from '../public/no-review.js';
 import { waitNote } from '../public/waiting.js';
 import { verdictOf } from '../public/review.js';
@@ -372,6 +372,7 @@ test('a reviewer at work, a refused report and a cut off list hold the word', ()
 });
 
 test('what steers the agents needs a review, whatever the list says', () => {
+  assert.ok(isMergingFile('test/no-review.test.mjs') && isMergingFile('test/no-review-board.test.mjs'), 'auto-merge holds a change to these tests');
   for (const path of ['.clinerules', 'x/.junie/a.md', '.kiro/a', '.roo/a', '.aider.conf.yml', 'QWEN.md', 'docs/SKILL.md', '.claude-plugin/a.json', 'docs/security.md', 'docs/security-baselines.md', 'docs/map.md', 'docs/map/A.md', 'docs/adr/1.md', 'public/no-review.js']) {
     assert.deepEqual(blocks(files(path), {}, { list: [path] }), ['never'], path);
   }
@@ -489,4 +490,36 @@ test('the panel of a ticket that needs a review after all says why', async () =>
   state.data = data;
   const card = board.cards[0];
   assert.match(ticketHtml(card, data, { project: 'demo', view: 'board', item: card.id }), /Needs a review: A review of an earlier commit would not merge it\./);
+});
+
+test('the card asks the change once, has no button when the asking fails, and asks again after the panel was closed', async (t) => {
+  globalThis.document ??= { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const { hooks } = await import('../public/shared.js');
+  const { forgetMissed } = await import('../public/no-review.js');
+  const real = { fetch: globalThis.fetch, render: hooks.render };
+  t.after(() => { globalThis.fetch = real.fetch; hooks.render = real.render; });
+  let answer = () => Promise.reject(new Error('down'));
+  let asked = 0;
+  globalThis.fetch = () => { asked++; return answer(); };
+  hooks.render = () => {};
+  const card = { id: '9', noReview: { why: 'w' }, mergeBlocks: [], pr: ofPull({ number: 9 }) };
+  const draw = () => noReviewHtml(card, { project: 'asked', x: {}, merged: false });
+  const settled = () => new Promise((done) => setTimeout(done, 20));
+  assert.doesNotMatch(draw(), button);
+  await settled();
+  assert.match(draw(), /Read it on GitHub/);
+  assert.doesNotMatch(draw(), button);
+  assert.equal(asked, 1, 'not asked again while the panel is open');
+  answer = async () => ({ ok: false });
+  forgetMissed();
+  draw();
+  await settled();
+  assert.doesNotMatch(draw(), button, 'an answer that is no yes gives no button');
+  answer = async () => ({ ok: true, json: async () => ({ headSha: HEAD, files: [changed()] }) });
+  forgetMissed();
+  draw();
+  await settled();
+  assert.match(draw(), button);
+  assert.equal(asked, 3);
 });

@@ -125,6 +125,25 @@ test('the card says what merging it releases', async (t) => {
   assert.deepEqual((await b.card()).noReview.releases, ['Merging this puts it live on Shop.']);
 });
 
+// The last guard before a merge nobody reviewed: the first answers are good, the ones right before the merge are not.
+for (const [what, now, says] of [
+  ['GitHub gives no change', { failing: '/compare/' }, 'did not give the change of this pull request or the list of the project'],
+  ['GitHub gives no list', { failing: 'conventions' }, 'did not give the change of this pull request or the list of the project'],
+  ['the change comes without its files', { compare: [] }, 'can’t show the whole change'],
+  ['the answer comes without the list', { conventions: null }, 'names no files'],
+]) {
+  test(`nothing merges, and the user reads why, when right before the merge ${what}`, async (t) => {
+    const b = await running(t);
+    await b.lead('5', 'Only the name of the shop.');
+    assert.deepEqual((await b.change()).files.length, 1);
+    await b.fake.set(now);
+    const answer = await b.merge();
+    assert.equal(answer.status, 409, answer.text);
+    assert.ok(answer.text.includes(says), answer.text);
+    assert.deepEqual(await b.merges(), []);
+  });
+}
+
 test('a changed mode or a link is not shown, and nothing merges', async (t) => {
   const diff = `diff --git a/README.md b/README.md\nold mode 100644\nnew mode 100755\n${PATCH}\n`;
   const b = await running(t, { diff });
