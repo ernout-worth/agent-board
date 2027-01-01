@@ -10,8 +10,6 @@ import { prWriter } from './writers.mjs';
 export const MAX_LINES = 30;
 export const MAX_WHY = 300;
 
-const CONVENTIONS = 'docs/conventions.md';
-
 /** One entry of the list: a file, or a folder with or without its slash. No pattern, and nothing that leads elsewhere. */
 const entryOf = (text) => {
   const path = text.replace(/\/$/, '');
@@ -52,20 +50,36 @@ export function noReviewListOf(text) {
 
 const onList = (path, list) => list.some((entry) => path === entry || path.startsWith(`${entry}/`));
 
-/** A file that no list can give away. `own` says the project is the board's own folder, as in `autoMergeBlocks`. */
+/**
+ * The files no list can give away, in any folder: the agreements of the project, what goes live and who has to approve, the
+ * checks, and what steers the agents.
+ */
+const NEVER = [
+  /(^|\/)docs\/(conventions|releases|testing)\.md$/,
+  /(^|\/)codeowners$/,
+  /(^|\/)\.(github|claude|agents|codex|cursor|windsurf)(\/|$)/,
+  /(^|\/)(claude|claude\.local|agents|agents\.override|gemini|contributing)\.md$/,
+  /(^|\/)(\.cursorrules|\.windsurfrules|\.mcp\.json)$/,
+];
+
+/** `own` says the project is the board's own folder, as in `autoMergeBlocks`: there its rules for merging and its team too. */
 const never = (path, own) => {
   const low = path.toLowerCase();
-  return low === CONVENTIONS || low === '.github' || low.startsWith('.github/') || low.split('/').at(-1) === 'codeowners'
-    || (own !== false && [...MERGING_FILES, 'src/no-review.mjs'].includes(low));
+  return NEVER.some((pattern) => pattern.test(low))
+    || (own !== false && (low.startsWith('team/') || [...MERGING_FILES, 'src/no-review.mjs'].some((file) => low === file || low.endsWith(`/${file}`))));
 };
+
+/** Whether a report, about whatever commit, may still hold an important finding that is open. One that can't be read may. */
+const holdsImportant = (report) => !Array.isArray(report.findings) || report.findings.some((f) => !f || typeof f !== 'object' || (f.severity !== 'minor' && f.severity !== 'question' && f.status !== 'resolved'));
 
 /**
  * Why this pull request can't go without a review: [{ id, text }], empty when it can. Pure: everything it goes by is given.
  * `card` is a card of the board with a pull request and `cards` are all of them. `list` is what `noReviewListOf` gave of the
  * main branch, `writers` says whose work it is, `own` that the project is the board's own folder (not given counts as yes),
- * and `unread` that the board could not read something it needs. Whether the change can be shown is `shownChange`.
+ * `unread` that the board could not read something it needs, and `earlier` the reports about this pull request that the card
+ * no longer carries. This holds for the word and for the card; a merge asks `mergeWithoutReviewBlocks` too.
  */
-export function noReviewBlocks(card, { cards = [card], list = [], writers = null, own, unread = false } = {}) {
+export function noReviewBlocks(card, { cards = [card], list = [], writers = null, own, unread = false, earlier = [] } = {}) {
   const { pr } = card;
   const why = [];
   const add = (id, text) => why.push({ id, text });
@@ -79,6 +93,9 @@ export function noReviewBlocks(card, { cards = [card], list = [], writers = null
   if (files.some((f) => never(f, own))) add('never', 'It changes a file that always needs a review.');
   if (!Number.isInteger(pr.additions) || !Number.isInteger(pr.deletions) || pr.additions + pr.deletions > MAX_LINES) add('lines', `It changes more than ${MAX_LINES} lines.`);
   if (pr.filesMoved !== false) add('moved', 'It moves a file.');
+  if (pr.filesWithoutLines !== false) add('no-lines', 'It changes a file that can’t be read line by line.');
+  if (card.reportCurrent) add('reviewed', 'There is a report about the newest commit, and that goes first.');
+  if ([card.report, ...earlier].some((r) => r && r.headSha !== pr.headSha && holdsImportant(r))) add('finding', 'A review of an earlier commit has an important finding that is still open.');
 
   const same = cards.filter((c) => c.pr?.number === pr.number || c.otherPrs?.some((p) => p.number === pr.number));
   const numbers = new Set(same.map((c) => c.number).filter((n) => n != null));
@@ -88,6 +105,17 @@ export function noReviewBlocks(card, { cards = [card], list = [], writers = null
   if (same.some((c) => c.securityReview || c.securityReport || c.securityUnreadable || c.securitySessions?.length)) add('security', 'The security specialist has a part in this one.');
   // The tickets on the board are the user's already (`split`), so only the pull request itself is left to ask about.
   if (!writers || prWriter(pr, writers) !== 'yours') add('writer', "The board can't tell that this is your own work.");
+  return why;
+}
+
+/**
+ * Why it can't be merged without a review at this moment: the limit, then that at least one check really ran and passed, and
+ * that the change can be shown whole. `change` is what `readChange` gave; without it the answer is no.
+ */
+export function mergeWithoutReviewBlocks(card, { change = null, ...facts } = {}) {
+  const why = noReviewBlocks(card, facts);
+  if (!card.pr.checks?.some((c) => c.result === 'SUCCESS')) why.push({ id: 'no-check', text: 'No check ran and passed on this commit.' });
+  if (!shownChange(change, card.pr)) why.push({ id: 'unshown', text: 'The board can’t show the whole change.' });
   return why;
 }
 

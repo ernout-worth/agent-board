@@ -17,7 +17,7 @@ const HEAD = '5'.repeat(40);
 const BASE = 'c'.repeat(40);
 const TEMPLATE = JSON.parse(await readFile(join(here, 'team', 'templates', 'review.json'), 'utf8'));
 const map = (...names) => `# Parts\n\n${names.map((n) => `## ${n}\nDoes its work.\n- place: middle\n`).join('\n')}`;
-const changed = (path) => ({ pageInfo: { hasNextPage: false }, nodes: [{ path, changeType: 'MODIFIED' }] });
+const changed = (path) => ({ pageInfo: { hasNextPage: false }, nodes: [{ path, changeType: 'MODIFIED', additions: 1, deletions: 0 }] });
 
 /** A board of one project with a reviewer that stopped five minutes ago, its report written then too. */
 async function world(t, { files = 'docs/map.md', report = {} } = {}) {

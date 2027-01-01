@@ -641,7 +641,7 @@ const rollup = (n) => `statusCheckRollup{contexts(first:${n}){pageInfo{hasNextPa
     ... on StatusContext{context state targetUrl createdAt}}}}`;
 
 const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles author${WHO} isCrossRepository headRepositoryOwner${WHO}
-  files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
+  files(first:100){pageInfo{hasNextPage} nodes{path changeType additions deletions}}
   closingIssuesReferences(first:20){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}
   commits(last:1){nodes{commit{committedDate ${rollup(50)}}}}`;
 
@@ -697,11 +697,13 @@ const toIssue = (i) => ({
 /**
  * The paths a pull request changes, at most 100. `filesComplete` is false when there are more, or when GitHub did not say.
  * GitHub gives no old path of a file that was moved, so `filesMoved` says there is one: it can come from anywhere.
+ * `filesWithoutLines` says one has no lines added or removed, as a picture has none, or that GitHub did not say.
  */
 const filesOf = (files, changed) => ({
   files: (files?.nodes ?? []).map((f) => f.path),
   filesComplete: files?.pageInfo?.hasNextPage === false && !(files.nodes.length < changed),
   filesMoved: (files?.nodes ?? []).some((f) => f.changeType === 'RENAMED'),
+  filesWithoutLines: (files?.nodes ?? []).some((f) => !(f.additions + f.deletions > 0)),
 });
 
 const checksOf = (commit) => latestChecks((commit?.statusCheckRollup?.contexts.nodes ?? []).map((c) => ({

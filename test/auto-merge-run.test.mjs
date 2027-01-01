@@ -72,7 +72,7 @@ test('an attempt that was cut off becomes merged when GitHub says so, otherwise 
 
 test('the timer leaves what is held: a dependency without a security report, a queue and another branch', async (t) => {
   for (const [change, id] of [
-    [{ isMergeQueueEnabled: true }, 'queue'], [{ baseRefName: 'next' }, 'branch'], [{ files: { pageInfo: { hasNextPage: false }, nodes: [{ path: '.github/x.yml', changeType: 'ADDED' }] } }, 'checks'],
+    [{ isMergeQueueEnabled: true }, 'queue'], [{ baseRefName: 'next' }, 'branch'], [{ files: { pageInfo: { hasNextPage: false }, nodes: [{ path: '.github/x.yml', changeType: 'ADDED', additions: 1, deletions: 0 }] } }, 'checks'],
   ]) {
     const start = ready(5);
     Object.assign(start.prs[0], change);
@@ -82,7 +82,7 @@ test('the timer leaves what is held: a dependency without a security report, a q
   }
   // A dependency, in a project with the role security, while no session of a specialist was ever started.
   const start = ready(5);
-  start.prs[0].files.nodes = [{ path: 'package.json', changeType: 'MODIFIED' }];
+  start.prs[0].files.nodes = [{ path: 'package.json', changeType: 'MODIFIED', additions: 1, deletions: 0 }];
   const b = await running(t, { start, roles: ['security'] });
   await rounds(b, 1);
   const card = await b.card();

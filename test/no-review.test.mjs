@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { MERGING_FILES } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { changeArgs, changeReader } from '../src/github.mjs';
-import { MAX_LINES, MAX_WHY, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, shownChange, wordFor } from '../src/no-review.mjs';
+import { MAX_LINES, MAX_WHY, mergeWithoutReviewBlocks, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, shownChange, wordFor } from '../src/no-review.mjs';
 import { issue, pull } from './demo.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -51,7 +51,7 @@ test('no line, or one the board can’t read, means no file', () => {
 
 // ---------- the limit ----------
 
-const ofPull = (over = {}) => pull(5, 'A-1 · A heading', { closes: [1], headSha: HEAD, files: ['README.md'], changedFiles: 1, additions: 1, deletions: 1, ...over });
+const ofPull = (over = {}) => pull(5, 'A-1 · A heading', { closes: [1], headSha: HEAD, files: ['README.md'], changedFiles: 1, additions: 1, deletions: 1, filesWithoutLines: false, ...over });
 const WRITERS = { viewer: ofPull().author, isPrivate: false, list: [] };
 const cardOf = (over = {}, card = {}) => ({ number: 1, pr: ofPull(over), ...card });
 const blocks = (over, card, facts = {}) => noReviewBlocks(cardOf(over, card), { list: LIST, writers: WRITERS, ...facts }).map((b) => b.id);
@@ -89,6 +89,55 @@ test('never the conventions, .github/ or a file that decides about merging, also
   // In another project those paths are files like any other; the conventions and the checks never are.
   assert.deepEqual(blocks(files('src/auto.mjs'), {}, { list: ['src'], own: false }), []);
   assert.deepEqual(blocks(files('docs/conventions.md'), {}, { list: ['docs'], own: false }), ['never']);
+});
+
+test('a file that says what goes live, who approves or what steers the agents never goes, also when the list names it', () => {
+  const kinds = [
+    'docs/conventions.md', 'docs/releases.md', 'docs/testing.md', 'CODEOWNERS', '.github/CODEOWNERS', 'CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md',
+    'AGENTS.override.md', 'GEMINI.md', 'CONTRIBUTING.md', '.claude/settings.json', '.claude/skills/x/SKILL.md', '.agents/x.md', '.codex/config.toml',
+    '.cursor/rules/x.mdc', '.windsurf/rules.md', '.cursorrules', '.windsurfrules', '.mcp.json', '.github/x.yml',
+  ];
+  for (const kind of kinds) {
+    for (const path of [kind, `shop/${kind}`, kind.toUpperCase()]) assert.deepEqual(blocks(files(path), {}, { list: [path], own: false }), ['never'], path);
+  }
+  for (const path of ['team/roles/coder.md', 'Team/pause.md', ...MERGING_FILES, 'src/no-review.mjs', 'packages/board/SRC/Auto.mjs']) assert.deepEqual(blocks(files(path), {}, { list: [path] }), ['never'], path);
+  const beside = ['docs/releases-notes.md', 'claude.mdx', 'shop/claude-shop.md', 'my.claude/x.md', 'docs/codeowners.md', 'agents/list.md', 'steam/x.md'];
+  assert.deepEqual(blocks(files(...beside), {}, { list: beside }), [], 'just beside them');
+  assert.deepEqual(blocks(files('team/roles/coder.md'), {}, { list: ['team'], own: false }), [], 'another project has its own team/');
+});
+
+test('a file without lines is never allowed', () => {
+  assert.deepEqual(blocks({ filesWithoutLines: true }), ['no-lines']);
+  assert.deepEqual(blocks({ filesWithoutLines: undefined }), ['no-lines']);
+});
+
+test('no report about an earlier commit has an important finding that is still open', () => {
+  const report = (findings, headSha = NEXT) => ({ headSha, findings });
+  const important = { severity: 'important', status: 'open' };
+  assert.deepEqual(blocks({}, { report: report([important]) }), ['finding']);
+  assert.deepEqual(blocks({}, { report: report([{ severity: 'important' }]) }), ['finding'], 'no status is not solved');
+  assert.deepEqual(blocks({}, { report: report([{ severity: 'huge' }]) }), ['finding'], 'a severity the board doesn’t know');
+  assert.deepEqual(blocks({}, { report: report(undefined) }), ['finding'], 'a report the board can’t read');
+  assert.deepEqual(blocks({}, { report: report([null]) }), ['finding']);
+  assert.deepEqual(blocks({}, {}, { earlier: [report([]), report([important])] }), ['finding']);
+  assert.deepEqual(blocks({}, { report: report([{ severity: 'important', status: 'resolved' }, { severity: 'minor', status: 'open' }, { severity: 'question' }]) }), []);
+});
+
+test('a report about the newest commit goes before the word, also past Pre-review', () => {
+  assert.deepEqual(blocks({}, { reportCurrent: true, report: { headSha: HEAD, findings: [] } }), ['reviewed']);
+});
+
+const passed = [{ name: 'test', result: 'SUCCESS' }];
+const merge = (over = {}, change = [changed()], facts = {}) => mergeWithoutReviewBlocks(cardOf({ checks: passed, ...over }), { change, list: LIST, writers: WRITERS, ...facts }).map((b) => b.id);
+
+test('a merge needs a check that ran and passed, and the change shown whole', () => {
+  assert.deepEqual(merge(), []);
+  assert.deepEqual(merge({ checks: [...passed, { name: 'screens', result: 'SKIPPED' }] }), []);
+  for (const checks of [[], undefined, [{ result: 'SKIPPED' }, { result: 'SKIPPED' }], [{ result: 'NEUTRAL' }], [{ result: 'FAILURE' }], [{ result: 'IN_PROGRESS' }]]) assert.deepEqual(merge({ checks }), ['no-check'], JSON.stringify(checks));
+  assert.deepEqual(merge({}, null), ['unshown']);
+  assert.deepEqual(merge({}, [changed({ patch: undefined })]), ['unshown']);
+  assert.deepEqual(mergeWithoutReviewBlocks(cardOf({ checks: passed }), { list: LIST, writers: WRITERS }).map((b) => b.id), ['unshown'], 'not asked is not shown');
+  assert.deepEqual(merge({}, [changed()], { list: [] }), ['list'], 'and the limit holds');
 });
 
 test('the ticket isn’t sensitive or large, and never was', () => {
@@ -229,6 +278,7 @@ test('without a word, a list or room in the limit the card stays where it was', 
     ['a sensitive ticket', built({}, { body: '**Sensitive:** yes, rights' })],
     ['a ticket that was sensitive', built({ memory: { 1: { sensitive: 'rights' } } })],
     ['too many lines', built({}, { pr: { additions: MAX_LINES + 1 } })],
+    ['an open important finding on an earlier commit', built({ reports: { 5: { headSha: NEXT, createdAt: '2026-01-01T00:00:00Z', summary: 'S', findings: [{ severity: 'important', status: 'open', title: 'T' }] } } })],
   ]) {
     assert.equal(card.column, 'prereview', what);
     assert.equal(card.noReview, undefined, what);
