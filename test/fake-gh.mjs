@@ -265,8 +265,9 @@ export async function answer(stateFile, logFile) {
     };
     return give(q, { rateLimit, repository: { object: (args) => blob(vars[/\$(b\d+)/.exec(args)[1]]) } });
   }
-  if (q.includes('object(expression')) {
-    const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
+  const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
+  // The one question before a release is asked (AB-314) asks the document along, and is answered below.
+  if (q.includes('object(expression') && !q.includes('history(path')) {
     const mapFolder = s.folder && { entries: Object.entries(s.folder).map(([name, x]) => ({ name, type: 'blob', object: { oid: `o-${name}-${x.length}`, isBinary: false, isTruncated: false, ...(typeof x === 'string' ? { text: x } : x) } })) };
     const baselines = q.includes('HEAD:docs/security-baselines.md') && s.baselines != null ? { oid: 'b1', byteSize: s.baselines.length, isBinary: false, isTruncated: false, text: s.baselines } : null;
     const conventions = q.includes('HEAD:docs/conventions.md') && s.conventions != null ? { oid: 'c1', byteSize: s.conventions.length, isBinary: false, isTruncated: false, text: s.conventions } : null;
@@ -277,7 +278,8 @@ export async function answer(stateFile, logFile) {
     const docsRef = q.includes('docsRef:') && s.docsDay ? onlyAsked(`{${q.slice(q.indexOf('docsRef:'))}`, { defaultBranchRef: { target: { committedDate: s.docsDay, history: { nodes: [{ committedDate: s.docsDay }] } } } }).docsRef : null;
     return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(adr && { adr }), ...(docsRef && { docsRef }), ...(testdoc && { testdoc }), ...(security && { security }), ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
   }
-  if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
+  // The one question before a release is asked (AB-314) asks the checks too, and gets the whole repository below.
+  if (q.includes('history(path') && !q.includes('statusCheckRollup')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
   if (s.slowPull && q.includes('pullRequest(number:$n)')) await new Promise((r) => setTimeout(r, s.slowPull));
   const connection = (items) => (args) => {
@@ -293,12 +295,14 @@ export async function answer(stateFile, logFile) {
   const one = () => s.issues.find((i) => String(i.number) === vars.n);
   const repository = {
     isPrivate: s.isPrivate,
-    defaultBranchRef: { name: 'main', target: onMain(s.main) },
+    defaultBranchRef: { name: 'main', target: onMain(s.main) && { oid: s.head, history: { nodes: s.history, pageInfo: { hasNextPage: false } }, ...onMain(s.main) } },
     issues: connection(s.issues),
     pullRequests: connection(s.prs),
     pullRequest: () => s.prs.find((p) => String(p.number) === vars.n),
     issue: () => (one() || s.fresh?.[vars.n] ? { ...one(), ...s.fresh?.[vars.n] } : null),
     deployments: releasesOf(s.deployments),
+    // The releases document, asked along before a release is asked.
+    object: () => releases,
   };
   await give(q, { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, viewer: s.viewer === undefined ? OWNER : s.viewer, repository });
 }

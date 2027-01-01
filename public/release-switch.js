@@ -1,7 +1,7 @@
 // The block "By itself" on the card of an environment on Releases (AB-313): the switch "Release by itself" with its time,
 // the question before it goes on, and why there is no switch. The server decides who can have it (src/release-switches.mjs).
 import { esc } from './markdown.js';
-import { partId as idOf } from './release-block.js';
+import { partId as idOf, releaseNowHtml } from './release-block.js';
 import { count } from './releases-view.js';
 import { $, keeps, load, render, route, sinceText, state } from './shared.js';
 
@@ -13,8 +13,6 @@ export const switchState = (project) => (chosen.project === project ? chosen : {
 keeps(() => Boolean(chosen.asking || chosen.editing || chosen.busy));
 
 const hhmm = (date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-/** The next moment in words: it is today or tomorrow. */
-const nextWords = (next, now) => `${new Date(next).toDateString() === new Date(now).toDateString() ? 'today' : 'tomorrow'} at ${hhmm(new Date(next))}`;
 /** What a typed time means for today, or that it is not a time. */
 export function timeHint(typed, now = Date.now()) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(typed)) return 'The time of this computer. Write it as 07:00.';
@@ -92,7 +90,8 @@ export function releaseSwitchHtml(env, ui, now = Date.now()) {
   const time = editing
     ? `<p><label>Every day at ${timeInput(name, typed, off)}</label> ${button(name, 'save', 'Save', 'save', '', off)} ${button(name, 'keep', 'Cancel', 'keep', 'quiet', off)}</p><p class="muted" id="${esc(idOf(name, 'hint'))}">${esc(timeHint(typed, now))}</p>`
     : `<p>Every day at <strong>${esc(auto.at)}</strong> ${button(name, 'change', 'Change the time', 'change', 'link-like', off)}</p>`;
-  const next = auto.next && !editing ? `<p>Next: ${esc(nextWords(auto.next, now))}, with what is new by then.${auto.waits ? ` ${count(auto.waits, 'ticket')} ${auto.waits === 1 ? 'waits' : 'wait'} now.` : ''}</p>` : '';
+  // Why nothing is asked, or what comes next, and the button "Release now" (AB-314).
+  const next = env.byNow && !editing ? releaseNowHtml(name, env.byNow, { now, busy: Boolean(ui.busy) }) : '';
   return block(`${head}${time}${next}<p class="muted">A brake against mistakes, not a lock.</p>${notices}`);
 }
 
@@ -109,7 +108,7 @@ const choose = (next, env, part) => {
 };
 
 /** Sends one click to the server and reads the page again. `focus` is the part that gets the keyboard back. */
-async function send(env, body, focus = 'switch') {
+async function send(env, body, focus = 'switch', to = 'switch') {
   const { project } = route();
   // "OK" of a notice sends "off" too, to a switch that is off already: that is no turning off.
   const turnsOff = body.on === false && Boolean(envOf(env)?.auto.on);
@@ -118,7 +117,7 @@ async function send(env, body, focus = 'switch') {
   let failed = null;
   let message = '';
   try {
-    const res = await fetch(`/api/projects/${project}/release-switch`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ environment: env, ...body }) });
+    const res = await fetch(`/api/projects/${project}/release-${to}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ environment: env, ...body }) });
     if (!res.ok) throw new Error(await res.text());
     message = (await res.json()).message;
   } catch (e) {
@@ -132,6 +131,8 @@ async function send(env, body, focus = 'switch') {
   const said = !failed && turnsOff ? { env, going: envOf(env)?.report?.release?.state === 'going' } : null;
   chosen = { project, ...blank(), ...kept, said, error: failed ? { env, text: failed } : null };
   draw(env, focus);
+  // A button that is held now takes no focus: then the switch gets it.
+  if (document.activeElement !== $(idOf(env, focus))) $(idOf(env, 'switch'))?.focus();
   if (message && $('said')) $('said').textContent = message;
 }
 
@@ -147,6 +148,7 @@ export function releaseSwitchClick(e) {
   if (!auto) return;
   // The focus on the question can move the page, so that "Turn on" comes under the pointer: a double click answers nothing.
   if (rs === 'yes' && e.detail > 1) return;
+  if (rs === 'release') return send(env, {}, 'release', 'now');
   if (rs === 'switch') return auto.on ? send(env, { on: false }) : choose({ asking: env }, env, 'ask');
   if (rs === 'no') return choose({}, env, 'switch');
   if (rs === 'yes') return send(env, { on: true, at: timeOf(env) });

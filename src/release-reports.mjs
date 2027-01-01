@@ -15,9 +15,14 @@ const STATUSES = 10;
  * `first`.
  */
 export function releaseReportsQuery(environments) {
+  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${deploymentParts(environments)}}}`;
+}
+
+/** What is asked of a repository for these environments: their deployments, as `d<index>`. */
+export function deploymentParts(environments) {
   const said = 'state description createdAt logUrl';
   const part = (e, i) => `d${i}:deployments(environments:[${JSON.stringify(e.name)}],last:${RELEASES}){nodes{databaseId createdAt commitOid description environment statuses(first:${STATUSES}){nodes{${said}}} latestStatus{${said}}}}`;
-  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${environments.map(part).join(' ')}}}`;
+  return environments.map(part).join(' ');
 }
 
 /**
@@ -190,7 +195,7 @@ export const reportCompares = (known, environments, prs) =>
   });
 
 /** The tickets among the commits of a compare, as `withTickets` gives them for what is in no build yet. */
-function ticketsAlong(env, compare, board) {
+export function ticketsAlong(env, compare, board) {
   if (!compare) return { failed: true };
   // The release goes back to an earlier commit: nothing new goes along.
   if (compare.status === 'behind') return { back: true };

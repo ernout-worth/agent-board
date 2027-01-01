@@ -30,11 +30,15 @@ test('picture 2: the question, with the words of the sketch, and the keyboard go
 });
 
 test('picture 3: on since when, the time, the next moment and what waits', () => {
-  const h = html(on);
+  const byNow = (more = {}) => ({ hold: null, at: '07:00', next: on.next, reports: true, checks: 'pass', waits: 8, ...more });
+  const card = (view, ui = {}) => releaseSwitchHtml({ ...env(on), byNow: view }, { ...idle, ...ui }, now);
+  const h = card(byNow());
   assert.match(h, /aria-pressed="true">Release by itself: on since 14:00</);
-  assert.match(text(h), /Every day at 07:00 Change the time Next: tomorrow at 07:00, with what is new by then\. 8 tickets wait now\. A brake against mistakes, not a lock\./);
-  assert.match(text(html({ ...on, next: new Date(2026, 4, 4, 18, 0).toISOString() })), /Next: today at 18:00/);
-  assert.doesNotMatch(html({ ...on, next: undefined }), /Next:/);
+  assert.match(text(h), /Every day at 07:00 Change the time Next: tomorrow at 07:00, with what is new by then\. 8 tickets wait now\. Release now A brake against mistakes, not a lock\./);
+  assert.match(text(card(byNow({ next: new Date(2026, 4, 4, 18, 0).toISOString() }))), /Next: today at 18:00/);
+  assert.doesNotMatch(card(byNow(), { editing: 'test' }), /Next:|Release now/, 'not while the time is changed');
+  assert.match(card(byNow(), { busy: 'test' }), /data-rs="release"[^>]*disabled/);
+  assert.doesNotMatch(html(on), /Release now/, 'nothing where the board says nothing of it');
 });
 
 test('picture 4: changing the time says whether today has passed', () => {

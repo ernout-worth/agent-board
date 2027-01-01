@@ -1,7 +1,7 @@
 // What was merged under the path of an environment, for the tab Releases. Pure functions: github.mjs asks GitHub, the page draws.
 // The board sees when something was merged under a path, never whether it runs there.
 import { keysInTitle } from './board.mjs';
-import { docsQuery, readDocs } from './docs.mjs';
+import { docsQuery, readDocs, tabPart } from './docs.mjs';
 
 export const RELEASES_TAB = { id: 'releases', name: 'Releases', path: 'docs/releases.md' };
 
@@ -121,8 +121,13 @@ function itemsOf(text) {
 
 /** The one GraphQL question for the environments `askedEnvironments` gives (each with its `i`), with a part of its own for each: the commits that changed that path, with their merged pull request. Only a question, never a mutation. */
 export function releasesQuery(envs) {
+  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name target{... on Commit{oid ${historyParts(envs)}}}}}}`;
+}
+
+/** What is asked of a commit for the environments with a path: the commits that changed it, as `e<index>`. */
+export function historyParts(envs) {
   const part = (e) => `e${e.i}:history(path:${JSON.stringify(e.path)},first:${HISTORY}){pageInfo{hasNextPage} nodes{oid committedDate messageHeadline associatedPullRequests(first:5){nodes{number title url body state mergedAt mergeCommit{oid}}}}}`;
-  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name target{... on Commit{oid ${envs.map(part).join(' ')}}}}}}`;
+  return envs.map(part).join(' ');
 }
 
 /** The commit named by the line `Built from: <commit>` in the text of a pull request, or null. */
@@ -184,6 +189,8 @@ export function askedEnvironments(text) {
 
 /** The documents question for the releases document, and what to make of its answer: the document, or null. */
 export const releasesDocQuery = () => docsQuery([RELEASES_TAB]);
+/** The document as a part of another question about the repository. */
+export const releasesDocPart = () => tabPart(RELEASES_TAB);
 export const releasesDocOf = (repository, repo) => {
   const tab = readDocs(repository, repo, [RELEASES_TAB])[0];
   return tab ? { ...tab.docs[0], branch: repository?.defaultBranchRef?.name } : null;

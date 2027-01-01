@@ -206,7 +206,7 @@ export function createReleaseSwitches({ root, atStart = [], demo = false, built 
 
   const viewOf = (entry) => ({
     built: open,
-    environments: Object.fromEntries(Object.entries(entry.state.environments).map(([name, e]) => [name, { on: open && e.on, at: e.at, since: e.since ?? null, why: e.why ?? null }])),
+    environments: Object.fromEntries(Object.entries(entry.state.environments).map(([name, e]) => [name, { on: open && e.on, at: e.at, since: e.since ?? null, changedAt: e.changedAt ?? null, why: e.why ?? null }])),
     says: entry.unread ? 'unread' : entry.state.says ?? null,
     failed: entry.failed ?? null,
   });
@@ -311,9 +311,9 @@ const waiting = (env) => (env.pending?.more ? 0 : [...(env.pending?.withLines ??
 /**
  * What the page gets on each environment: `auto`, with `show` for what the card says ('switch', 'never', 'around',
  * 'unclear', 'unknown', 'unfollowable' or null), and `switchNotes` for environments that are gone from the document. `view` is what
- * `look` gave. "Next" stands only in the demo until the board asks releases (AB-314).
+ * `look` gave.
  */
-export function withSwitches(releases, view, { demo = false, now = new Date() } = {}) {
+export function withSwitches(releases, view) {
   if (!releases) return releases;
   const cards = releases.environments;
   // Who may also goes by the items that are no card: a document without text has neither.
@@ -332,7 +332,6 @@ export function withSwitches(releases, view, { demo = false, now = new Date() } 
         on,
         since: on ? known.since : null,
         at: known?.at ?? FIRST_TIME,
-        ...(on && demo && { next: nextMoment(known.at, now).toISOString() }),
         built: view.built,
         why: known?.why ?? null,
         says: may.can ? view.says : null,
