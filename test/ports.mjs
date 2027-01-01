@@ -20,6 +20,15 @@ export async function freePort(ask = askComputer) {
   return port;
 }
 
+/** How often a program gets another port after the first one turned out to be taken. */
+const RETRIES = 3;
+
+/**
+ * Whether a program that stopped is tried again on another port: only when it wrote that its port was taken, and not more
+ * than `RETRIES` times. Another program can take a free port between the picking and the start.
+ */
+export const anotherPort = (retry, wrote) => retry < RETRIES && /Port \d+ is in use/.test(wrote);
+
 const watchArgs = (args) => ['--import', END_WITH_US, 'team.mjs', 'watch', ...args];
 
 /** `team.mjs watch` for a test that reads it while it runs. It ends with the test run, so its input stays a pipe. */
@@ -33,11 +42,24 @@ const START_LIMIT = 15_000;
 
 /**
  * Starts a demo for a browser test and waits until it listens. It ends with the test run; the test stops it itself
- * before that. A demo that doesn't start is stopped, and the failure holds what it wrote.
- * `port` is for a demo that has to come back on the port it had.
+ * before that. A demo that doesn't start is stopped, and the failure holds what it wrote. Was its port taken, then it
+ * tries another one, as `anotherPort` says.
+ * `port` is for a demo that has to come back on the port it had: that one gets no other.
  */
-export async function startDemo({ cwd, env = { ...process.env, AGENT_BOARD_DEMO_STILL: '1' }, port, limit = START_LIMIT } = {}) {
-  const on = port ?? (await freePort());
+export async function startDemo({ cwd, env = { ...process.env, AGENT_BOARD_DEMO_STILL: '1' }, port, pick = freePort, limit = START_LIMIT } = {}) {
+  for (let retry = 0; ; retry++) {
+    const on = port ?? (await pick());
+    try {
+      return await demoOn(on, { cwd, env, limit });
+    } catch (e) {
+      // The demo is gone by now: `demoOn` fails only once it has ended.
+      if (port !== undefined || e.late || !anotherPort(retry, e.message)) throw e;
+    }
+  }
+}
+
+/** One try to start the demo on this port. */
+async function demoOn(on, { cwd, env, limit }) {
   const server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { cwd, env: { ...env, PORT: String(on) } });
   let wrote = '';
   let late;
@@ -54,7 +76,7 @@ export async function startDemo({ cwd, env = { ...process.env, AGENT_BOARD_DEMO_
     // 'close' and not 'exit': by then everything it wrote is here.
     server.once('close', (code, signal) => {
       const how = slow ? `did not start within ${limit / 1000} seconds` : `stopped with ${code ?? signal}`;
-      reject(new Error(`The demo ${how}. It wrote: ${wrote.trim() || '(nothing)'}`));
+      reject(Object.assign(new Error(`The demo ${how}. It wrote: ${wrote.trim() || '(nothing)'}`), { late: slow }));
     });
     late = setTimeout(() => {
       slow = true;
