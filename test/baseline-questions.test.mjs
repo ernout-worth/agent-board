@@ -320,3 +320,20 @@ test('at the item, an answer kept here shows on this computer, with when it is a
   // One of another day is not the one the file speaks of.
   assert.match(block(data(text, { baselineAnswers: [{ ...own, day: '2026-03-11' }] })), /It is on the computer it was given on\./);
 });
+
+test('“This is what goes out” shows the server’s lines, and the keyboard is never on the button that sends by itself', () => {
+  const records = [record(1, { words: 'Quibble <b>x</b>.' }), record(2, { keep: 'here', words: 'Zanzibar.' })];
+  const line = (n, words) => ({ baseline: 'Invented List', edition: '2025', code: `A${n}`, question: `Question number ${n}?`, line: `<!-- Answered by the user, 2026-03-20${words ? `: “${words}”` : '. The answer is not in this file.'} -->` });
+  const d = { ...answered(...records), baselineSend: [line(1, 'Quibble <b>x</b>.'), line(2)] };
+  const page = (data2, bq) => securityHtml(data2, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, now: Date.parse('2026-03-20T12:00:00'), href: () => '#', bq });
+  const shown = page(d, { preview: true });
+  assert.match(shown, /<h3 id="baseline-send" tabindex="-1">This is what goes out<\/h3>/);
+  assert.match(shown, /With your answer <span class="count">1<\/span>[^]*“Quibble &lt;b&gt;x&lt;\/b&gt;\.”[^]*>Keep on this computer<[^]*Without your answer <span class="count">1<\/span>[^]*The answer is not in this file\.<[^]*Stays here:<\/p><p class="bq-here">“Zanzibar\.”[^]*>Put in the file<[^]*can’t really be taken back[^]*2 questions are not answered[^]*id="bq-send"[^>]*>Send these 2<[^]*>Not yet</);
+  assert.doesNotMatch(shown, /autofocus|<textarea/);
+  assert.match(page({ ...d, baselineSend: [line(2)] }, { preview: true, error: 'Nothing was sent: invented.' }), /role="alert">Nothing was sent: invented\.<[^]*>Send this one</);
+  for (const [state, said] of [['new', /Asked<[^]*You sent 2 answers/], ['taken', /Being written<[^]*puts your 2 answers/], ['pr', /Waits for you<[^]*PR #9/], ['closed', /closed without a merge/]]) {
+    const after = page({ ...d, requests: [{ n: 1, kind: 'baseline-answers', tab: 'security', state, count: 2, at: '2026-03-20T09:00:00Z', pr: { number: 9, url: null } }] }, {});
+    assert.match(after, /class="bq-sent"/, state);
+    assert.match(after, said, state);
+  }
+});

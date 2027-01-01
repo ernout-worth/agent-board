@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { answeredLineHtml, answerFormHtml, answersOf, answerStandHtml, asideHtml, keepOf, strayAnswersHtml, tallyOf } from '../public/baseline-questions-tab.js';
-import { parseBaselines } from '../public/baselines.js';
+import { parseBaselines, withAnswers } from '../public/baselines.js';
 import { MAX_REQUEST } from '../public/request.js';
-import { answerClick, cleanAnswer, linesToSend, readBaselineAnswers } from '../src/baseline-answers.mjs';
+import { answerClick, cleanAnswer, linesOut, linesToSend, readBaselineAnswers, sendClick } from '../src/baseline-answers.mjs';
 import { looksSecret } from '../src/post-check.mjs';
 import { Refused } from '../src/requests.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -438,4 +438,115 @@ test('what may leave holds the words of an answer for the file, and of any other
   // What the board reads back is what was sent.
   const back = model(file([ITEM('A1'), q('Who may join?'), forFile.line])).lists[0].items[0].answer;
   assert.deepEqual([back.day, back.words], ['2026-03-20', 'Quibblefish “one” #1.']);
+});
+
+const LONG = `Quotes “here”, "there", a #1, \`backticks\`, é and ${'long '.repeat(300)}end.`;
+const send = async (b, over = {}) => {
+  const asked = [];
+  const saved = [];
+  const m = model(b.gh.text);
+  const done = sendClick({
+    root: b.root, project, securityRole: b.gh.securityRole,
+    load: async () => ({ data: { isPrivate: true, prs: over.prs ?? [], baselines: { text: b.gh.text, version: b.gh.version } } }),
+    askPrivate: async () => { asked.push('private'); if (over.fails) throw new Error('no answer'); return 'isPrivate' in over ? over.isPrivate : true; },
+    list: async () => over.requests ?? [],
+    create: async () => { asked.push('issue'); return { number: 7 }; },
+    save: async (request) => saved.push(request),
+    body: { version: 'b1', lines: linesToSend(m, await b.kept()), ...over.body },
+  });
+  const said = await done.then((r) => r.message, (e) => { assert.ok(e instanceof Refused, e.message); return e.message; });
+  return { said, asked, saved };
+};
+const answeredBoth = async () => {
+  const b = await board();
+  await b.click({ words: LONG.slice(0, MAX_REQUEST) });
+  await b.click({ code: 'A2', keep: 'here', words: 'Zanzibar.' });
+  return b;
+};
+
+test('what is saved in the request is what was shown, sign for sign', async () => {
+  const b = await answeredBoth();
+  const shown = linesToSend(model(b.gh.text), await b.kept());
+  const { saved, asked } = await send(b);
+  assert.deepEqual(saved[0].lines, shown);
+  assert.deepEqual(asked, ['private', 'issue']);
+  assert.deepEqual([saved[0].kind, saved[0].issue, saved[0].status, saved[0].title], ['baseline-answers', 7, 'new', 'A1, A2']);
+  assert.doesNotMatch(JSON.stringify(saved), /Zanzibar/);
+});
+
+test('another version, a changed line, an answer changed elsewhere or an earlier request refuse, and ask GitHub nothing', async () => {
+  const b = await answeredBoth();
+  const shown = linesToSend(model(b.gh.text), await b.kept());
+  const cases = [
+    { body: { version: 'b0' } },
+    { body: { lines: [{ ...shown[0], line: `${shown[0].line} ` }, shown[1]] } },
+    { body: { lines: shown.slice(0, 1) } },
+    { requests: [{ n: 1, kind: 'baseline-answers', status: 'taken', lines: [] }] },
+  ];
+  for (const over of cases) {
+    const { said, asked, saved } = await send(b, over);
+    assert.match(said, /^Nothing was sent: /, JSON.stringify(over).slice(0, 80));
+    assert.deepEqual([asked, saved], [[], []]);
+  }
+  // Changed in another window after it was shown.
+  await b.click({ words: 'Other words.' });
+  assert.match((await send(b, { body: { lines: shown } })).said, /changed since you saw them/);
+});
+
+test('only a clear yes sends; a clear "public" alone sets every answer to stay here', async () => {
+  for (const over of [{ isPrivate: undefined }, { isPrivate: null }, { fails: true }]) {
+    const b = await answeredBoth();
+    const { said, asked, saved } = await send(b, over);
+    assert.match(said, /did not say whether the repository is private/);
+    assert.deepEqual([asked, saved], [['private'], []]);
+    assert.deepEqual((await b.kept()).map((r) => r.keep), ['file', 'here']);
+  }
+  const b = await answeredBoth();
+  const { said, asked, saved } = await send(b, { isPrivate: false });
+  assert.match(said, /^Nothing was sent: the repository of Shop is public now/);
+  assert.deepEqual([asked, saved], [['private'], []]);
+  assert.deepEqual((await b.kept()).map((r) => r.keep), ['here', 'here']);
+});
+
+test('what was sent is on its way until the file holds it, and comes back when its pull request is closed', async () => {
+  const b = await answeredBoth();
+  const { saved: [request] } = await send(b);
+  const records = await b.kept();
+  const at = (r, prs, version = 'b1') => answersOf(model(b.gh.text), records, linesOut([r], prs, version)).entries.map((e) => e.state);
+  const pr = (state) => [{ number: 9, state }];
+  for (const r of [request, { ...request, status: 'taken' }, { ...request, status: 'pr', pr: 9 }]) assert.deepEqual(at(r, pr('OPEN')), ['sent', 'sent']);
+  assert.deepEqual(at({ ...request, status: 'pr', pr: 9 }, pr('CLOSED')), ['answered', 'answered']);
+  assert.deepEqual(at({ ...request, status: 'dropped' }, []), ['answered', 'answered']);
+  // Merged, and the file was not read again yet.
+  assert.deepEqual(at({ ...request, status: 'pr', pr: 9 }, pr('MERGED')), ['sent', 'sent']);
+  assert.deepEqual(at({ ...request, status: 'pr', pr: 9 }, pr('MERGED'), 'b2'), ['answered', 'answered']);
+  const merged = model(withAnswers(b.gh.text, request.lines).text);
+  assert.deepEqual(answersOf(merged, records).entries, []);
+});
+
+test('"Put in the file" at an answer that stayed makes it one to send, and sends nothing', async () => {
+  const b = await board();
+  await b.click({ keep: 'here', words: 'Zanzibar.' });
+  b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept())).text;
+  await b.click({ action: 'put' });
+  assert.deepEqual(linesToSend(model(b.gh.text), await b.kept()).map((l) => l.line), ['<!-- Answered by the user, 2026-03-20: “Zanzibar.” -->']);
+});
+
+test('the lines land under their own questions, and nothing else in the file changes', () => {
+  const head = (name) => [`## [${name}](https://example.test/x), edition 2025`, ITEM('A1'), q('Who may join?'), ''];
+  const text = ['# Security baselines', '', 'Compared: 2026-03-10, by the security specialist.', '', ...head('One'), ...head('Two'), ''].join('\r\n').replace(/(Two\][^]*?join\?[^\r]*)/, `$1\r\n  ${a('2026-01-01', 'Old.')}`);
+  const line = (baseline, words) => ({ baseline, edition: '2025', code: 'A1', question: 'Who may join?', line: `<!-- Answered by the user, 2026-03-20: “${words}” -->` });
+  const lines = [line('One', 'First.'), line('Two', 'Second.')];
+  const done = withAnswers(text, lines);
+  assert.deepEqual([done.written, done.gone], [['A1', 'A1'], []]);
+  assert.match(done.text, /One\][^]*?join\?[^\r]*\r\n  <!-- Answered by the user, 2026-03-20: “First\.” -->\r\n[^]*Two\][^]*?join\?[^\r]*\r\n  <!-- Answered[^\r]*“Second\.” -->/);
+  assert.ok(!done.text.includes('Old.'));
+  const without = (s) => s.split('\r\n').filter((l) => !l.includes('Answered by'));
+  assert.deepEqual(without(done.text), without(text));
+  assert.deepEqual(withAnswers(done.text, lines), { text: done.text, written: [], gone: [] });
+  // Changed by hand: named, and put back. A question that changed gets nothing.
+  assert.deepEqual(withAnswers(done.text.replace('First.', 'Frist.'), lines).written, ['A1']);
+  const other = withAnswers(text.replaceAll('Who may join?', 'Who may stay?'), lines);
+  assert.deepEqual([other.gone, other.written], [['A1', 'A1'], []]);
+  assert.equal(other.text, text.replaceAll('Who may join?', 'Who may stay?'));
 });
