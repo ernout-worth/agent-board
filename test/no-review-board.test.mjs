@@ -23,12 +23,16 @@ async function running(t, more) {
   const b = await board(t, { start: start(more) });
   const lead = (...args) => promisify(execFile)(process.execPath, ['team.mjs', 'no-review', 'p', ...args], { cwd: b.dir, env: b.env, timeout: 30_000 });
   await b.get();
-  const card = async () => (await b.get()).cards.find((c) => c.pr?.number === 5);
+  let shown;
+  const card = async () => (shown = (await b.get()).cards.find((c) => c.pr?.number === 5));
   const change = async () => {
+    // The card is on the page when its change is asked.
+    await card();
     const res = await fetch(`${b.base}/api/projects/p/prs/5/change`);
     return res.ok ? res.json() : res.status;
   };
-  const merge = () => b.post('prs/5/merge', { headSha: HEAD });
+  // As the page sends it: with what the card showed of the reports.
+  const merge = async () => b.post('prs/5/merge', { headSha: HEAD, report: shown?.reportSeen, securityReport: shown?.securitySeen });
   const merges = async () => (await b.fake.calls()).filter((c) => c.a[0] === 'pr' && c.a[1] === 'merge');
   const compares = async () => (await b.fake.calls()).filter((c) => c.a[1]?.includes('/compare/main...'));
   const kept = () => readdir(join(b.dir, 'data', 'p', 'no-review')).catch(() => []);

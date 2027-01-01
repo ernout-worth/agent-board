@@ -21,7 +21,7 @@ const deployment = (databaseId, commitOid, state, createdAt) => {
   return { databaseId, createdAt, commitOid, description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
 };
 const done = deployment(1, 'b'.repeat(40), 'SUCCESS', ago(60));
-const release = pull(7, { body: 'Built from: aaaaaaa', files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'env/sandbox/build', changeType: 'MODIFIED' }] } });
+const release = pull(7, { body: 'Built from: aaaaaaa', files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'env/sandbox/build', changeType: 'MODIFIED', additions: 1, deletions: 0 }] } });
 
 /** A board with the switch on, and the lead's commands in the same copy. */
 async function opened(t) {

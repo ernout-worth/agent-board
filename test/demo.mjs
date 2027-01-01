@@ -910,7 +910,7 @@ export function demoProject() {
   const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
-  const unreviewed = {}; // the merges without a review, by pull request
+  const unreviewed = { 449: { pr: 449, headSha: sha('3'), why: 'Only the year changes.', at: new Date(started - 6 * 3600e3).toISOString() } }; // the merges without a review
   // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, then one
   // fails, and after a minute it passes again, so the next ticket can be tried (AB-258).
   const main = () => {
@@ -1259,8 +1259,10 @@ export function demoProject() {
         issue(82, 'DEMO-82 · Delivery notes in the app', { body: '**Sensitive:** no' }),
         issue(88, 'DEMO-88 · Mail the monthly figures', { body: '**Sensitive:** no' }),
         // A change of two lines of text that goes without a review (AB-346).
-        issue(86, 'DEMO-86 · Opening hours on the contact page', { body: '**Sensitive:** no' }),
+        issue(92, 'DEMO-92 · Opening hours on the contact page', { body: '**Sensitive:** no' }),
         issue(89, 'DEMO-89 · A typo on the delivery page', { body: '**Sensitive:** no' }),
+        // Merged without a review some hours ago, so the record of it has an example.
+        issue(93, 'DEMO-93 · The year in the footer', { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(6), body: '**Sensitive:** no' }),
         ...autoIssues(),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
@@ -1295,7 +1297,8 @@ export function demoProject() {
         ...autoPulls(),
         pull(445, 'DEMO-82 · Delivery notes in the app', { closes: [82], branch: 'feature/demo-82-delivery-notes', headSha: sha('4') }),
         pull(446, 'DEMO-88 · Mail the monthly figures', { closes: [88], branch: 'feature/demo-88-figures', headSha: sha('5') }),
-        pull(447, 'DEMO-86 · Opening hours on the contact page', { closes: [86], branch: 'feature/demo-86-hours', headSha: sha('6'), files: [HOURS.path], changedFiles: 1, additions: 2, deletions: 2, filesWithoutLines: false }),
+        pull(447, 'DEMO-92 · Opening hours on the contact page', { closes: [92], branch: 'feature/demo-92-hours', headSha: sha('6'), files: [HOURS.path], changedFiles: 1, additions: 2, deletions: 2, filesWithoutLines: false }),
+        pull(449, 'DEMO-93 · The year in the footer', { closes: [93], state: 'MERGED', mergedAt: hours(6), branch: 'feature/demo-93-footer', headSha: sha('3'), files: ['content/footer.md'], changedFiles: 1, additions: 1, deletions: 1 }),
         pull(448, 'DEMO-89 · A typo on the delivery page', { closes: [89], branch: 'feature/demo-89-typo', headSha: sha('7'), files: [TYPO.path], changedFiles: 1, additions: 1, deletions: 1, filesWithoutLines: false }),
         rewordedPull(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),

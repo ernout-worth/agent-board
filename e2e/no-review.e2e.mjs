@@ -3,7 +3,7 @@
 import { expect, test } from './test.mjs';
 
 const CARDS = {
-  wide: { ticket: '86', name: 'DEMO-86', why: 'Only the opening hours change', line: '+Saturday: 10:00 to 13:00' },
+  wide: { ticket: '92', name: 'DEMO-92', why: 'Only the opening hours change', line: '+Saturday: 10:00 to 13:00' },
   narrow: { ticket: '89', name: 'DEMO-89', why: 'One word was spelled wrong', line: '+We deliver on weekdays.' },
 };
 

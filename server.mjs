@@ -787,7 +787,8 @@ async function act(project, number, action, body) {
   let card = data.cards.find((x) => x.pr?.number === number);
   if (!card) throw new Refused(`PR #${number} is not on this board.`);
   // Nobody reviewed this one: its tickets are read again too, so the limit is checked on what holds now (D346).
-  if (action === 'merge' && card.noReview && !demo) {
+  const unreviewed = action === 'merge' && Boolean(card.noReview);
+  if (unreviewed && !demo) {
     const tickets = data.cards.filter((c) => c.pr?.number === number && c.number != null).map((c) => c.number);
     asked = await askFresh(project, (repo, account) => readPullAndTickets(repo, account, number, tickets));
     data = await projectData(project, false, false, asked, new Map(), unreadReports, facts);
@@ -853,7 +854,9 @@ async function act(project, number, action, body) {
     else await writeFix(here, project.id, fix);
     return { message: 'Asked for.' };
   }
-  const why = card.noReview ? await holdsNow(project, card, data.cards, facts) : mergeBlocks(pr, report, card.fix, card.checksWait);
+  // By what is read now the card may have stopped waiting without a review: then the limit says why.
+  const why = unreviewed ? await holdsNow(project, card, data.cards, facts) : mergeBlocks(pr, report, card.fix, card.checksWait);
+  if (unreviewed && !card.noReview && !why.length) why.push('This pull request no longer waits without a review. Look at it again.');
   if (why.length) throw new Refused(why.join(' '));
   try {
     if (demo) demo.merge(number);
