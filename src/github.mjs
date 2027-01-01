@@ -495,6 +495,30 @@ export function compareReader(ask, keep = 500) {
 
 export const readCompare = compareReader(gh);
 
+/** The gh arguments for the change of one commit against its base: a plain read, with no field and no method. */
+export function changeArgs({ repo, base, head }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/i.test(head) || !/^[\w.\/-]+$/.test(base) || base.includes('..')) throw new Error('Not a change of one commit.');
+  return ['api', `repos/${repo}/compare/${base}...${head}?per_page=1`, '--jq', '[(.files // [])[] | {path: .filename, status, patch}]'];
+}
+
+/**
+ * A reader of the change of a pull request (D346): [{ path, status, patch }], without `patch` when GitHub gives none. Asked
+ * when somebody looks at it, once per commit and kept in memory; one that could not be read is asked again next time.
+ */
+export function changeReader(ask, keep = 100) {
+  const known = new Map();
+  return async (repo, { baseRefName: base, headSha: head }, account) => {
+    const key = `${repo}|${base}|${head}`;
+    if (known.has(key)) return known.get(key);
+    const files = JSON.parse(await ask(changeArgs({ repo, base, head }), account));
+    if (known.size >= keep) known.delete(known.keys().next().value);
+    known.set(key, files);
+    return files;
+  };
+}
+
+export const readChange = changeReader(gh);
+
 /**
  * The same without the compares: which environments there are and what was merged under their paths. At most two
  * questions, for the look right before a merge on the widest position (AB-259).
