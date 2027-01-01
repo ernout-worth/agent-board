@@ -160,3 +160,9 @@ test('the lead’s warning about test data, its reason and the failure it wrote 
   assert.match(block('not-begun', { note: '<img src=x>' }), /The lead: “&lt;img src=x&gt;”/);
   assert.match(block('asked', { by: 'lead', reason: '<img src=x>' }), /“&lt;img src=x&gt;”/);
 });
+
+test('a file of notes that can’t be read is said beside a button that still works', () => {
+  const html = now7({ unreadNotes: 'The <notes> can’t be read.' });
+  assert.match(html, /<p class="notice">The &lt;notes&gt; can’t be read\.<\/p>/);
+  assert.doesNotMatch(html, /disabled/);
+});

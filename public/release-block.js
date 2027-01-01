@@ -265,5 +265,6 @@ export function releaseNowHtml(name, view, { now, busy = false }) {
   const attrs = `${held || busy ? ' disabled' : ''}${held && why ? ` aria-describedby="${esc(id)}"` : ''}`;
   const unsaved = view.unwritten ? `<p class="notice" role="alert">${esc(view.unwritten)}</p>` : '';
   const warn = view.warn ? `<p>${markHtml('later', 'Test data may change')} The lead: “${esc(view.warn)}”</p>` : '';
-  return `${warn}${unsaved}${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
+  const notes = view.unreadNotes ? `<p class="notice">${esc(view.unreadNotes)}</p>` : '';
+  return `${warn}${notes}${unsaved}${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
 }

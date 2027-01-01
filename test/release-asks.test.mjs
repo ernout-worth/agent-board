@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createPauses } from '../src/pause.mjs';
 import { RECORD_ENV } from '../src/own-record.mjs';
-import { askRelease, clickSwitch, createReleaseAsks, tendRelease } from '../src/release-asks.mjs';
+import { askRelease, clickSwitch, createReleaseAsks, NUMBERS, tendRelease } from '../src/release-asks.mjs';
+import { ownRecord } from '../src/own-record.mjs';
 import { createReleaseSwitches } from '../src/release-switches.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -213,4 +214,46 @@ test('a click that writes a new file does not make a passed moment believable at
   const second = b.restart(at(3, 10));
   assert.deepEqual(await b.ask('daily', at(3, 10), {}, second), { held: 'no-record' });
   assert.equal((await b.ask('daily', at(4, 7), {}, second)).asked.by, 'daily');
+});
+
+test('after a start, an ask the board can’t tie to its record is marked, and the mark stays', async (t) => {
+  const b = await board(t);
+  await b.ask('you');
+  assert.equal((await b.restart(at(3, 8)).look('p')).environments.sandbox.ask.unproven, undefined, 'its own file');
+  await writeFile(b.file, JSON.stringify({ next: 9, environments: { sandbox: { ask: { n: 8, by: 'you', at: new Date(at(3, 7)).toISOString(), after: null } }, test: {} } }));
+  const doubting = b.restart(at(3, 9));
+  const ask = (await kept(b, doubting)).ask;
+  assert.equal(ask.unproven, true);
+  assert.equal((await b.ask('you', at(3, 9, 1), {}, doubting)).asked.n, 9, 'your click asks anew');
+  assert.equal((await kept(b, doubting)).ask.unproven, undefined);
+  // Saved with another write, the mark is still there at the start after that.
+  const c = await board(t);
+  await c.ask('you');
+  await writeFile(c.file, '{"next": 5, "environments": {"sandbox": {"ask": {"n": 4, "by": "you", "at": "2026-05-03T05:00:00.000Z"}}}}');
+  await c.asks.look('p');
+  const second = c.restart(at(3, 9));
+  await second.change('p', 'test', () => ({ one: {} }));
+  assert.equal((await kept(c, c.restart(at(3, 10)))).ask.unproven, true);
+});
+
+test('a number is never used twice, also not when the file is gone', async (t) => {
+  const b = await board(t);
+  await b.ask('you');
+  await b.ask('you', at(3, 7, 10));
+  await rm(b.file);
+  assert.equal((await b.ask('you', at(3, 9), {}, b.restart(at(3, 9)))).asked.n, 3);
+  // A number record that says nothing takes no number back.
+  await writeFile(b.file, '{"next": 7, "environments": {}}');
+  assert.equal((await b.ask('you', at(3, 9, 30), {}, b.restart(at(3, 9, 30)))).asked.n, 7);
+  await ownRecord(b.root).keepNumber('p', NUMBERS, 'many');
+  assert.equal(await ownRecord(b.root).number('p', NUMBERS), 0);
+});
+
+test('what the lead wrote about an ask holds your click and the daily moment, and is not saved with it', async (t) => {
+  const b = await board(t);
+  await b.ask('you');
+  const note = { n: 1, text: 'The build job fails.' };
+  for (const by of ['you', 'daily', 'lead']) assert.equal((await b.ask(by, at(3, 8), { note })).held, 'busy', by);
+  assert.equal((await kept(b)).ask.note, undefined);
+  assert.equal((await b.ask('you', at(3, 8, 1), { note: { n: 7, text: 'about another' } })).asked.n, 2);
 });
