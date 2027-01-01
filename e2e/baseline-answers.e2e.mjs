@@ -8,6 +8,13 @@ let base;
 test.beforeAll(async () => ({ server, url: base } = await startDemo()));
 test.afterAll(() => server?.kill());
 
+// The page can show what a send brought before the send is done, and its buttons are shut until then: a press on a shut
+// button does nothing at all (AB-358).
+const press = async (button) => {
+  await expect(button).toBeEnabled();
+  await button.press('Enter');
+};
+
 test('an answer is typed, kept while the page is read again, saved and changed; Home counts what is left', async ({ page }) => {
   await page.goto(`${base}/#/demo/security`);
   const block = page.locator('#baseline-questions');
@@ -20,11 +27,11 @@ test('an answer is typed, kept while the page is read again, saved and changed; 
 
   // Empty is refused, and says why where you are.
   await words.fill('');
-  await first.getByRole('button', { name: 'Save answer' }).press('Enter');
+  await press(first.getByRole('button', { name: 'Save answer' }));
   await expect(first.getByRole('alert')).toContainText('Write your answer first');
   await words.fill('The owner decides.');
   await first.getByRole('radio', { name: /Only on this computer/ }).check();
-  await first.getByRole('button', { name: 'Save answer' }).press('Enter');
+  await press(first.getByRole('button', { name: 'Save answer' }));
   // On to the next question, which is open.
   await expect(rows.nth(1).locator('summary')).toBeFocused();
   await expect(rows.nth(1)).toHaveAttribute('open', '');
@@ -33,16 +40,28 @@ test('an answer is typed, kept while the page is read again, saved and changed; 
   await expect(first.locator('summary')).toContainText('Not sent yet');
   await expect(first.locator('summary')).toContainText('Stays on this computer');
   await expect(block.getByRole('heading', { name: 'Questions for you 3' })).toBeVisible();
+  // Drawn again right after saving: the keyboard stays on the next question.
+  // A read that brings something else, so the part really is drawn again.
+  await page.route('**/api/projects/demo?refresh', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
+  });
+  const drawn = await block.elementHandle();
+  await page.locator('#refresh').evaluate((button) => button.click());
+  await expect(page.locator('.screen-head')).toContainText('Renamed shop');
+  expect(await drawn.evaluate((el) => el.isConnected)).toBe(false);
+  await expect(rows.nth(1).locator('summary')).toBeFocused();
+  await page.unroute('**/api/projects/demo?refresh');
 
-  await rows.nth(1).getByRole('button', { name: 'Not now' }).press('Enter');
+  await press(rows.nth(1).getByRole('button', { name: 'Not now' }));
   await expect(block.getByText('Put aside until the next comparison')).toBeVisible();
   await block.getByText('Put aside until the next comparison').press('Enter');
-  await block.getByRole('button', { name: /^Put back/ }).press('Enter');
+  await press(block.getByRole('button', { name: /^Put back/ }));
   await expect(block.getByText('Put aside until the next comparison')).toHaveCount(0);
   await expect(rows.nth(1).locator('summary')).toBeFocused();
 
   await first.locator('summary').press('Enter');
-  await first.getByRole('button', { name: 'Change' }).press('Enter');
+  await press(first.getByRole('button', { name: 'Change' }));
   await expect(words).toBeFocused();
   await expect(words).toHaveValue('The owner decides.');
 
