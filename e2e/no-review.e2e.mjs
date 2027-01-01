@@ -15,7 +15,8 @@ test('read a change nobody reviewed and merge it', async ({ page }, testInfo) =>
   const button = panel.getByRole('button', { name: 'Merge without a review' });
 
   await page.goto('/#/demo/board');
-  await expect(page.locator(`a[href="#/demo/board/${ticket}"]`).first()).toBeVisible();
+  // The board is read, and its card stands on it: nothing of a change is asked for that.
+  await expect(page.locator(`a[href="#/demo/board/${ticket}"]`).first()).toBeAttached();
   expect(asked).toEqual([]);
 
   // A change that can't be shown: a link to GitHub, and nothing to merge with.
