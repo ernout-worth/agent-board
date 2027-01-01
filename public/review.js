@@ -46,6 +46,9 @@ export const openSecurityOf = (report, current) => securityPicksOf(report, curre
 /** The same, each with its number in the security report: what the tick boxes and the fix request use. */
 export const securityPicksOf = (report, current) => (current ? (report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved') : []);
 
+/** When the review came in: since then the ticket waits for the user. A report that doesn't say goes last. */
+export const reviewedAt = (card) => Date.parse(card.report?.createdAt || '') || Number.MAX_SAFE_INTEGER;
+
 /**
  * The one verdict on a pull request (D62b): { merge, why }, or null when there is none to show. Every place uses this.
  * An important security finding turns it red, also one from a report about an older commit: the board can't tell if it is fixed.

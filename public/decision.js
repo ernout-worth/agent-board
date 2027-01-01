@@ -10,10 +10,10 @@ import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
 import { adviceOf, adviceText, kindTagHtml, outcomeHtml, severityTagHtml } from './report-view.js';
-import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf, verdictOf } from './review.js';
+import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf, reviewedAt, verdictOf } from './review.js';
 
-// It stands in review.js, with what else holds a merge (AB-333); the pages keep asking it here.
-export { verdictOf };
+// They stand in review.js, with what else decides about merging (AB-333); the pages keep asking them here.
+export { reviewedAt, verdictOf };
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
@@ -382,8 +382,6 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
 /** "3 tickets wait for this", for a ticket that others wait for. Empty when none do. */
 export const holdsUpText = (card) => (card.holdsUp ? `${card.holdsUp} ticket${card.holdsUp === 1 ? ' waits' : 's wait'} for this` : '');
 
-/** When the review came in: since then the ticket waits for the user. A report that doesn't say goes last. */
-export const reviewedAt = (card) => Date.parse(card.report?.createdAt || '') || Number.MAX_SAFE_INTEGER;
 // What has priority comes before what holds up the most (AB-209).
 const mostHeldUpFirst = (a, b) => Boolean(b.priority) - Boolean(a.priority) || (b.holdsUp ?? 0) - (a.holdsUp ?? 0) || reviewedAt(a) - reviewedAt(b);
 /** By the one sequence of the pull requests, with the orders of the lead (AB-278): the board gives each card its `place`. */

@@ -71,16 +71,34 @@ export const MERGING_REASONS = {
 
 export const MERGING_FILES = Object.keys(MERGING_REASONS);
 
-/** What the files that decide use from src/ and public/ and what is not on the list, with why. A test keeps the two together. */
+/** What the files on the list use from src/ and public/ and is not on it itself, with why. A test keeps the two together. */
 export const NOT_ON_THE_LIST = {
   'src/project.mjs': 'changes too often: there the ticket says it',
   'src/team.mjs': 'changes too often: there the ticket says it',
-  'public/decision.js': 'only words for a message, and it changes with Home',
+  'public/decision.js': 'only words are taken from it, and it changes with Home',
+  'public/markdown.js': 'only makes text safe for a page',
+  'public/shared.js': 'only words for how long ago',
+  'public/parts.js': 'only which part a ticket is about',
+  'public/map.js': 'only the folder of the map',
+  'src/map-files.mjs': 'only puts the files of the map together',
+  'src/files.mjs': 'only lists the files of a brief',
+  'src/turns.mjs': 'only whose turn a card shows; no hold reads it',
+  'src/requests.mjs': 'only the error of a refused click is taken from it',
+  'src/request-issue.mjs': 'only the text of a request about the specs',
+  'src/rounds.mjs': 'only keeps copies of earlier review rounds',
+  'src/store.mjs': 'only reads and writes the files; what they say is judged elsewhere',
+  // These three do give a part of an answer. Whether they go on the list waits for how wide the user wants it.
+  'src/session-titles.mjs': 'which chat is a reviewer; the choice of the user is awaited',
+  'src/docs.mjs': 'how docs/releases.md is fetched and read; the choice of the user is awaited',
+  'src/release-reports.mjs': 'how far a release is; the choice of the user is awaited',
   'public/brief.js': 'only for the button that approves a brief',
   'src/feedback.mjs': 'only for the buttons of feedback',
   'src/ideas.mjs': 'only for the buttons of ideas',
   'src/stars.mjs': 'only for stars',
 };
+
+/** Of these files on the second list only these names may be taken: something else from them could decide about merging. */
+export const ONLY_THESE_NAMES = { 'public/decision.js': ['keysText', 'ticketsText'] };
 
 /** Whether a path of a pull request, in small letters, is on the list. */
 export const isMergingFile = (path) => MERGING_FILES.some((name) => (/\.[a-z]+$/.test(name) ? path === name : path.startsWith(name)));

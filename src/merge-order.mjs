@@ -7,7 +7,8 @@
 // `waits` are pairs { pr, on }: `pr` waits until `on` is merged (`advicePairs` in src/waits.mjs gives them of the advice).
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { keysText, reviewedAt } from '../public/decision.js';
+import { keysText } from '../public/decision.js';
+import { reviewedAt } from '../public/review.js';
 import { saveJson } from './store.mjs';
 import { REASON_MAX, advicePairs, dependsPairs } from './waits.mjs';
 

@@ -4,7 +4,7 @@ import { access, readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { autoMergeBlocks } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { isMergingFile, MERGING_FILES, MERGING_REASONS, NOT_ON_THE_LIST } from '../src/merging-files.mjs';
+import { isMergingFile, MERGING_FILES, MERGING_REASONS, NOT_ON_THE_LIST, ONLY_THESE_NAMES } from '../src/merging-files.mjs';
 import { issue, pull as boardPull } from './demo.mjs';
 import './no-github.mjs';
 
@@ -73,11 +73,30 @@ test('every name on the list is a file that is there, or the start of a test fil
   }
 });
 
-test('every file that the deciding files use from src/ and public/ is on the list, or on the second list with why not', async () => {
+test('from a file that is off the list for its words, only those words are taken', async () => {
+  for (const [off, names] of Object.entries(ONLY_THESE_NAMES)) {
+    assert.ok(NOT_ON_THE_LIST[off], off);
+    let seen = 0;
+    for (const file of MERGING_FILES.filter((name) => /^(src|public)\//.test(name))) {
+      const source = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
+      const named = [...source.matchAll(/^(?:import|export)\s*\{([^}]*)\}\s*from\s*['"](\.\.?\/[^'"]+)['"]/gm)].filter(([, , from]) => new URL(from, `file:///${file}`).pathname.slice(1) === off);
+      // Also an import in another form, such as `* as`, would take more than the words.
+      const every = [...source.matchAll(/(?:\bfrom|\bimport\s*\(|^import)\s*['"](\.\.?\/[^'"]+)['"]/gm)].filter(([, from]) => new URL(from, `file:///${file}`).pathname.slice(1) === off);
+      assert.equal(every.length, named.length, `${file} takes ${off} in another way than by name`);
+      for (const [, list] of named) {
+        for (const name of list.split(',').map((part) => part.trim().split(/\s+as\s+/)[0]).filter(Boolean)) assert.ok(names.includes(name), `${file} takes ${name} from ${off}: move it to a file on the list`);
+        seen++;
+      }
+    }
+    assert.ok(seen, `nothing on the list takes anything from ${off}`);
+  }
+});
+
+test('every file that a file on the list uses from src/ and public/ is on the list, or on the second list with why not', async () => {
   const used = new Set();
-  for (const file of ['src/actions.mjs', 'src/merge-facts.mjs']) {
+  for (const file of MERGING_FILES.filter((name) => /^(src|public)\//.test(name))) {
     const source = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
-    for (const [, name] of source.matchAll(/(?:\bfrom|\bimport\s*\(|^import)\s*['"](\.\.?\/[^'"]+)['"]/gm)) used.add(new URL(name, 'file:///src/x').pathname.slice(1));
+    for (const [, name] of source.matchAll(/(?:\bfrom|\bimport\s*\(|^import)\s*['"](\.\.?\/[^'"]+)['"]/gm)) used.add(new URL(name, `file:///${file}`).pathname.slice(1));
   }
   assert.ok(used.has('src/auto-fix.mjs') && used.has('public/review.js'), 'the imports are found');
   for (const file of used) assert.ok(isMergingFile(file) || NOT_ON_THE_LIST[file]?.trim(), `${file} is used to decide about merging: put it in src/merging-files.mjs`);
