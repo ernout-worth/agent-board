@@ -554,7 +554,7 @@ test('the block says what the architect reads: only the differences when there a
 });
 
 // A built story whose prototype changed (AB-119).
-const diff = { kind: 'prototype', was: ['You pick a day.'], now: ['You pick a day and a time.'], at: '2026-03-04T10:00:00Z' };
+const diff = { kind: 'prototype', was: ['You pick a day.'], now: ['You pick a day and a time.'], at: '2026-03-04T10:00:00Z', oldWay: true };
 const changedStory = (more) => view({ epics: [epic('Orders', [story('P1', { state: 'built', ...more })])], gone: [] });
 const shown = (more, pick = picked([], { changes: true })) => draw(changedStory(more), {}, { pick });
 const toChoose = { change: { lines: [diff], at: diff.at } };
@@ -616,5 +616,18 @@ test('a refused keep or change of a story that a filter keeps off the page is sa
     const pick = picked([], { changes: true, failed: { id: 'P1', [kind]: true, text: 'Invented reason.' } });
     const html = draw(changedStory(toChoose), {}, { show: 'todo', pick });
     assert.match(html, new RegExp(`P1 was not ${said}\\.</strong> Invented reason\\.`));
+  }
+});
+
+test('about how a story was built the page says no more than the dates of its tickets tell', () => {
+  const said = (...lines) => shown({ change: { lines, at: diff.at } });
+  const { oldWay, ...bare } = diff;
+  assert.match(said(diff), /Should the product change too\?<\/strong> It was built the old way\./);
+  assert.match(said({ ...bare, laterTickets: ['AB-12'] }), /AB-12 built it, and that ticket was written after this change\. Look whether it is in\./);
+  assert.match(said(diff, { ...bare, laterTickets: ['AB-12', 'AB-13'] }), /AB-12 and AB-13 built it, and those tickets were written after this change\./);
+  for (const html of [said(bare), said(bare, diff)]) {
+    assert.match(html, /It was built, and the board doesn’t know if this change is in\./);
+    assert.doesNotMatch(html, /the old way/);
+    assert.match(html, /data-pt-change="P1"[^]*data-pt-keep="P1"/);
   }
 });

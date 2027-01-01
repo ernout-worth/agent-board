@@ -193,7 +193,8 @@ export async function makeAsk(root, project, ids, { tickets, stories = () => rea
       for (const id of chosen) {
         // Also for a built story: a ticket does not say which choice it is for, so one change is planned at a time.
         const running = runningWith(asks, id, issues);
-        if (running) throw new Refused(`Story ${id} is in choice ${running.n} already.`);
+        // A built story can be chosen again once the ticket of that choice is there.
+        if (running) throw new Refused(`Story ${id} is in choice ${running.n} already${built.includes(id) ? ': wait until its ticket is there' : ''}.`);
         if (!built.includes(id)) continue;
         const story = known.get(id);
         // After "keep as it is" the user can still change their mind: then what they kept counts again.

@@ -788,7 +788,7 @@ test('one change of a built story is planned at a time, and a story that was lef
   await makeAsk(root, project, ['P1'], opts([built]));
   const stories = version([story('P1', { changes: [changed(2), changed(3)] })]);
   const later = { ...opts([built]), stories: async () => ({ n: 3, stories }), version: 3 };
-  await assert.rejects(makeAsk(root, project, ['P1'], later), /Story P1 is in choice 1 already\./);
+  await assert.rejects(makeAsk(root, project, ['P1'], later), /Story P1 is in choice 1 already: wait until its ticket is there\./);
 
   const other = await changedBoard(versions(changed(2)));
   await mkdir(join(other, 'data', 'demo', 'prototype'), { recursive: true });
@@ -832,4 +832,21 @@ test('a choice to take a gone story out is said as that, to the lead and in the 
   const text = await briefOf({ changed: { P1: 2 } }, [gone]);
   assert.match(text, /^These stories are gone from the prototype, and the user chose to take them out of the product\.$/m);
   assert.doesNotMatch(text, /to have them built|the product changes too/);
+});
+
+test('a built story says by which tickets it was built, as far as their dates tell', () => {
+  const stories = version([story('P1', { changes: [changed(2)] })]);
+  const of = (issues, days = { 2: '2026-03-01T00:00:00Z' }) => prototypeView({ there: true, read: { n: 2, stories }, days }, { issues }).epics[0].stories[0].changes[0];
+  const made = (number, createdAt) => done(number, '**Prototype:** P1', { createdAt, title: `AB-${number} · Invented` });
+  assert.equal(of([made(7, '2026-02-01T00:00:00Z')]).oldWay, true);
+  const after = of([made(7, '2026-02-01T00:00:00Z'), made(12, '2026-04-01T00:00:00Z')]);
+  assert.deepEqual([after.laterTickets, after.oldWay], [['AB-12'], undefined]);
+  // A finished ticket for the change counts too.
+  assert.deepEqual(of([made(7, '2026-02-01T00:00:00Z'), done(13, '**Prototype change:** P1', { createdAt: '2026-04-01T00:00:00Z', title: 'AB-13 · Invented' })]).laterTickets, ['AB-13']);
+  // Seen in the product with no ticket for it, and one ticket of two without a date: not known either.
+  const seen = version([story('P1', { product: { state: 'all', tickets: [], where: 'Seen.', note: '' }, changes: [changed(2)] })]);
+  const noTicket = prototypeView({ there: true, read: { n: 2, stories: seen }, days: { 2: '2026-03-01T00:00:00Z' } }).epics[0].stories[0].changes[0];
+  for (const unknown of [noTicket, of([made(7, '2026-02-01T00:00:00Z'), made(12, undefined)]), of([made(7, undefined)]), of([made(7, '2026-02-01T00:00:00Z')], {})]) {
+    assert.deepEqual([unknown.laterTickets, unknown.oldWay], [undefined, undefined]);
+  }
 });

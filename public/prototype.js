@@ -166,6 +166,13 @@ function changeSub(s) {
   return `The prototype changed after the ticket was written. ${esc(both(keys))} ${keys.length === 1 ? 'is' : 'are'} about how it was`;
 }
 
+/** What the board knows about a built story and the change: never more than the dates of its tickets say. */
+function builtWay(lines) {
+  const later = lines.at(-1)?.laterTickets;
+  if (later) return `${esc(both(later))} built it, and ${later.length === 1 ? 'that ticket was' : 'those tickets were'} written after this change. Look whether it is in.`;
+  return lines[0]?.oldWay ? 'It was built the old way.' : 'It was built, and the board doesn’t know if this change is in.';
+}
+
 /**
  * The question about a changed story, and its buttons. The buttons are there only where the page can save the answer
  * (`pick.changes`), and "Yes, make the plan" stands in their place after the first click.
@@ -183,7 +190,7 @@ function chooseHtml(s, pick) {
     buttons = button('change', 'Change it after all');
   } else {
     const since = onDay(s.change.at);
-    head = `<p><strong>${s.gone ? 'Should this go out of the product too?' : 'Should the product change too?'}</strong> ${s.gone ? `The prototype no longer has it${since ? ` since ${since.replace(/^on /, '')}` : ''}.` : 'It was built the old way.'}</p><p class="muted">If it ${s.gone ? 'goes' : 'changes'}, the architect writes a plan first, and you say yes to that.</p>`;
+    head = `<p><strong>${s.gone ? 'Should this go out of the product too?' : 'Should the product change too?'}</strong> ${s.gone ? `The prototype no longer has it${since ? ` since ${since.replace(/^on /, '')}` : ''}.` : builtWay(s.change.lines)}</p><p class="muted">If it ${s.gone ? 'goes' : 'changes'}, the architect writes a plan first, and you say yes to that.</p>`;
     buttons = `${button('change', s.gone ? 'Take it out of the product' : 'Change the product too', false)} ${button('keep', s.gone ? 'Keep it in the product' : 'Keep the product as it is')}`;
   }
   if (pick?.confirm === s.id) {

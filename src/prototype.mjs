@@ -520,9 +520,16 @@ export function prototypeView(found, { issues = [], stillWork = [], unread = fal
     // On the board: the open tickets written before a line came are about how the story was.
     const unfinished = state.state === 'board' ? state.tickets.filter((t) => t.state === 'OPEN' || working.has(t.number)) : [];
     const before = (at) => unfinished.filter((t) => Date.parse(t.createdAt) < Date.parse(at)).map((t) => t.number);
+    // Built: by when its finished tickets were written, what the board can say about a line that came to the story.
+    const finished = state.state === 'built' ? [...state.tickets, ...changeTicketsFor(issues, id).filter((i) => !ticketOf(i, working).open)] : [];
+    const builtWhen = (at) => {
+      const newer = finished.filter((t) => Date.parse(t.createdAt) > Date.parse(at)).map((t) => ticketOf(t, working));
+      if (newer.length) return { laterTickets: newer.map((t) => t.key ?? `#${t.number}`) };
+      return finished.length && finished.every((t) => Date.parse(t.createdAt) < Date.parse(at)) ? { oldWay: true } : {};
+    };
     const changes = listed(story.changes).map(({ in: v, kind, was, now, inProduct }) => {
       const older = kind === 'prototype' ? before(days[v]) : [];
-      return { in: v, kind, was, now, at: days[v] ?? null, ...(inProduct && { inProduct }), ...(older.length && { afterTicket: older }) };
+      return { in: v, kind, was, now, at: days[v] ?? null, ...(inProduct && { inProduct }), ...(older.length && { afterTicket: older }), ...(kind === 'prototype' && builtWhen(days[v])) };
     });
     const changing = changes.length && !unread ? changeTicketsFor(issues, id).map((i) => ({ ...ticketOf(i, working), createdAt: i.createdAt ?? null })) : [];
     return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)), ...(changes.length && { changes }), ...(changing.length && { changeTickets: changing }) };
