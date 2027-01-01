@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { changeOf, portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesJob, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
+import { changeOf, checkStories, portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesJob, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
 import { lookInGit } from '../src/prototype-git.mjs';
 import { fakeGh, issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -672,4 +672,38 @@ test('the page gets what changed per story, with the day of the version that say
   await put1(3, '2026-03-03T00:00:00Z', [line(), line({ in: 3, kind: 'text' }), line({ in: 9 })]);
   const view = prototypeView(await readPrototype(root, { id: 'shop', prototype: 'proto' }));
   assert.deepEqual(view.epics[0].stories[0].changes.map((c) => [c.kind, c.at]), [['prototype', '2026-02-02T00:00:00Z'], ['text', '2026-03-03T00:00:00Z'], ['prototype', null]]);
+});
+
+test('`checkStories` holds a new version against the last one before it, also for a file outside the folder', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'prototype-check-'));
+  t.after(() => removeTempDir(root));
+  const shop = { id: 'shop', name: 'Shop', dir: root, prototype: 'proto' };
+  await mkdir(join(root, 'proto'), { recursive: true });
+  await mkdir(storiesDir(root, 'shop'), { recursive: true });
+  const put1 = (file, stories) => writeFile(file, JSON.stringify(versionOf(stories, null)));
+  const inside = (n) => join(storiesDir(root, 'shop'), `${n}.json`);
+  const said = async (file) => (await checkStories(root, shop, file)).problems.filter((p) => p.includes('"changes"')).join('; ');
+  const first = line({ in: 1 });
+  await put1(inside(1), [changedStory('P1', { changes: [first] }), changedStory('P2')]);
+  await put1(inside(2), [changedStory('P1'), changedStory('P2', { does: ['Else.'] })]);
+  assert.match(await said(), /Story P1: a line of "changes" from an earlier version is gone.*Story P2: "does" is different/);
+
+  const second = line();
+  await put1(inside(2), [changedStory('P1', { does: ['Else.'], changes: [first, second] }), changedStory('P2')]);
+  assert.equal(await said(), '');
+  await put1(inside(3), [changedStory('P1', { does: ['Else.'], changes: [first] }), changedStory('P2')]);
+  assert.match(await said(), /Story P1: a line of "changes" from an earlier version is gone/);
+
+  // A file elsewhere counts as the version after the last one.
+  await rm(inside(3));
+  const elsewhere = join(root, 'next.json');
+  await put1(elsewhere, [changedStory('P1', { does: ['Else.'], changes: [first, second] }), changedStory('P2', { does: ['Else.'], changes: [line({ in: 3 })] })]);
+  assert.equal(await said(elsewhere), '');
+});
+
+test('another title or place of a story says so in "changes" too', () => {
+  for (const [field, value] of [['title', 'Another'], ['where', 'Elsewhere']]) {
+    assert.match(against([changedStory('P1')], [changedStory('P1', { [field]: value })]).join(), new RegExp(`Story P1: "${field}" is different`));
+    assert.deepEqual(against([changedStory('P1')], [changedStory('P1', { [field]: value, changes: [line({ kind: 'text' })] })]), []);
+  }
 });

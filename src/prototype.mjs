@@ -247,7 +247,8 @@ function changeProblems(stories, previous, number) {
       if (Array.isArray(c?.now) && !c.now.length && !goneNow) problems.push(`${where}: "now" of "changes" is empty. Only a story that is gone since this version has nothing there`);
     }
     if (!old || added.some((c) => c?.in === number)) continue;
-    const why = JSON.stringify(old.does) !== JSON.stringify(story.does) ? '"does" is different' : goneNow ? 'it is gone since this version' : null;
+    const other = ['title', 'where', 'does'].find((k) => JSON.stringify(old[k]) !== JSON.stringify(story[k]));
+    const why = other ? `"${other}" is different` : goneNow ? 'it is gone since this version' : null;
     if (why) problems.push(`${where}: ${why}, so "changes" gets a line with "in": ${number}`);
   }
   return problems;
@@ -312,7 +313,8 @@ export async function storiesJob(root, project) {
   // The next number comes after the highest file, also one that is not right: a file is never written over.
   const highest = versions.at(-1) ?? 0;
   const { n, note, stories } = highest ? await readStories(root, project.id) : {};
-  const changed = stories ? await changedSince(project, stories) : null;
+  // Without a commit now (the folder is not in Git any more) everything is read.
+  const changed = stories && git.commit ? await changedSince(project, stories) : null;
   return { folder, ...git, next: highest + 1, previous: highest ? { n: n ?? highest, note } : null, ...(changed && { changed }) };
 }
 

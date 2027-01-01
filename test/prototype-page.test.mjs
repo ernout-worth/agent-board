@@ -504,7 +504,7 @@ test('without stories the button asks for the first version', () => {
   assert.deepEqual(buttons(draw(view(none), {}, { pick: picked() })), ['Let the architect read the prototype']);
   const asked = draw(view({ ...none, updating: { at: '2026-03-04T10:00:00Z' } }), {}, { pick: picked() });
   assert.deepEqual(buttons(asked), []);
-  assert.match(asked, /With the architect[^]*The stories are being updated/);
+  assert.match(asked, /With the architect[^]*The stories are being written/);
   assert.doesNotMatch(asked, /No stories yet/);
 });
 
@@ -538,4 +538,17 @@ test('an open story says what it was and what it is now, and a text change only 
   assert.match(both, /updated the description/);
   assert.doesNotMatch(said([{ ...does, kind: 'text' }, does]), /updated the description/);
   assert.doesNotMatch(said(undefined), /What changed|updated the description/);
+});
+
+test('the block says what the architect reads: only the differences when there are some, and all of it otherwise', () => {
+  const updating = { at: '2026-03-04T10:00:00Z' };
+  assert.match(updatable(two, { updating }), /The architect reads only what changed in the prototype\. Until then you see the stories as they were\./);
+  for (const change of [{ compared: false, why: 'no-commit', commit: null }, compared()]) {
+    const html = updatable(change, { updating });
+    assert.match(html, /The architect reads the prototype again\. Until then you see the stories as they were\./);
+    assert.doesNotMatch(html, /only what changed/);
+  }
+  const first = draw(view({ epics: null, version: null, updating }), {}, { pick: picked() });
+  assert.match(first, /<h2>The stories are being written<\/h2><p>You asked for it on 4 Mar\. The architect reads the prototype, and the stories come here\.<\/p>/);
+  assert.doesNotMatch(first, /only what changed|as they were/);
 });

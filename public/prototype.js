@@ -251,14 +251,22 @@ const cannot = (head, more) => `<div class="pt-cant"><p><strong>${head}</strong>
 const askButton = (words, pick) => (pick ? `<p><button type="button" id="pt-update" data-pt-update${pick.busy ? ' disabled' : ''}>${words}</button></p>` : '');
 
 /** Instead of the notice, after the click and until there is a newer version of the stories. */
-const updatingHtml = ({ at }) => `<section class="pt-note" id="pt-updating" tabindex="-1" aria-label="The stories are being updated"><p>${markHtml('making', 'With the architect')}</p><h2>The stories are being updated</h2><p>You asked for it${onDay(at) ? ` ${onDay(at)}` : ''}. The architect reads only what changed in the prototype. Until then you see the stories as they were.</p></section>`;
+function updatingHtml(view) {
+  const first = !view.epics;
+  const head = first ? 'The stories are being written' : 'The stories are being updated';
+  // The architect reads only the differences when the board could compare and found one. Otherwise all of it.
+  const reads = first ? 'The architect reads the prototype, and the stories come here.'
+    : `${changed(view) ? 'The architect reads only what changed in the prototype' : 'The architect reads the prototype again'}. Until then you see the stories as they were.`;
+  const day = onDay(view.updating.at);
+  return `<section class="pt-note" id="pt-updating" tabindex="-1" aria-label="${head}"><p>${markHtml('making', 'With the architect')}</p><h2>${head}</h2><p>You asked for it${day ? ` ${day}` : ''}. ${reads}</p></section>`;
+}
 
 /** Why the click on that button did nothing. */
 const notUpdatedHtml = (pick) => (pick?.update ? `<div class="not-read" id="pt-update-failed" tabindex="-1" role="alert"><p><strong>The stories are not being updated.</strong> ${esc(pick.update)}</p></div>` : '');
 
 /** The notice that the prototype changed, or why the board can't know. Grey: nothing waits for the user (AB-117). */
 function changeHtml(view, folds, pick) {
-  if (view.updating) return updatingHtml(view.updating);
+  if (view.updating) return updatingHtml(view);
   const c = view.change;
   if (!c) return notUpdatedHtml(pick);
   // Without the folder the architect has nothing to read.
@@ -337,7 +345,7 @@ export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all', pick 
   if (!view.epics) {
     const empty = view.note
       ? notice('The stories of the prototype can’t be shown.', `${esc(view.note)} Tell the lead; the architect repairs it.`)
-      : view.updating ? updatingHtml(view.updating)
+      : view.updating ? updatingHtml(view)
         : `<div class="empty-state"><p><strong>No stories yet</strong></p><p>The architect reads the prototype and writes down what it can do, story by story. You read them here.</p>${view.there && pick ? askButton('Let the architect read the prototype', pick) : `<p>Ask the lead for it. Paste this in a session in Claude desktop, in the agent-board folder:</p>${sayHtml(`/team ${refTo(d)} write the stories of the prototype`)}`}</div>${notUpdatedHtml(pick)}`;
     return page(`${missing}${empty}`);
   }

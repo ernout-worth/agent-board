@@ -783,8 +783,10 @@ function changedLines({ prefix, commit, changed }) {
     const first = paths.slice(0, 40).map((p) => `\`${p.replace(/[`\p{C}\p{Zl}\p{Zp}]/gu, '?')}\``).join(', ');
     return paths.length > 40 ? `${first} and ${paths.length - 40} more` : first || 'none';
   };
+  // From the root of the repository, wherever the command is run, and with the name of the folder as it is.
+  const folder = `':(top,literal)${prefix.replaceAll("'", "'\\''")}/'`;
   return [
-    `Read only what changed since those stories, not the whole prototype: \`git diff ${changed.from} ${commit} -- ${prefix}/\`. The old commit is \`${changed.from}\`, the new one \`${commit}\`.`,
+    `Read only what changed since those stories, not the whole prototype: \`git diff ${changed.from} ${commit} -- ${folder}\`. The old commit is \`${changed.from}\`, the new one \`${commit}\`.`,
     `Stories that the change touches: ${changed.stories.join(', ') || 'none'}. Changed files that belong to no story: ${some(changed.added)}. Changed files that many stories use: ${some(changed.shared)}.`,
     'Every story the change does not reach goes along unchanged, unless the user or the lead says it is not right: read that one again. Say what changed under "changes", as your role file says.',
   ];
