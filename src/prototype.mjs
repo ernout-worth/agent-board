@@ -119,7 +119,8 @@ function readForm(data, { name, ports }) {
       }
       list(story, 'changes', where).forEach((change, i) => {
         const at = `${where}, change ${i + 1}`;
-        if (!shape(change, at, ['in', 'kind', 'was', 'now'])) return;
+        if (!shape(change, at, ['in', 'kind', 'was', 'now'], ['inProduct'])) return;
+        check(change, 'inProduct', at, (x) => typeof x === 'boolean', 'true or false');
         check(change, 'in', at, (x) => Number.isInteger(x) && x > 0, 'the number of a version');
         check(change, 'kind', at, (x) => CHANGE_KINDS.includes(x), CHANGE_KINDS.join(' or '));
         for (const [k, least] of [['was', 1], ['now', 0]]) {
@@ -396,16 +397,24 @@ export async function checkStories(root, project, given) {
 
 // How far each story is, for the tab Prototype. The board compares nothing itself: the tickets say it, or the architect.
 
-/** The stories a ticket names, on lines that start with `**Prototype:**`. Text between backticks is not a number. */
-export function storiesOfTicket(body) {
-  const lines = ownText(String(body ?? '')).split(/\r\n|\r|\n/).filter((l) => l.startsWith('**Prototype:**'));
+const namedOn = (body, start) => {
+  const lines = ownText(String(body ?? '')).split(/\r\n|\r|\n/).filter((l) => l.startsWith(start));
   return [...new Set(lines.flatMap((l) => l.replace(/`[^`]*`/g, ' ').match(/\bP[1-9]\d*\b/g) ?? []))];
-}
+};
+
+/** The stories a ticket names, on lines that start with `**Prototype:**`. Text between backticks is not a number. */
+export const storiesOfTicket = (body) => namedOn(body, '**Prototype:**');
+
+/** The same for `**Prototype change:**`: a ticket that changes in the product what was built of a story already. */
+export const changesOfTicket = (body) => namedOn(body, '**Prototype change:**');
 
 // Closed without anything being made of it.
 const dropped = (issue) => ['NOT_PLANNED', 'DUPLICATE'].includes(issue.stateReason);
 // A ticket is an issue that Board has a card for: not an epic, and not a report or an idea that is no ticket yet.
 const isCard = (issue) => !isEpic(issue) && !isLoneFeedback(issue) && !isLoneIdea(issue);
+
+/** The tickets that change story `id` in the product. */
+export const changeTicketsFor = (issues, id) => issues.filter((i) => isCard(i) && !dropped(i) && changesOfTicket(i.body).includes(id));
 
 /**
  * How far one story is: { state: 'built' | 'board' | 'todo', tickets, seen, missing }. `issues` are those of the
@@ -416,7 +425,8 @@ const isCard = (issue) => !isEpic(issue) && !isLoneFeedback(issue) && !isLoneIde
  */
 export function storyState(story, issues, stillWork = new Set()) {
   const isOpen = (i) => i.state === 'OPEN' || stillWork.has(i.number);
-  const counted = issues.filter((i) => isCard(i) && !dropped(i));
+  // A ticket for a change never says whether the story is built.
+  const counted = issues.filter((i) => isCard(i) && !dropped(i) && !changesOfTicket(i.body).includes(story.id));
   const named = counted.filter((i) => storiesOfTicket(i.body).includes(story.id));
   const answer = (state, tickets, more = {}) => ({ state, tickets, seen: null, missing: null, ...more });
   if (named.length) return answer(named.some(isOpen) ? 'board' : 'built', named);
@@ -507,8 +517,11 @@ export function prototypeView(found, { issues = [], stillWork = [], unread = fal
   const of = (story) => {
     const { id, title, does, where, files, part } = story;
     const state = unread ? { state: null, tickets: [], seen: null, missing: null } : storyState(story, issues, working);
-    const changes = listed(story.changes).map(({ in: v, kind, was, now }) => ({ kind, was, now, at: days[v] ?? null }));
-    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)), ...(changes.length && { changes }) };
+    // On the board, and this line came after a ticket for the story was written: the ticket is about how it was.
+    const later = (at) => state.state === 'board' && state.tickets.some((t) => t.createdAt && t.createdAt < at);
+    const changes = listed(story.changes).map(({ in: v, kind, was, now, inProduct }) => ({ in: v, kind, was, now, at: days[v] ?? null, ...(inProduct && { inProduct }), ...(kind === 'prototype' && later(days[v] ?? '') && { afterTicket: true }) }));
+    const changing = changes.length && !unread ? changeTicketsFor(issues, id).map((i) => ({ ...ticketOf(i, working), createdAt: i.createdAt ?? null })) : [];
+    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)), ...(changes.length && { changes }), ...(changing.length && { changeTickets: changing }) };
   };
   const count = (list) => (unread ? null : list.filter((s) => s.state === 'built').length);
   const epics = stories.epics.map((e) => {

@@ -552,3 +552,61 @@ test('the block says what the architect reads: only the differences when there a
   assert.match(first, /<h2>The stories are being written<\/h2><p>You asked for it on 4 Mar\. The architect reads the prototype, and the stories come here\.<\/p>/);
   assert.doesNotMatch(first, /only what changed|as they were/);
 });
+
+// A built story whose prototype changed (AB-119).
+const diff = { kind: 'prototype', was: ['You pick a day.'], now: ['You pick a day and a time.'], at: '2026-03-04T10:00:00Z' };
+const changedStory = (more) => view({ epics: [epic('Orders', [story('P1', { state: 'built', ...more })])], gone: [] });
+const shown = (more, pick = picked([], { changes: true })) => draw(changedStory(more), {}, { pick });
+const toChoose = { change: { lines: [diff], at: diff.at } };
+
+test('a changed built story has a yellow mark, what it was and is, and two buttons where they can do something', () => {
+  const html = shown(toChoose);
+  assert.match(html, /tag waits">Changed in the prototype/);
+  assert.match(html, /1 built story changed/);
+  assert.match(html, /It was<\/h4><ul><li>You pick a day\.<\/li>[^]*It is now<\/h4><ul><li>You pick a day and a time\./);
+  assert.match(html, /Should the product change too\?<\/strong> It was built the old way\./);
+  assert.match(html, /data-pt-change="P1">Change the product too<\/button> <button[^>]*data-pt-keep="P1">Keep the product as it is</);
+  assert.match(html, /data-pt-tick="P1"/);
+  const still = shown(toChoose, picked());
+  assert.match(still, /Changed in the prototype/);
+  assert.doesNotMatch(still, /data-pt-change|data-pt-keep|data-pt-tick="P1"/);
+  assert.match(shown(toChoose, picked(['P1'], { changes: true })), /data-pt-tick="P1"[^>]* checked/);
+});
+
+test('the question before a plan stands in the place of the buttons', () => {
+  const html = shown(toChoose, picked([], { changes: true, confirm: 'P1' }));
+  assert.match(html, /Make a plan for this change\?[^]*data-pt-change-yes="P1">Yes, make the plan<[^]*data-pt-change-no="P1">Cancel</);
+  assert.doesNotMatch(html, /data-pt-keep/);
+});
+
+test('a story gone from the prototype asks whether it goes out of the product', () => {
+  const html = draw(view({ epics: [], gone: [story('P3', { state: 'built', gone: true, ...toChoose })] }), {}, { pick: picked([], { changes: true }) });
+  assert.match(html, /data-fold-id="prototype\/gone" open/);
+  assert.match(html, /Gone from the prototype</);
+  assert.match(html, /Open it to choose: take it out of the product too, or keep it/);
+  assert.match(html, /Should this go out of the product too\?[^]*since 4 Mar\.[^]*Take it out of the product<\/button> <button[^>]*>Keep it in the product</);
+});
+
+test('after each choice the story says so, without yellow', () => {
+  const at = '2026-03-04T10:00:00Z';
+  const planned = shown({ changing: { n: 1, at }, changes: [diff] });
+  assert.match(planned, /You chose on 4 Mar that the product changes too\. The architect writes a plan for it/);
+  assert.match(planned, /Change in a plan/);
+  const kept = shown({ keptAt: at, changes: [diff] });
+  assert.match(kept, /The product differs on purpose\. You chose that on 4 Mar/);
+  assert.match(kept, /asks again\.<\/p><p><button[^>]*data-pt-change="P1">Change it after all</);
+  for (const html of [planned, kept]) assert.doesNotMatch(html, /tag waits|built story changed|data-pt-keep/);
+});
+
+test('a story on the board that changed says its ticket is about how it was, and asks nothing', () => {
+  const html = shown({ state: 'board', outdated: true, tickets: [ticket(61)] });
+  assert.match(html, /The prototype changed after the ticket was written\. SH-61 is about how it was/);
+  assert.doesNotMatch(html, /tag waits|data-pt-change|data-pt-keep/);
+});
+
+test('the tickets for a change stand with the story, and a refusal with the buttons', () => {
+  assert.match(shown({ changeTickets: [ticket(90)] }), /For the change:<\/p><ul class="pt-tix">[^]*SH-90/);
+  const html = shown(toChoose, picked([], { changes: true, failed: { id: 'P1', keep: true, text: 'Invented reason.' } }));
+  assert.equal(html.match(/Invented reason/g).length, 1);
+  assert.match(html, /Not kept\./);
+});
