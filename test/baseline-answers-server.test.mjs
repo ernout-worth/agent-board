@@ -80,7 +80,7 @@ test('nothing of an answer leaves the computer: not to GitHub, not to another fi
   const said = (out) => `${out.stdout}${out.stderr}`;
   for (const command of ['status', 'open', 'baselines']) assert.doesNotMatch(said(await run(process.execPath, ['team.mjs', command, 'p'], options).catch((e) => e)), words, command);
   // It goes on until something is asked, so it gets a few seconds and is then ended here.
-  assert.doesNotMatch(said(await runWatch(['p'], { ...options, timeout: 6000, killSignal: 'SIGKILL' }).catch((e) => e)), words, 'watch');
+  assert.doesNotMatch(said(await runWatch(['p'], { ...options, timeout: 6000, killSignal: 'SIGKILL' }).catch((e) => e)), words, 'while it waits');
   assert.doesNotMatch(JSON.stringify(await b.fake.calls()), words);
   assert.doesNotMatch(b.said(), words);
   const holding = [];
