@@ -153,13 +153,14 @@ export function demoReleasesData({ repo, hours, issue, pull }) {
   };
   const reported = (id, environment, number, begun, ended, state = 'SUCCESS') => deployment(id, environment, at(number), [['IN_PROGRESS', hours(begun)], [state, hours(ended)]]);
   const first = { speeltuin: [reported(1, 'speeltuin', 55, 29.6, 29.5), reported(2, 'speeltuin', 61, 0.95, 0.9)], proefdraai: [reported(3, 'proefdraai', 54, 25.6, 25.5), reported(4, 'proefdraai', 66, 1.9, 1.8, 'FAILURE')] };
-  // What was asked while the demo runs (AB-314): it begins after two seconds and is done six seconds later.
+  // What was asked while the demo runs (AB-314): it begins after ten seconds and is done fifteen seconds later, so
+  // that the page, which reads every fifteen seconds or so, shows it going on.
   const asked = [];
   const reportsNow = () => {
     const now = Date.now();
     const environments = Object.fromEntries(Object.entries(first).map(([name, list]) => [name, [...list]]));
     asked.forEach(({ name, commit, time }, i) => {
-      const said = [['IN_PROGRESS', 2000], ['SUCCESS', 8000]].filter(([, after]) => now >= time + after).map(([state, after]) => [state, new Date(time + after).toISOString()]);
+      const said = [['IN_PROGRESS', 10_000], ['SUCCESS', 25_000]].filter(([, after]) => now >= time + after).map(([state, after]) => [state, new Date(time + after).toISOString()]);
       if (said.length) environments[name]?.push(deployment(100 + i, name, commit, said));
     });
     const known = afterAsking(null, Object.keys(environments), { environments }, now);

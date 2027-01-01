@@ -29,8 +29,8 @@ const passed = { name: 'test', conclusion: 'SUCCESS', status: 'COMPLETED', detai
 let boards = 0;
 const repo = 'example/shop';
 const project = { id: 'p', repo };
-const baseOf = (head, deployments, readAt = at(3, 6)) => ({
-  releases: releasesOf({ doc, repo, history: { name: 'main', target: { oid: head, e0: { pageInfo: { hasNextPage: false }, nodes: [] } } } }),
+const baseOf = (head, deployments, { readAt = at(3, 6), text = doc.text } = {}) => ({
+  releases: releasesOf({ doc: { ...doc, text }, repo, history: { name: 'main', target: { oid: head, e0: { pageInfo: { hasNextPage: false }, nodes: [] } } } }),
   reports: { environments: { sandbox: deployments }, readAt, error: null },
   prs: [],
   main,
@@ -41,7 +41,7 @@ const baseOf = (head, deployments, readAt = at(3, 6)) => ({
  * A board with the switch on, and the fake GitHub, whose head and deployments the test sets. The one question and the
  * compare are the board's own; `questions` counts the calls GitHub got, and `fails` makes the reading fail.
  */
-async function board(t, { head = sha('b'), unwritable = false } = {}) {
+async function board(t, { head = sha('b'), unwritable = false, text = doc.text, ...start } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'release-asking-'));
   t.after(() => removeTempDir(root));
   let clock = at(1, 9);
@@ -51,15 +51,17 @@ async function board(t, { head = sha('b'), unwritable = false } = {}) {
   await switches.set('p', { environment: 'sandbox', on: true }, baseOf(head, []).releases.environments);
   clock = at(3, 6);
   const asks = createReleaseAsks({ root, demo: true, now });
+  const { change } = asks;
+  const repair = () => (asks.change = change);
   if (unwritable) asks.change = async () => { throw Object.assign(new Error('invented'), { code: 'EACCES' }); };
   // A name of its own for each board: a compare is kept by repository and commits.
   const repo = `example/shop${++boards}`;
-  const gh = await fakeGitHub({ head, releases: doc.text, deployments: [done], main: [{ at: iso(1, 7), runs: [passed] }], compare: { status: 'ahead', total: 1, shas: [sha('b')] } });
+  const gh = await fakeGitHub({ head, releases: text, deployments: [done], main: [{ at: iso(1, 7), runs: [passed] }], compare: { status: 'ahead', total: 1, shas: [sha('b')] }, ...start });
   const path = process.env.PATH;
   process.env.PATH = gh.path;
   t.after(() => ((process.env.PATH = path), removeTempDir(gh.bin)));
   const github = { fails: false, set: (more) => gh.set(more) };
-  let last = baseOf(head, [done]);
+  let last = baseOf(head, [done], { text });
   const ports = {
     last: async () => last,
     fresh: async (project, base) => {
@@ -87,7 +89,11 @@ async function board(t, { head = sha('b'), unwritable = false } = {}) {
     assert.doesNotMatch(lines.join(' '), /\bmutation\b|--method|pulls\/\d+\/merge|pr merge/);
     return count;
   };
-  return { asking, asks, github, questions, run, ask, set, pauses, switches };
+  const moment = async () => (await asks.look('p')).environments.sandbox?.moment;
+  /** The card of the environment, with the switch on. */
+  const card = async (base) => (await asking.onPage(project, { environments: [{ name: 'sandbox', auto: { on: true, at: '07:00', waits: 0 } }] }, base)).environments[0];
+  const before = (more) => (last = { ...last, ...more });
+  return { asking, asks, github, questions, run, ask, set, pauses, switches, moment, card, before, repair };
 }
 
 test('a quiet day with the switch on: one question at the daily moment, and no compare', async (t) => {
@@ -197,12 +203,72 @@ test('a file of asks that can’t be written says so to the click, and is not as
   const b = await board(t, { unwritable: true });
   b.set(at(3, 12));
   await assert.rejects(b.asking.releaseNow(project, { environment: 'sandbox' }), /could not write it down \(EACCES\), so nothing was asked/);
-  const releases = { environments: [{ name: 'sandbox', auto: { on: true, at: '07:00', waits: 0 } }] };
-  const card = (await b.asking.onPage(project, releases, baseOf(sha('b'), [done]))).environments[0];
-  assert.match(card.byNow.unwritten, /could not write it down \(EACCES\)/);
+  const base = baseOf(sha('b'), [done]);
+  assert.equal((await b.card(base)).byNow.unwritten, undefined, 'the click said it: not a second time on the card');
   await b.run(at(3, 12, 1), 25);
   // The click, and the daily moment at 12:10 and 12:20: the click's failure counts too.
   assert.equal((await b.questions()).asked, 3);
+  assert.match((await b.card(base)).byNow.unwritten, /could not write it down \(EACCES\)/);
+  // The words go when the next try is due, also when nothing tries.
+  b.set(at(3, 12, 30));
+  assert.equal((await b.card(base)).byNow.unwritten, undefined);
+});
+
+test('after a write that goes well the words about the file of asks are gone at once', async (t) => {
+  const b = await board(t, { unwritable: true });
+  await b.run(at(3, 7), 1);
+  const base = baseOf(sha('b'), [done]);
+  assert.match((await b.card(base)).byNow.unwritten, /EACCES/);
+  b.repair();
+  await b.asking.releaseNow(project, { environment: 'sandbox' });
+  assert.equal((await b.card(base)).byNow.unwritten, undefined);
+});
+
+test('only the release itself is new: the daily moment asks nothing, as a build and as a commit under the path', async (t) => {
+  // A pull request with `Built from:`.
+  const built = await board(t);
+  built.before({ prs: [{ number: 5, state: 'MERGED', body: `Built from: ${sha('a')}`, mergeCommit: { oid: sha('b') } }] });
+  await built.run(at(3, 7), 1);
+  assert.deepEqual([(await built.moment()).result, (await built.moment()).why, await built.ask()], ['held', 'nothing', undefined]);
+  // A commit without a pull request that stands under the path.
+  const node = { oid: sha('b'), committedDate: iso(2, 7), messageHeadline: 'Release', associatedPullRequests: { nodes: [] } };
+  const committed = await board(t, { history: [node] });
+  await committed.run(at(3, 7), 1);
+  assert.deepEqual([(await committed.moment()).result, (await committed.moment()).why, await committed.ask()], ['held', 'nothing', undefined]);
+});
+
+test('a release of 45 minutes that may take 90 still goes on: “Release now” asks nothing', async (t) => {
+  const text = doc.text.replace('takes: 30 minutes', 'takes: 90 minutes');
+  const b = await board(t, { text });
+  await b.github.set({ deployments: [done, deployment(2, sha('b'), ['IN_PROGRESS', iso(3, 11, 15)])] });
+  b.set(at(3, 12));
+  await assert.rejects(b.asking.releaseNow(project, { environment: 'sandbox' }), /One release at a time/);
+});
+
+test('the card after a failed release, with an ask that has not begun, and with a moment that was held', async (t) => {
+  const failed = await board(t);
+  failed.set(at(3, 12));
+  const after = (await failed.card(baseOf(sha('b'), [done, deployment(2, sha('b'), ['FAILURE', iso(3, 11)])], { readAt: at(3, 12) }))).byNow;
+  assert.deepEqual([after.hold, after.stands], [null, 'failed'], 'your click still asks');
+  const waiting = await board(t);
+  waiting.set(at(3, 12));
+  await waiting.asking.releaseNow(project, { environment: 'sandbox' });
+  waiting.set(at(3, 12, 20));
+  const late = (await waiting.card(baseOf(sha('b'), [done]))).byNow;
+  assert.deepEqual([late.again, late.hold], [true, null]);
+  const held = await board(t, { head: sha('a') });
+  await held.run(at(3, 7), 1);
+  assert.equal((await held.card(baseOf(sha('a'), [done]))).byNow.moment?.why, 'nothing');
+  held.asks.look = async () => ({ environments: {}, notice: 'invented' });
+  assert.equal((await held.card(baseOf(sha('a'), [done]))).byNow.notice, 'invented');
+});
+
+test('tests that never end: one question a minute for two hours, and one compare', async (t) => {
+  const running = { ...passed, status: 'IN_PROGRESS', conclusion: null, completedAt: null };
+  const b = await board(t, { main: [{ at: iso(3, 6, 59), runs: [running] }] });
+  await b.run(at(3, 7), 300);
+  assert.deepEqual(await b.questions(), { asked: 121, compare: 1 });
+  assert.equal(await b.ask(), undefined);
 });
 
 test('what could not be read is not known: not the document, the builds, the reports or the checks', () => {

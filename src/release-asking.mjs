@@ -68,7 +68,7 @@ export function freshBase(repo, base, got, now) {
 export const questionOf = (base) => ({ paths: askedEnvironments(base.releases.doc.text), reporting: reportingEnvironments(base.releases.environments) });
 
 export function createAsking({ switches, pauses, asks, ports, now = Date.now }) {
-  const unwritten = new Map(); // project and environment -> { until: when the daily moment is tried again, words }
+  const unwritten = new Map(); // project and environment -> { until: when the daily moment is tried again, words for the card }
   /** The facts with what is new: since the last release, by one compare. */
   async function complete(project, base, name) {
     const facts = factsOf(base, name, now());
@@ -106,7 +106,8 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
       if (!e.code) throw e;
       console.error(`The board could not write down that a release of ${project.id} is asked:`, e.message);
       const words = `The board could not write it down (${e.code}), so nothing was asked.`;
-      unwritten.set(`${project.id}/${name}`, { until: now() + AGAIN_AFTER, words });
+      // A click hears it itself; on the card it would stand a second time.
+      unwritten.set(`${project.id}/${name}`, { until: now() + AGAIN_AFTER, words: by === 'daily' ? words : undefined });
       return { held: 'unwritten', notice: words };
     }
     unwritten.delete(`${project.id}/${name}`);
@@ -189,6 +190,7 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
         const { news, compare, since, ...facts } = await complete(project, base, env.name);
         const standing = standingOf({ ...facts, ask: one?.ask, now: now() });
         const hold = facts.unread && !pause.paused ? 'news-unknown' : holdOf({ on, paused: pause.paused, standing, news, checks: facts.checks }, 'you');
+        const failed = unwritten.get(`${project.id}/${env.name}`);
         environments.push({
           ...env,
           // Before anything is read nobody knows how far an ask is, nor whether the project reports.
@@ -206,8 +208,8 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
               again: standing.again,
               waits: env.auto.waits,
               notice: kept.notice,
-              // The button stays: a click tries again.
-              unwritten: unwritten.get(`${project.id}/${env.name}`)?.words,
+              // Until the next try. The button stays: a click tries again.
+              unwritten: now() < failed?.until ? failed.words : undefined,
             },
           }),
         });

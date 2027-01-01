@@ -34,6 +34,8 @@ test('"Release by itself" with the keyboard: Enter twice turns nothing on, a hal
 });
 
 test('“Release now” with the keyboard: asked at once, then going on and done, and grey when nothing is new', async ({ page }) => {
+  // The invented release takes 25 seconds.
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(`${base}/#/demo/releases`);
   const card = page.locator('section.env', { has: page.getByRole('heading', { name: 'speeltuin' }) });
@@ -43,10 +45,12 @@ test('“Release now” with the keyboard: asked at once, then going on and done
   await expect(release).toBeDisabled();
   // The button is held now, so the switch has the keyboard.
   await expect(card.getByRole('button', { name: /^Release by itself: on/ })).toBeFocused();
+  // The page reads again by itself: no click on Refresh is needed to see it going on.
+  await expect(card.getByText('The project says: going on')).toBeVisible({ timeout: 30_000 });
   const again = async () => Promise.all([page.waitForResponse((r) => r.url().includes('refresh')), page.getByRole('button', { name: 'Refresh' }).click()]);
   await expect(async () => {
     await again();
     await expect(card.getByText('Nothing new since the last release.')).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 25_000 });
+  }).toPass({ timeout: 45_000 });
   await expect(release).toBeDisabled();
 });
