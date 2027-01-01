@@ -85,6 +85,8 @@ test('a file of asks that can’t be read, or changed outside the board, holds e
   const spoils = {
     'no JSON': (file) => writeFile(file, 'not json'),
     'not a file of asks': (file) => writeFile(file, '{"environments": []}'),
+    'a start time that is none': (file) => writeFile(file, '{"next": 1, "environments": {}, "unprovenBefore": "soon"}'),
+    'an ask without a number': (file) => writeFile(file, '{"next": 1, "environments": {"sandbox": {"ask": {"by": "you"}}}}'),
     'a link to nothing': (file) => symlink(`${file}.gone`, file),
     unreadable: async (file) => { await writeFile(file, '{}'); await chmod(file, 0o000); },
   };

@@ -36,7 +36,8 @@ test('asked and GitHub not read: the card says so, and not that the project said
 test('merged without reports, and withdrawn', () => {
   const merged = text(block('merged', { by: 'daily', at: at(3, 7) }, { reports: false, row: { at: at(3, 7, 2) } }));
   assert.match(merged, /^The last release ✓ Merged Today at 07:02\. Whether it is there, the board does not know: this project does not report that\. Asked at 07:00 by the daily moment 1 ticket went along\./);
-  assert.match(text(block('withdrawn')), /^The last release Withdrawn The switch was turned off before it began, so the ask was withdrawn\./);
+  assert.match(text(block('withdrawn')), /^The last release Withdrawn The switch was turned off before it began, so the ask was withdrawn\. Asked at 14:20 by you$/);
+  assert.doesNotMatch(text(block('asked', { tickets: null })), /ticket/i, 'with no earlier release none are named');
 });
 
 test('begun: what the project reports, with who asked, or that the board did not', () => {
