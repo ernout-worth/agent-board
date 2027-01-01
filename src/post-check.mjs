@@ -154,6 +154,12 @@ const SECRETS = [
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:(?![<$*{])[^\s/@]+@/i,
 ];
 
+/** Does this text hold a well-known form of a key, a token or a password? Only yes or no, so nobody repeats it (AB-348). */
+export function looksSecret(text) {
+  const seen = plain(text);
+  return [String(text), seen, unmarked(seen)].some((t) => SECRETS.some((re) => re.test(t)));
+}
+
 /** The lines without the fenced blocks. A block in a list, in a quote or set in also ends where that one does. */
 function withoutFences(lines) {
   let open = null; // { fence, inside: what each further line starts with }
