@@ -17,7 +17,7 @@ import { removeTempDir } from './temp-dir.mjs';
 import './no-github.mjs';
 import { priorityButtonHtml, waitingOf } from '../public/decision.js';
 import { blocksHtml, epicsHtml, freeHtml, teamHtml } from '../public/home-blocks.js';
-import { endedEpic, endedText, isFinished, markPriority, priorityEpic, priorityRequests, readPriority, recordEnd, tellPriority, removePriority, setPriority, takesPriority } from '../src/priority.mjs';
+import { endedEpic, endedText, isFinished, markPriority, noteEnd, priorityEpic, priorityRequests, readPriority, recordEnd, tellPriority, removePriority, setPriority, takesPriority } from '../src/priority.mjs';
 import { issue, pull } from './demo.mjs';
 
 // The pages are not here: just enough for home.js and board-view.js to be read.
@@ -306,6 +306,20 @@ test('a ticket without a key says it too in "With the team"', () => {
   assert.match(teamHtml(page({ cards: [card] })), /class="key">#7<\/span> Thing 7 <span class="tag priority">Priority<\/span>/);
 });
 
+test('a choice made since the board was read is not written over with the end of the old one', async (t) => {
+  const root = await tempRoot(t);
+  const board = { priorityEnded: {}, epics: [{ number: 100, name: 'Orders' }, { number: 200, name: 'Invented payments' }] };
+  const read = await setPriority(root, 'shop', boardOf(shop()), 100, new Date('2026-01-02T00:00:00Z'));
+  await setPriority(root, 'shop', boardOf(shop()), 200);
+  await noteEnd(root, 'shop', board, read);
+  const { choice } = await readPriority(root, 'shop');
+  assert.deepEqual([choice.epic, choice.ended], [200, undefined]);
+  // The same epic given again is a new choice too.
+  await setPriority(root, 'shop', boardOf(shop()), 100);
+  await noteEnd(root, 'shop', board, read);
+  assert.equal((await readPriority(root, 'shop')).choice.ended, undefined);
+});
+
 /* What the lead hears. */
 
 test('the lead is told a new choice once, and again when it is gone', async (t) => {
@@ -362,6 +376,16 @@ test('`watch` gives the choice once, until `priority-told`', async (t) => {
   await promisify(execFile)(process.execPath, ['team.mjs', ...given[0].after.split(' ').slice(2)], { cwd: b.dir, env: b.env, timeout: 30_000 });
   assert.equal(await watch(4000), null);
   await assert.rejects(promisify(execFile)(process.execPath, ['team.mjs', 'priority-told', 'p', 'soon'], { cwd: b.dir, env: b.env, timeout: 30_000 }), /as printed/);
+});
+
+test('`status` writes down that a choice ended, also when no page was open', async (t) => {
+  const done = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: '2026-01-02T00:00:00Z' };
+  const b = await board(t, { start: { issues: [ghEpic(300, [3]), ghIssue(3, done)], prs: [] } });
+  const dir = join(b.dir, 'data', 'p');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'priority.json'), JSON.stringify({ epic: 300, at: at.at }));
+  await promisify(execFile)(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env, timeout: 60_000 });
+  assert.equal(JSON.parse(await readFile(join(dir, 'priority.json'), 'utf8')).ended?.name, 'Epic 300');
 });
 
 /* The server's route, on a board of its own. */
