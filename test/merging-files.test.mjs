@@ -23,7 +23,7 @@ const rules = (files, over = {}) => {
 
 /** One file of each group on the list, and for a name that is the start of test files, one of those. */
 const GROUPS = [
-  'src/merging-files.mjs', 'src/actions.mjs', 'src/merge-facts.mjs', 'src/board.mjs', 'public/review.js', 'src/release-round.mjs',
+  'src/merging-files.mjs', 'src/actions.mjs', 'src/merge-facts.mjs', 'src/merge-by-itself.mjs', 'src/board.mjs', 'public/review.js', 'src/release-round.mjs',
   'src/post-check.mjs', 'team/roles/reviewer.md', 'team/settings.json', 'package-lock.json', '.npmrc', 'test/no-github.mjs',
   'test/auto-merge-run.test.mjs', 'test/release-switch-server.test.mjs',
 ];
@@ -104,4 +104,22 @@ test('every file that a file on the list uses from src/ and public/ is on the li
     await access(new URL(`../${file}`, import.meta.url));
     assert.ok(used.has(file) && !isMergingFile(file), `${file} does not belong on the second list`);
   }
+});
+
+test('merging on GitHub is called in two places only: the step without a click, and the button', async () => {
+  const root = new URL('../', import.meta.url);
+  const files = ['server.mjs', 'team.mjs', ...(await readdir(new URL('src/', root))).filter((name) => name.endsWith('.mjs')).map((name) => `src/${name}`)];
+  const names = {};
+  const asks = [];
+  for (const file of files) {
+    // Without the comments, which may name them.
+    const code = (await readFile(new URL(file, root), 'utf8')).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    const count = code.match(/\bmergePr\b/g)?.length;
+    if (count) names[file] = count;
+    if (/['"]pr['"],\s*['"]merge['"]|mergePullRequest|enablePullRequestAutoMerge|\/merge['"`]/.test(code)) asks.push(file);
+    if (file !== 'src/github.mjs') assert.ok(!/\bmergeArgs\b/.test(code), `${file} builds the command to merge itself`);
+  }
+  // One that is defined, and two files that each import it and call it once.
+  assert.deepEqual(names, { 'server.mjs': 2, 'src/github.mjs': 1, 'src/merge-by-itself.mjs': 2 });
+  assert.deepEqual(asks, ['src/github.mjs']);
 });

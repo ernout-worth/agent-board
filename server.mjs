@@ -16,7 +16,7 @@ import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs, mergeRecord } from './src/actions.mjs';
+import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
 import { buildBoard, rememberChecks } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks, isFeedback } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
@@ -26,13 +26,14 @@ import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/re
 import { baselinesJob, putAside, readAside } from './src/baselines-aside.mjs';
 import { checkPriority, noteEnd, removePriority, setPriority } from './src/priority.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
 import { mapWithModules } from './public/parts.js';
 import { keepSessions, readBriefs } from './src/local.mjs';
 import { designFile } from './src/designs.mjs';
+import { mergeByItself } from './src/merge-by-itself.mjs';
 import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
@@ -61,13 +62,13 @@ import { createRecorder, readTurns } from './src/recorder.mjs';
 import { bugsFound } from './src/bugs.mjs';
 import { noteChanges } from './src/changes.mjs';
 import { RECORD_ENV, recordDir } from './src/own-record.mjs';
-import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
+import { createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createReleaseAsks } from './src/release-asks.mjs';
 import { createAsking, freshBase, questionOf } from './src/release-asking.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
 import { createReleaseSwitches, environmentsRead, withSwitches } from './src/release-switches.mjs';
-import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readRemembered, readSettings } from './src/project.mjs';
+import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readSettings } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -661,12 +662,6 @@ async function endCutOff(project) {
   }
 }
 
-/** What goes into the file of a try, for a later look back (AB-258). The demo has no memory of its own to add. */
-async function recordOf(project, card, cards, position) {
-  const memory = demo ? {} : (await readRemembered(here, project.id, null)).tickets;
-  return mergeRecord(card, { cards, position, specialist: card.autoMerge.specialist, memory });
-}
-
 /** Whether this is a reading from GitHub that went well, and not one kept from before. */
 const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.releasesUnread);
 
@@ -675,57 +670,14 @@ function setSwitch(id, which, { on, position }) {
   return which === 'merge' && position !== undefined ? switches.setPosition(id, position) : switches.set(id, which, on);
 }
 
-/**
- * Merges one pull request without a click, in its line. Everything is read again: it and its tickets from GitHub, the rest from
- * this computer. Then, in one go that a click on Pause or on the switch comes before or after: write down the attempt, and merge.
- * Gives true when it was tried.
- */
-async function mergeByItself(project, { number, tickets }) {
-  let asked = null;
-  let messages = [];
-  if (!demo) {
-    try {
-      // First what takes time and decides nothing, so little can change after the last look.
-      messages = await commitMessages(project, number);
-      asked = await askFresh(project, (repo, account) => readPullAndTickets(repo, account, number, tickets));
-    } catch (e) {
-      setAgain(project, number, 'The board could not read this pull request and its tickets again just before merging. It tries again.');
-      throw e;
-    }
-  }
-  setAgain(project, number, null);
-  const data = await projectData(project, false, false, asked);
-  const card = data.cards.find((c) => c.pr?.number === number);
-  // `stale`: the rest of the project could not be read lately.
-  if ((!demo && (asked.stale || data.problems.length)) || !card || card.column !== 'review' || !mayMerge(card)) return false;
-  const { pr } = card;
-  const { position } = card.autoMerge;
-  const merge = { pr: number, headSha: pr.headSha, ticket: card.key ?? null, at: new Date().toISOString(), result: 'merging', ...(await recordOf(project, card, data.cards, position)) };
-  let refused = null;
-  const tried = await pauses.whilePlaying(project.id, () => switches.whileOn(project.id, 'merge', async () => {
-    if (demo) return demo.mergeByItself(merge);
-    if (!(await createMerge(here, project.id, merge))) return false;
-    await mergePr(project, { number, headSha: pr.headSha, ...squashMessage(pr, messages) }).catch((e) => (refused = e));
-    return true;
-  }, position));
-  if (!tried.value?.value) return false;
-  if (demo) return true;
-  try {
-    // Only what GitHub says counts. Not merged, and no refusal either? Then a later look finds out (`endCutOff`).
-    if (refused && !refused.cut) {
-      // GitHub's reason first: the question after it can fail, and then a later look still has it.
-      merge.reason = refused.message;
-      await endMerge(here, project.id, merge);
-    }
-    await endOf(project, merge, merge.reason ? { result: 'refused' } : null);
-    // The tickets it closed, and what now conflicts.
+/** What `mergeByItself` needs of the server (src/merge-by-itself.mjs). */
+const mergeNeeds = {
+  root: here, demo, askFresh, projectData, setAgain, endOf, pauses, switches,
+  readAgain: async (project) => {
     const entry = github.get(project.id);
     await readSince(entry, project, ++entry.seq);
-  } catch (e) {
-    console.error(`The board could not ask what came of merging PR #${number} of ${project.id}:`, e.message);
-  }
-  return true;
-}
+  },
+};
 
 /** What may merge by itself, in the one sequence of the pull requests (AB-278). */
 function inSequence(ready, cards) {
@@ -756,7 +708,7 @@ async function autoRound() {
         const ready = new Map(); // a pull request can stand on more than one card
         for (const card of data.cards) if (card.column === 'review' && mayMerge(card)) ready.set(card.pr.number, [...(ready.get(card.pr.number) ?? []), ...(card.number == null ? [] : [card.number])]);
         for (const [number, tickets] of inSequence(ready, data.cards)) {
-          const tried = await inLine(`${project.id}/${number}`, () => mergeByItself(project, { number, tickets })).catch((e) => console.error(`The board could not merge PR #${number} of ${project.id} by itself:`, e.message));
+          const tried = await inLine(`${project.id}/${number}`, () => mergeByItself(mergeNeeds, project, { number, tickets })).catch((e) => console.error(`The board could not merge PR #${number} of ${project.id} by itself:`, e.message));
           if (tried) break;
         }
       } catch (e) {

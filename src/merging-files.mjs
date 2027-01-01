@@ -6,6 +6,7 @@ export const MERGING_REASONS = {
   'src/merging-files.mjs': 'this list',
   'src/actions.mjs': 'what holds a pull request',
   'src/merge-facts.mjs': 'what the board knows for that',
+  'src/merge-by-itself.mjs': 'the merge without a click',
   'src/auto.mjs': 'the switches and what was tried',
   'src/found-reports.mjs': 'whose report counts',
 
@@ -37,6 +38,7 @@ export const MERGING_REASONS = {
 
   'test/merging-files': 'tests this list',
   'test/actions': 'tests the holds',
+  'test/merge-by-itself': 'tests the merge without a click',
   'test/project-rules': 'tests the facts',
   'test/auto.test.mjs': 'tests the switches',
   'test/auto-merge': 'tests merging by itself',
