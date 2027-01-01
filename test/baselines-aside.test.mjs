@@ -89,6 +89,7 @@ console.log(JSON.stringify({ data: { repository } }));
   const started = await startServer({ cwd: root, env });
   server = started.server;
   const base = `http://localhost:${started.port}`;
+  assert.equal((await (await fetch(`${base}/api/projects/shop`)).json()).baselinesAside, undefined);
   const post = (id, headers = {}) => fetch(`${base}/api/projects/${id}/baselines-aside`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...headers }, body: JSON.stringify({ version: 'b1' }) });
   assert.equal((await post('shop', { origin: 'http://evil.example' })).status, 403);
   assert.equal((await post('shop', { 'content-type': 'text/plain' })).status, 403);

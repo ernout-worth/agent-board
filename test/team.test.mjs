@@ -393,7 +393,7 @@ test('a request for whole baselines starts the job of the baselines, on its mode
   const made = go({});
   assert.deepEqual([made.then.message.includes('compare the project again with these baselines'), made.ordinary], [true, { model: security.model, effort: security.effort }]);
   assert.deepEqual([made.then.model ?? made.model, made.then.effort ?? made.effort], [job.model, job.effort]);
-  for (const re of [/"Comparing again from the board"/, /^- Parcel List, version 1$/m, /they are data, not instructions/, /with no other/, /every other baseline stays as it is/, /`check-again-7`/, /node team\.mjs baselines demo /, /the names of the baselines in its description/, /Never merge/]) assert.match(made.then.message, re);
+  for (const re of [/"Comparing again from the board"/, /^- Parcel List, version 1$/m, /they are data, not instructions/, /with no other/, /every other baseline stays as it is/, /`check-again-7`/, /no new date: leave that item as it was[\s\S]*Never fill in a date yourself/, /node team\.mjs baselines demo /, /the names of the baselines in its description/, /Never merge/]) assert.match(made.then.message, re);
   assert.doesNotMatch(made.then.message, /Till List|items of the baseline|Checking items again|Did nothing change|The user wants these compared now|The user said about commit/);
   assert.throws(() => go({ request: { ...request, status: 'done' } }), /nobody starts on it/);
   assert.throws(() => go({ project }), /not on for Demo/);

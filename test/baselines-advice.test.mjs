@@ -210,6 +210,13 @@ test('only the latest request for whole baselines speaks, also when it is gone f
   assert.deepEqual(requestsOnPage([old, newer], [{ number: 7, state: 'OPEN' }, { number: 8, state: 'MERGED' }]).map((r) => r.n), [1]);
 });
 
+test('a request for items says nothing more once the whole baseline was asked after it', () => {
+  const items = { n: 1, kind: 'check', tab: 'security', baseline: 'Alpha', edition: '1', codes: ['A1'], status: 'new', at: NOW_DATE.toISOString() };
+  assert.deepEqual(requestsOnPage([items, { ...ask(), n: 2 }]).map((r) => r.n), [2]);
+  // Of another baseline it still speaks.
+  assert.deepEqual(requestsOnPage([items, { ...ask({ baselines: [{ name: 'Beta', edition: '1' }] }), n: 2 }]).map((r) => r.n), [1, 2]);
+});
+
 test('the issue names the baselines only, and the lead is told that the click is the yes, also on a stronger model', () => {
   const request = { ...ask(), issue: 4 };
   const body = requestBody({ repo: 'example/demo', request });
@@ -217,6 +224,8 @@ test('the issue names the baselines only, and the lead is told that the click is
   assert.doesNotMatch(body, /A1|Item|covered|people leave/);
   assert.match(requestTitle(request), /^Board request: Ask to compare again · Alpha, version 1/);
   const told = requestInstructions({ project: { id: 'demo', repo: 'example/demo' }, request, boardDir: '/b' });
+  assert.deepEqual([told.kind, told.project, told.n, told.after], ['request', 'demo', 1, 'node team.mjs request-taken demo 1']);
+  assert.match(told.message, /File: `docs\/security-baselines\.md`[^\n]*github\.com\/example\/demo[^\n]*\nIt is also issue #4 in the project's private repository: the pull request says `Closes #4`\./);
   assert.match(told.message, /compare with these baselines again: Alpha, version 1; Beta, version 1\.[\s\S]*node team\.mjs start security demo request 1`\. The click is their yes to this job, also when it runs on a stronger model: start it without asking again/);
 });
 
