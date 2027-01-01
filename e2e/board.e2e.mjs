@@ -182,3 +182,24 @@ test('long names of parts end in three dots on a line, and how many more there a
   });
   expect(measured).toEqual({ moreInSight: true, inside: true, cutWithDots: true });
 });
+
+test('a finished epic is off the board until "Show finished epics" is ticked, which is kept for that project only', async ({ page }) => {
+  await page.goto('/#/demo/board');
+  const lane = page.locator('.lane').filter({ has: page.getByRole('heading', { name: 'Invoices' }) });
+  const box = page.getByRole('checkbox', { name: /^Show finished epics \(\d+\)$/ });
+  await expect(box).not.toBeChecked();
+  await expect(lane).toHaveCount(0);
+  await box.focus();
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked();
+  await expect(box).toBeFocused();
+  await expect(lane).toHaveCount(1);
+  await expect(lane.locator(':scope > details')).not.toHaveAttribute('open');
+  await fits(page);
+  await page.reload();
+  await expect(box).toBeChecked();
+  await expect(lane).toHaveCount(1);
+  await page.goto('/#/greenhouse/board');
+  await expect(page.locator('.lines a').first()).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('lanes:greenhouse'))).toBeNull();
+});

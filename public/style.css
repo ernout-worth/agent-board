@@ -235,6 +235,8 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .board.one .row { grid-template-columns: minmax(0, 1fr); }
 .board.one .cards { grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); }
 .board.one .is-empty { display: none; }
+.finished-epics { margin: .75rem 0; }
+.finished-epics label { display: inline-flex; align-items: center; gap: .4rem; }
 .totals { display: flex; flex-wrap: wrap; gap: .2rem .4rem; font-size: .87rem; color: var(--soft); }
 .total { font-size: inherit; font-weight: 400; color: inherit; background: none; border-color: transparent; padding: 0 .3rem; }
 .total:hover { background: var(--tag); border-color: var(--link); }

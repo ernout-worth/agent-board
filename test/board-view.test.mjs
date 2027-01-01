@@ -579,3 +579,72 @@ test('the small cards of "Your review", its bundles and a folded group keep the 
   const folded = project({ epics: [epic(9, 'Sign-in', [1])], cards: [card(1, 'review', { epic: 9, noLead: 'Waits for you', ...unsaid })] });
   assert.match(view_(folded, { folds: { 9: false } }).match(/<ul class="keep">.*?<\/ul>/s)[0], /Not clear if sensitive/);
 });
+
+/* Finished epics (AB-339). */
+
+const box = (html) => /<input type="checkbox" id="finished-epics"( checked)?> Show finished epics \((\d+)\)/.exec(html);
+const lanesIn = (html) => [...html.matchAll(/<div class="lane"><details [^=]+="([^"]+)"( open)?>/g)].map((m) => `${m[1]}${m[2] ? ' open' : ''}`);
+const old = (number, over = {}) => card(number, 'done', { movedAt: daysAgo(3), ...over });
+/** Epic 10 is finished, epic 11 has work. */
+const withFinished = (cards = [old(1, { epic: 10 }), old(2, { epic: 10, movedAt: daysAgo(30) })]) => project({ epics: [epic(10, 'Long done'), epic(11, 'At work')], cards: [...cards, card(3, 'building', { epic: 11 })] });
+
+test('an epic whose last ticket was done three days ago is not drawn, and the tick box counts it', () => {
+  const html = view_(withFinished());
+  assert.deepEqual(lanesIn(html), ['11 open']);
+  assert.equal(box(html)[2], '1');
+  assert.equal(box(html)[1], undefined, 'off by default');
+  // The count of Done stays what it was: nothing of the last two days.
+  assert.match(html, /id="column-done"[^>]*>Done <span class="count">0</);
+});
+
+test('an epic with a ticket finished yesterday, or one in Ready, is drawn', () => {
+  for (const other of [card(2, 'done', { epic: 10, movedAt: daysAgo(1) }), card(2, 'ready', { epic: 10 })]) {
+    const html = view_(withFinished([old(1, { epic: 10 }), other]));
+    assert.ok(lanesIn(html).some((l) => l.startsWith('10')), other.column);
+    assert.equal(box(html), null);
+  }
+});
+
+test('ticked, the finished epics stand last and closed; without one there is no tick box', () => {
+  // The epic with the merge of yesterday only has finished tickets too, and comes before the long finished one.
+  const d = project({ epics: [epic(10, 'Long done'), epic(11, 'Just done')], cards: [old(1, { epic: 10 }), card(2, 'done', { epic: 11, movedAt: daysAgo(1) }), card(3, 'done')] });
+  const html = view_(d, { folds: { 'board/finished': true } });
+  assert.deepEqual(lanesIn(html), ['11 open', 'none open', '10']);
+  assert.equal(box(html)[1], ' checked');
+  assert.equal(box(view_(project({ epics: [epic(11, 'At work')], cards: [card(3, 'building', { epic: 11 })] }))), null);
+});
+
+test('with the finished epic chosen, the column Done, a part or "Needs you", its tickets are not hidden', () => {
+  const d = withFinished();
+  for (const over of [{ epic: '10' }, { column: 'done' }]) {
+    const html = view_(d, over);
+    assert.deepEqual(keys(html.split('class="more"')[1] ?? ''), ['A-1', 'A-2'], JSON.stringify(over));
+    assert.equal(box(html), null);
+  }
+});
+
+test('with only finished epics the board is not empty, and has no tick box', () => {
+  const d = project({ epics: [epic(10, 'Long done')], cards: [old(1, { epic: 10 })] });
+  const html = view_(d);
+  assert.deepEqual(lanesIn(html), ['10 open']);
+  assert.equal(box(html), null);
+});
+
+test('tickets in no epic stay, also when they are all done', () => {
+  const html = view_(project({ epics: [epic(10, 'Long done')], cards: [old(1, { epic: 10 }), old(2)] }));
+  assert.deepEqual(lanesIn(html), ['none open']);
+  assert.equal(box(html)[2], '1');
+});
+
+test('a tick on "Show finished epics" is kept for that project, with what is folded', () => {
+  stored.clear();
+  stored.set('lanes:demo', '{"11":false}');
+  state.data = data('demo');
+  arrive();
+  listeners.change({ target: { id: 'finished-epics', checked: true } });
+  assert.deepEqual(JSON.parse(stored.get('lanes:demo')), { 11: false, 'board/finished': true });
+  assert.equal(stored.get('lanes:other'), undefined);
+  assert.equal(stored.get('epic:demo'), undefined, 'it is not the choice of an epic');
+  listeners.change({ target: { id: 'finished-epics', checked: false } });
+  assert.equal(JSON.parse(stored.get('lanes:demo'))['board/finished'], false);
+});

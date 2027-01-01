@@ -157,6 +157,9 @@ const DONE_LISTED_MS = 2 * 86_400_000;
 /** When the ticket came to Done: its issue closed, or later when its pull request was merged after that. */
 const doneAt = (card) => Math.max(Date.parse(card.movedAt) || 0, Date.parse(card.pr?.mergedAt) || 0);
 
+/** An epic leaves the board when all its tickets are in Done and Done lists none of them any more (AB-339). */
+const isFinished = (lane, now) => Boolean(lane.epic) && lane.cards.every((c) => c.column === 'done' && now - doneAt(c) >= DONE_LISTED_MS);
+
 const storiesOf = (e) => new Set(e.groups.flatMap((g) => g.items).map((i) => i.number).filter((n) => n != null));
 const inEpic = (epic) => {
   if (epic === 'none') return (c) => c.epic === null;
@@ -367,6 +370,13 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   // What the headings count: everything but the column, so each says what a click on it would show.
   const counted = all.flatMap((l) => l.cards).filter(wanted);
   const lanes = all.map((l) => ({ ...l, cards: l.cards.filter(wanted) })).filter((l) => l.cards.some((c) => !only || c.column === only.id));
+  // With a filter on you asked for what is shown, so nothing is hidden. Is there nothing but finished epics, then they show.
+  const forced = Boolean(chosen || needsOn || only || byPart?.name);
+  const finished = forced ? [] : lanes.filter((l) => isFinished(l, now));
+  const boxed = finished.length < lanes.length ? finished : [];
+  const ticked = Boolean(folds['board/finished']);
+  const rest = lanes.filter((l) => !boxed.includes(l));
+  const drawn = ticked ? [...rest, ...boxed] : rest;
   const shown = lanes.flatMap((l) => l.cards).filter((c) => !only || c.column === only.id);
   const count = (cards, c) => cards.filter((x) => x.column === c.id).length;
   // "Your review" stays wide enough for its two switches, also when it is empty.
@@ -383,11 +393,10 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
       return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2>${c.id === 'review' && d.auto ? `<p class="visually-hidden">${esc(hint)}</p>${switchesHtml(d, auto)}` : `<p class="hint">${esc(hint)}</p>`}</div>`;
     })
     .join('');
-  const rows = lanes.map((l) => {
+  const rows = drawn.map((l) => {
     const title = titleOf(l.epic);
     // With a filter on, every lane that is left is open: what you asked for is in sight. A fold lasts as long as the filter.
-    const forced = Boolean(chosen || needsOn || only || byPart?.name);
-    const open = forced ? (filterFolds[l.id] ?? true) : (folds[l.id] ?? (l.rank < 2 || !someWork));
+    const open = forced ? (filterFolds[l.id] ?? true) : (folds[l.id] ?? (l.rank < 2 || (!someWork && !boxed.includes(l))));
     // A total is a button outside the fold: that column, for that epic.
     const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
       const text = `${count(l.cards, c)} ${c.title.toLowerCase()}`;
@@ -398,7 +407,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
       ${compact ? keepHtml(l.cards, r, needs) : ''}
       <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now, { short, needs })).join('')}</div></div>`;
   });
-  const tools = lanes.length > 1 ? '<p class="fold"><button type="button" class="quiet" data-fold="collapse">Collapse all</button><button type="button" class="quiet" data-fold="expand">Expand all</button></p>' : '';
+  const tools = drawn.length > 1 ? '<p class="fold"><button type="button" class="quiet" data-fold="collapse">Collapse all</button><button type="button" class="quiet" data-fold="expand">Expand all</button></p>' : '';
   // The list of epics says which epic was picked there; the epic of a total is said in the line, as it goes with the column.
   const ofEpicText = ofTotal && chosen ? (chosen === 'none' ? ', not in an epic' : ` of ${titleOf(chosen)}`) : '';
   // With a part chosen the line names every filter that is on, and one click shows everything again.
@@ -414,7 +423,8 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     : '';
   const nothing = !shown.length && (only || chosen || byPart?.name) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
+  const finishedBox = boxed.length ? `<p class="finished-epics"><label><input type="checkbox" id="finished-epics"${ticked ? ' checked' : ''}> Show finished epics (${boxed.length})</label></p>` : '';
   return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
-    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}</div>`;
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}${finishedBox}</div>`;
 }
