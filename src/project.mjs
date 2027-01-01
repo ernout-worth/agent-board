@@ -2,6 +2,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs, rememberChecks, ticketSays, withFoundEpics } from './board.mjs';
+import { split, writersOf } from './writers.mjs';
 import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo } from './github.mjs';
 import { piecesOf, withPieces } from './map-files.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
@@ -214,10 +215,11 @@ export async function readFiles({ repo, account }) {
   return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, testingDoc: asked?.testingDoc ?? null, testing: asked?.testing ?? null, docsCommit: asked?.docsCommit ?? null, releases, releasesUnread, complete };
 }
 
-export async function readGitHub({ repo, account }) {
+export async function readGitHub(project) {
+  const { repo, account } = project;
   if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], baselines: null, releases: null };
-  const [{ issues, prs, isPrivate, main }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
-  return { issues, prs, isPrivate, main, ...files, external: await readExternal(externalRefs(issues, repo), account) };
+  const [{ issues, prs, isPrivate, viewer, main }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
+  return { issues, prs, isPrivate, viewer, main, ...files, external: await readExternal(externalRefs(split(issues, [], writersOf(project, { viewer, isPrivate })).issues, repo), account) };
 }
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
@@ -250,7 +252,8 @@ export async function readLocal(project, root, projects = [project]) {
 export async function buildWithReports({ project, root, gh, local, memory = {}, take = true }) {
   const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
-  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), memory, ...more });
+  const writers = writersOf(project, gh);
+  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, writers, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), memory, ...more });
   const board = build();
   // Also a part the pull request itself adds to the map (AB-300).
   const partsOf = (card, report) => partsFor({ project, pr: card.pr, report, parts: partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
@@ -284,6 +287,7 @@ export async function readProject(project, root, { setup = false, projects } = {
   // For the job of the baselines: the file as the default branch has it.
   Object.assign(board, { baselinesFile: { text: gh.baselines?.text ?? null, there: Boolean(gh.baselines), unread: gh.docsUnread ?? null } });
   const blocked = local.problems.length > 0 || !local.found;
+  if (board.writersProblem) local.unread.push(board.writersProblem);
   const main = withLastMerge(gh.main, gh.prs);
   const { fixing, circles, merging, briefs } = await applyRules({ project, root, board, local, auto, pause, blocked, remembered, releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, main });
   const { notices: attemptNotices, ownTickets } = fixing;
@@ -300,7 +304,7 @@ export async function readProject(project, root, { setup = false, projects } = {
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
   // For `status`: an architect that is quiet is still there (AB-250).
   const architects = (local.sessions ?? []).filter((s) => !s.isArchived && roleOf(s).role === 'architect');
-  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, asks: local.asks, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, asks: local.asks, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, split(gh.issues, gh.prs, writersOf(project, gh)).prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
@@ -328,7 +332,7 @@ export async function readSetup(project, root) {
     githubUnread = notRead((e.stderr || e.message).trim().split('\n').pop());
   }
   const [briefs, designs] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root)]);
-  const board = gh && buildBoard({ repo: project.repo ?? '', ...gh, sessions: [], reports: {} });
+  const board = gh && buildBoard({ repo: project.repo ?? '', ...gh, writers: writersOf(project, gh), sessions: [], reports: {} });
   return setupFrom({ project, root, gh, githubUnread, briefs, designs, board });
 }
 

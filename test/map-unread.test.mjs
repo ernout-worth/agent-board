@@ -12,6 +12,9 @@ import { specsHtml } from '../public/specs.js';
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
+/** The invented account that reads, and opened what these answers hold. */
+const WHO = { __typename: 'User', login: 'invented' };
+
 // Home hooks its buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
 globalThis.document ??= { getElementById: element };
@@ -30,9 +33,9 @@ async function board(t, map) {
   t.after(() => removeTempDir(dir));
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
-  const issue = (number, title, labels) => ({ number, title, url: `https://example.test/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: labels.map((name) => ({ name })) }, subIssues: { nodes: [] } });
-  const issues = JSON.stringify({ data: { repository: { isPrivate: true, issues: page([issue(2, 'A-1 · One', ['epic:3']), issue(3, 'Returns', ['epic'])]) } } });
-  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: true, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } });
+  const issue = (number, title, labels) => ({ number, title, url: `https://example.test/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: labels.map((name) => ({ name })) }, subIssues: { nodes: [] }, author: WHO });
+  const issues = JSON.stringify({ data: { viewer: WHO, repository: { isPrivate: true, issues: page([issue(2, 'A-1 · One', ['epic:3']), issue(3, 'Returns', ['epic'])]) } } });
+  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: true, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] }, author: WHO, isCrossRepository: false, headRepositoryOwner: WHO }]) } } });
   const file = typeof map === 'string' ? JSON.stringify({ url: 'https://example.test/map', content: Buffer.from(map).toString('base64'), version: 'v' }) : null;
   const answerMap = file ? `console.log(${JSON.stringify(file)});` : `{ console.error(${JSON.stringify(`gh: ${map === 404 ? 'Not Found' : 'Forbidden'} (HTTP ${map})`)}); process.exit(1); }`;
   await mkdir(join(dir, 'bin'));

@@ -6,6 +6,7 @@ import { MAX_BYTES, BASELINES, baselinesQuery, CONVENTIONS_QUERY, conventionsTex
 import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { deploymentsOf, releaseReportsQuery } from './release-reports.mjs';
+import { accountOf } from './writers.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
@@ -592,14 +593,17 @@ async function graphql(query, vars, account) {
   }
 }
 
-const ISSUE = 'number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}}';
+/** Who opened an issue or a pull request, and whose a repository is. The type tells a bot from a person. */
+const WHO = '{__typename login}';
+
+const ISSUE = `number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}} author${WHO}`;
 
 /** The checks on a commit: check runs, and commit statuses, which some projects use in their place. */
 const rollup = (n) => `statusCheckRollup{contexts(first:${n}){pageInfo{hasNextPage} nodes{
     ... on CheckRun{name conclusion status detailsUrl startedAt completedAt checkSuite{workflowRun{event workflow{name}}}}
     ... on StatusContext{context state targetUrl createdAt}}}}`;
 
-const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
+const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles author${WHO} isCrossRepository headRepositoryOwner${WHO}
   files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
   closingIssuesReferences(first:20){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}
   commits(last:1){nodes{commit{committedDate ${rollup(50)}}}}`;
@@ -619,9 +623,10 @@ async function ask(repo, account, parts, vars = {}) {
   const [owner, name] = repo.split('/');
   const types = { after: 'String', since: 'DateTime!', n: 'Int!' };
   const declared = Object.keys(types).filter((v) => parts.includes(`$${v}`)).map((v) => `,$${v}:${types[v]}`).join('');
-  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} repository(owner:$owner,name:$name){isPrivate defaultBranchRef{name} ${parts}}}`, { owner, name, ...vars }, account);
+  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} viewer{login} repository(owner:$owner,name:$name){isPrivate defaultBranchRef{name} ${parts}}}`, { owner, name, ...vars }, account);
   noteRate(account, data.rateLimit);
-  return data.repository;
+  // The account that reads: what it opened is the user's own work (src/writers.mjs).
+  return { ...data.repository, viewer: data.viewer?.login ?? null };
 }
 
 /** All pages of one connection, after the `first` page when there is one already. `enough` stops early, `along` is asked with the first page only. */
@@ -633,6 +638,7 @@ async function pages(repo, account, { field, args, first = null, vars = {}, enou
       const repository = await ask(repo, account, `${connection(field, `${args},after:$after`)} ${out.main === undefined ? along : ''}`, vars);
       out.isPrivate ??= repository.isPrivate;
       out.main ??= repository.defaultBranchRef ?? null;
+      out.viewer ??= repository.viewer;
       page = repository[field];
     }
     out.push(...page.nodes);
@@ -645,6 +651,7 @@ async function pages(repo, account, { field, args, first = null, vars = {}, enou
 
 const toIssue = (i) => ({
   ...i,
+  author: accountOf(i.author),
   labels: i.labels.nodes.map((l) => l.name),
   subIssues: i.subIssues.nodes.map((s) => ({ repo: s.repository.nameWithOwner, number: s.number })),
 });
@@ -697,8 +704,11 @@ export function mainOf(ref) {
 }
 
 /** `main` is the name of the default branch. */
-const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, closingIssuesReferences, commits, files, ...p }) => ({
+const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, closingIssuesReferences, commits, files, author, isCrossRepository, headRepositoryOwner, ...p }) => ({
   ...p,
+  author: accountOf(author),
+  fromFork: typeof isCrossRepository === 'boolean' ? isCrossRepository : null,
+  headOwner: accountOf(headRepositoryOwner),
   // Whether it goes into the default branch, and whether GitHub merges there from a queue, on its own time.
   intoMain: Boolean(main) && p.baseRefName === main,
   mergeQueue: isMergeQueueEnabled !== false,
@@ -723,7 +733,7 @@ const ALL_PRS = 'first:50,orderBy:{field:CREATED_AT,direction:DESC}';
 export async function readRepo(repo, account) {
   const [issues, prs] = await Promise.all([pages(repo, account, { field: 'issues', args: ALL_ISSUES }), pages(repo, account, { field: 'pullRequests', args: ALL_PRS, along: MAIN })]);
   // Only a repository that says it is private may show its reports.
-  return { isPrivate: issues.isPrivate === true, main: mainOf(prs.main), issues: issues.map(toIssue), prs: prs.map(toPr(repo, prs.main?.name)) };
+  return { isPrivate: issues.isPrivate === true, viewer: issues.viewer ?? null, main: mainOf(prs.main), issues: issues.map(toIssue), prs: prs.map(toPr(repo, prs.main?.name)) };
 }
 
 /**
@@ -739,7 +749,7 @@ export async function readChanged(repo, account, since) {
   const parts = Object.entries({ changed, epics, open, recent });
   const first = await ask(repo, account, parts.map(([as, q]) => `${as}: ${connection(q.field, q.args)}`).join(' ') + ` ${MAIN}`, { since });
   const [c, e, o, r] = await Promise.all(parts.map(([as, q]) => pages(repo, account, { ...q, first: first[as] })));
-  return { isPrivate: first.isPrivate === true, main: mainOf(first.defaultBranchRef), issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo, first.defaultBranchRef?.name)) };
+  return { isPrivate: first.isPrivate === true, viewer: first.viewer, main: mainOf(first.defaultBranchRef), issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo, first.defaultBranchRef?.name)) };
 }
 
 /** One pull request as GitHub has it at this moment, and the checks of the default branch. */

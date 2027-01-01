@@ -16,7 +16,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs, mergeRecord } from './src/actions.mjs';
 import { buildBoard, rememberChecks } from './src/board.mjs';
-import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
+import { buildFeedback, cleanReason, feedbackBlocks, isFeedback } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
@@ -48,6 +48,7 @@ import { withAddresses, withTickets } from './src/releases.mjs';
 import { withReports } from './src/release-reports.mjs';
 import { baselineHistory, historyFile } from './src/baseline-history.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
+import { split, writersOf } from './src/writers.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder, readTurns } from './src/recorder.mjs';
 import { bugsFound } from './src/bugs.mjs';
@@ -271,13 +272,19 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // auto-merge agree. A list from before is only taken over once GitHub has been read, and a kept
   // reading (AB-249) adds nothing: what it says may no longer be so.
   const remembered = await everSensitive(project.id, gh.data && !gh.old ? saidByTickets(issues) : null);
+  // Whose work each one is (src/writers.mjs): what is not the user's goes into no number, list or record below.
+  const writers = writersOf(project, { viewer: gh.data?.viewer, isPrivate });
+  const yours = split(issues, prs, writers);
+  // What Input holds: a report of the app counts there whoever wrote it, also in the number of bugs on Team.
+  const onInput = issues.filter((i) => isFeedback(i) || yours.issues.includes(i));
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
-    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
-    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
+    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, writers, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
+    : await buildWithReports({ project, root: here, gh: { issues, prs, isPrivate, viewer: gh.data?.viewer, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
   demo?.prove(board.cards);
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
+  if (board.writersProblem) notices.push(board.writersProblem);
   const blocked = !demo && problems.length > 0;
   // The same function as for `status` (D283). What only the server and the demo know goes along.
   const { fixing, circles, merging, briefs } = await applyRules({
@@ -295,7 +302,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Whether it changed since its stories, from Git on this computer (AB-117). The demo brings its own and starts no Git.
   if (!demo && found?.read?.stories) found.compared = await compared(project, found.read.stories.commit);
   const prototype = found ? prototypeView(found, {
-    issues,
+    issues: yours.issues,
     stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
     unread: Boolean(project.repo && !gh.data),
     asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
@@ -305,7 +312,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   notices.push(...circles.map((circle) => circle.notice));
   notices.push(...merging.notices);
   // Only a reading of GitHub that went well is written down.
-  if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
+  if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues: yours.issues, prs: yours.prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
   const { setup: setUp, notice: setupNotice } = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
   if (setupNotice) notices.push(setupNotice);
@@ -336,7 +343,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...new Set([...[...finished, ...open].map((t) => t.id), ...planTickets(board.cards, briefs, local.plans).ids])]);
     numbers.waiting = waitingPeriods({ cards: board.cards, ...times, counted: tokens.counted });
     // And which of the finished tickets had a merge conflict (AB-128).
-    numbers.conflicts = conflictPeriods({ cards: board.cards, ...times, prs });
+    numbers.conflicts = conflictPeriods({ cards: board.cards, ...times, prs: yours.prs });
     ofPlans = { tokens, times };
   }
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
@@ -353,15 +360,15 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // And what of it was tested, through the commit (AB-165).
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
-  if (numbers) numbers.bugs = bugsFound({ issues, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
-  if (numbers) numbers.plans = planNumbers({ ...ofPlans, cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, prs, tests: tested.tests.reports, testsUnread: Boolean(tested.tests.unread), saved: local.testPoints, code: project.code });
+  if (numbers) numbers.bugs = bugsFound({ issues: onInput, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
+  if (numbers) numbers.plans = planNumbers({ ...ofPlans, cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, prs: yours.prs, tests: tested.tests.reports, testsUnread: Boolean(tested.tests.unread), saved: local.testPoints, code: project.code });
   // What is clearly better or worse than before (AB-132), from the numbers the rows show.
   if (numbers) numbers.compare = compareAll(numbers);
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);
   // The page gets each brief with its epic; what was found is for `status`.
-  const { forgotten: _, closed: __, ...shown } = board;
+  const { forgotten: _, closed: __, accounts: ___, writersProblem: ____, onInput: _____, ...shown } = board;
   return {
     id: project.id,
     name: project.name,
@@ -381,14 +388,14 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
     releases: withSwitches(tested.releases, byItself, { demo: Boolean(demo) }),
-    feedback: withPoints(buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
+    feedback: withPoints(buildFeedback({ issues: onInput, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
     briefs: briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
-    requests: requestsOnPage(local.requests, prs, project.repo, board.cards),
+    requests: requestsOnPage(local.requests, yours.prs, project.repo, board.cards),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
