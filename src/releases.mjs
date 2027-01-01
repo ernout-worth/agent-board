@@ -140,13 +140,15 @@ export const builtFrom = (body) => String(body ?? '').match(/^[ \t]*Built from:[
 /**
  * The rows of one environment, newest first, from the commits that changed its path (newest first, as GitHub gives them).
  * A commit whose merged pull request says `Built from: <commit>` is a build, any other is a change; a commit without a pull request is a change with its own time.
- * Two builds from the same commit are one build in steps, shown at the time of the last. Row: { kind, at, commit, built, prs: [{ number, title, url }], title }.
+ * Two builds from the same commit are one build in steps, shown at the time of the last. Row: { kind, at, commit, built, prs: [{ number, title, url }], title, buildMergedAt? }.
  */
 export function rowsOf(nodes, repo) {
   const link = (sha) => `https://github.com/${repo}/commit/${sha}`;
   const rows = (nodes ?? []).map((n) => {
     const pr = (n.associatedPullRequests?.nodes ?? []).find((p) => p.mergedAt && p.mergeCommit?.oid === n.oid);
     const built = pr ? builtFrom(pr.body) : null;
+    // Merged with a merge commit or a rebase, a build's commits are no builds themselves. When it was merged still counts (AB-259).
+    const along = !pr && (n.associatedPullRequests?.nodes ?? []).find((p) => p.mergedAt && builtFrom(p.body));
     return {
       kind: built ? 'build' : 'change',
       at: pr?.mergedAt ?? n.committedDate,
@@ -154,6 +156,7 @@ export function rowsOf(nodes, repo) {
       commitUrl: link(n.oid),
       built,
       builtUrl: built ? link(built) : null,
+      ...(along && { buildMergedAt: along.mergedAt }),
       prs: pr ? [{ number: pr.number, title: pr.title, url: pr.url }] : [],
       title: pr?.title ?? n.messageHeadline ?? '',
     };

@@ -525,3 +525,16 @@ test('the tick lets “Turn on anyway” send that it was read, and it is gone f
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"position":"all","accepted":true}']]);
 });
+
+test('after “Yes” the click says that the user said it is in production', async () => {
+  const page = open();
+  state.data.live = UNSURE;
+  draw();
+  await click('switch', 'merge');
+  await click('merge', 'all');
+  await click('saidLive', '');
+  for (const listener of element('view').listeners.change) listener({ target: { dataset: { read: '' }, checked: true } });
+  for (const listener of element('view').listeners.click) listener({ target: { closest: () => ({ dataset: { mergeYes: 'all', accept: '' } }) }, detail: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"position":"all","accepted":true,"saidLive":true}']]);
+});
