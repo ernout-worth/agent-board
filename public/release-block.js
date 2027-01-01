@@ -97,6 +97,8 @@ function askedTicketsHtml(tickets, state, ticketLink, fold) {
 /** An ask the project said nothing about (yet): asked, not begun, merged without reports, or withdrawn. */
 function askHtml({ record, progress, reports }, { report, notRead, now, ticketLink, fold }) {
   const { stage } = progress;
+  // An ask the board can’t prove (AB-315): nothing it says is shown.
+  if (stage === 'unproven') return cell('This release', `${notRead}<p>${markHtml('later', 'Ask again')}</p><p>A release is written down here that the board can’t tell it asked itself, so nobody acts on it. It has to be asked again.</p>`);
   const who = `${askedWords(record, now)}`;
   let kind = ['turn', 'Asked'];
   let text = `${esc(who)}${record.reason ? `: “${esc(record.reason)}”` : ''}.${record.note ? leadSays(record.note) : record.by === 'lead' ? '' : ' The lead picks it up.'}`;
@@ -148,7 +150,7 @@ export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releas
   // `ask`, where the board asks releases (AB-314): { record, progress, reports }, of `standingOf`.
   const { release, readAt, error } = report ?? {};
   const notRead = error ? `<p class="notice">${readAt ? `GitHub could not say how the release is now. What stands here was read ${esc(timeWords(readAt, now))}.` : 'How the release went could not be read, so it is not known.'}</p>` : '';
-  if (ask?.record && ['asked', 'not-begun', 'merged', 'withdrawn'].includes(ask.progress.stage)) return askHtml(ask, { report, notRead, now, ticketLink, fold });
+  if (ask?.record && ['asked', 'not-begun', 'merged', 'withdrawn', 'unproven'].includes(ask.progress.stage)) return askHtml(ask, { report, notRead, now, ticketLink, fold });
   if (!report) return '';
   if (!release) return cell('The last release', notRead || '<p class="muted">The project has reported no release here yet.</p>');
   const going = (release.state === 'going' || release.state === 'waiting') && !release.quiet;
@@ -161,7 +163,7 @@ export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releas
 }
 
 /** What is said of an ask that the project reported nothing of yet (AB-314). */
-const ASK_SAYS = { asked: 'Asked', 'not-begun': 'Asked, not begun', merged: 'Merged' };
+const ASK_SAYS = { asked: 'Asked', 'not-begun': 'Asked, not begun', merged: 'Merged', unproven: 'Has to be asked again' };
 
 /** What each environment says now of its release, as a short line by name: the page says a changed one quietly (AB-312). */
 export const releaseLines = (environments = []) =>
@@ -217,13 +219,15 @@ function holdWords(view, now) {
   return named ? words : `Nothing went today at ${clock(moment.moment)}, because ${WENT_WHY[moment.why]}. ${words}`.trim();
 }
 
-function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again, waits }, now) {
+function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again, waits, noted }, now) {
   const today = moment && moment.result !== 'asked' && dayOf(now) === dayOf(moment.moment);
   const went = today && moment.result === 'held' && moment.why === hold ? `Nothing went today at ${clock(moment.moment)}` : null;
   const then = next ? ` Next try: ${momentWords(next, now)}.` : '';
   // A moment that is still waited for goes by its time, which can be the day after it.
   const looks = moment?.result === 'waiting' && now < Date.parse(moment.until) ? ` The board looks again until ${clock(moment.until)}.` : then;
   if (hold === 'paused') return `On pause: nothing is asked, also not at ${esc(at)}. It goes on at the first daily moment after Play.`;
+  // The lead wrote why it does not go: “done” alone would not be true.
+  if (hold === 'busy' && noted) return `One release at a time, and this one does not go yet. What the lead wrote above has to be solved first: the button comes back when this release is ${reports ? 'done' : 'merged'}. Turning the switch off withdraws the ask.`;
   if (hold === 'busy') return `One release at a time. The button comes back when this one is ${reports ? 'done' : 'merged'}.`;
   if (hold === 'nothing') return `Nothing new since the last release${went ? `, so ${went[0].toLowerCase()}${went.slice(1)}` : ''}.${next ? ` Next: ${momentWords(next, now)}.` : ''}`;
   if (hold === 'fails') {
@@ -246,7 +250,8 @@ function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again, w
 /**
  * What the block "By itself" says under a switch that is on, with the quiet button "Release now" (AB-314). `view` is
  * { hold, at, next, reports, checks, checksUrl, moment, stands, again, waits, notice }: `hold` is what `holdOf` says for your
- * click, `moment` what came of the last daily moment, `notice` why the file of asks can't be read, `unwritten` that the
+ * click, `noted` that the lead wrote why the asked one does not go, `warn` what the lead said the next release changes,
+ * `moment` what came of the last daily moment, `notice` why the file of asks can't be read, `unwritten` that the
  * last try could not be written down. The server decides
  * again at the click.
  */
@@ -259,5 +264,6 @@ export function releaseNowHtml(name, view, { now, busy = false }) {
   const skipped = view.moment?.why === 'no-record' && now - Date.parse(view.moment.moment) < 86_400_000 ? `<p class="muted">The board has no record of the daily moment of ${esc(timeWords(view.moment.moment, now))}, so it asked nothing then.</p>` : '';
   const attrs = `${held || busy ? ' disabled' : ''}${held && why ? ` aria-describedby="${esc(id)}"` : ''}`;
   const unsaved = view.unwritten ? `<p class="notice" role="alert">${esc(view.unwritten)}</p>` : '';
-  return `${unsaved}${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
+  const warn = view.warn ? `<p>${markHtml('later', 'Test data may change')} The lead: “${esc(view.warn)}”</p>` : '';
+  return `${warn}${unsaved}${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
 }

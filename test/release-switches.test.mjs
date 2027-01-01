@@ -9,6 +9,7 @@ import { RECORD_ENV } from '../src/own-record.mjs';
 import { BUILT, createReleaseSwitches, environmentsRead, mayRelease, nextMoment, withSwitches } from '../src/release-switches.mjs';
 import { environmentsOf, releasesOf } from '../src/releases.mjs';
 import { autoMergeBlocks } from '../src/actions.mjs';
+import { releaseSwitchHtml } from '../public/release-switch.js';
 import { removeTempDir } from './temp-dir.mjs';
 
 const doc = (list) => environmentsOf(`## Environments\n${list.map(([name, ...lines]) => `- \`${name}\`: invented\n${lines.map((l) => `  - ${l}\n`).join('')}`).join('')}`);
@@ -328,4 +329,14 @@ test('“while on” holds on a board that can’t release yet, whatever the fil
   const { board } = await place(t);
   await turnOn(board());
   assert.deepEqual(await board({ built: false }).whileOn('p', 'test', usual, () => 'ran'), { held: true });
+});
+
+test('while production names no folder, no environment can have it, and the card says which line is missing', () => {
+  const list = doc([['sandbox', 'path: `sand/`', 'kind: sandbox'], ['reported', 'kind: test', 'reports: deployments'], ['live', 'kind: production']]);
+  for (const name of ['sandbox', 'reported']) assert.deepEqual(mayRelease(name, list), { can: false, why: 'nopath', with: 'live' }, name);
+  const shown = withSwitches({ environments: list }, { environments: {}, built: true, says: null, failed: null });
+  assert.deepEqual(shown.environments.map((e) => [e.auto.show, e.auto.with]), [['nopath', 'live'], ['nopath', 'live'], ['never', undefined]]);
+  assert.match(releaseSwitchHtml(shown.environments[0], {}), /names no <code>path<\/code> for <code>live<\/code>, which counts as production/);
+  // One whose kind isn’t known counts as production here too.
+  assert.equal(mayRelease('sandbox', doc([['sandbox', 'path: `sand/`', 'kind: sandbox'], ['other']])).why, 'nopath');
 });
