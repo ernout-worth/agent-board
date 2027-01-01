@@ -136,14 +136,18 @@ function toLine() {
   const panel = title?.closest?.('.s-panel');
   if (!panel) return;
   const drawing = $('view').querySelector('.d-svg');
-  const ends = seen(drawing) && drawing ? [...panel.querySelectorAll('[data-choose-part]')].map((b) => $(`part-${b.dataset.choosePart}`)).filter(seen) : [];
+  const ends = seen(drawing) ? [...panel.querySelectorAll('[data-choose-part]')].map((b) => $(`part-${b.dataset.choosePart}`)).filter(seen) : [];
   const boxes = (ends.length ? ends : [panel]).map((el) => el.getBoundingClientRect());
   const top = Math.min(...boxes.map((b) => b.top));
   const bottom = Math.max(...boxes.map((b) => b.bottom));
-  if (top >= 0 && bottom <= innerHeight) return;
+  // While the sentence about a merge shows, the page ends above it and scrolls in its body (merged.js).
+  const said = $('merged');
+  const held = said && !said.hidden;
+  const end = held ? said.getBoundingClientRect().top : innerHeight;
+  if (top >= 0 && bottom <= end) return;
   const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   // Both in the middle; too far apart for one screen, the upper one first.
-  scrollBy({ top: bottom - top <= innerHeight ? (top + bottom - innerHeight) / 2 : top - 16, behavior });
+  (held ? document.body : window).scrollBy({ top: bottom - top <= end ? (top + bottom - end) / 2 : top - 16, behavior });
 }
 
 /** One choice is one step for Back. `keyboard`: the places the keyboard may go, the first that is there. */
