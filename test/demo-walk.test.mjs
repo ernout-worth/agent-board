@@ -41,6 +41,7 @@ const pages = {}; // project id -> { home, specs, …, bar, tabs, problems, sync
 let overview;
 let overviewPage;
 let server;
+let base;
 let copy; // the demo runs from a copy of the board, so what it writes shows, and never lands in this one
 let said = '';
 
@@ -53,7 +54,7 @@ before(async () => {
   const { port } = started;
   said += started.stderr();
   server.stderr.on('data', (chunk) => (said += chunk));
-  const base = `http://127.0.0.1:${port}`;
+  base = `http://127.0.0.1:${port}`;
   const real = globalThis.fetch;
   globalThis.fetch = (url, options) => real(`${base}${url}`, options);
   const realInterval = globalThis.setInterval;
@@ -442,6 +443,18 @@ test('the card, the row on Home, the row on the overview and the panel give one 
   const would = of('DEMO-13');
   assert.equal(would.report.wouldMerge, true);
   same(would, { card: onBoard(would), panel: pages.demo.tickets[would.id] });
+});
+
+test('"Give priority" also works on the other projects of the demo', async () => {
+  const id = PROJECTS.find((p) => p !== 'demo' && answers[p].epics.some((e) => e.takesPriority));
+  assert.ok(id, 'no other project of the demo has an epic that can have priority');
+  const { number } = answers[id].epics.find((e) => e.takesPriority);
+  const post = (epic) => fetch(`/api/projects/${id}/priority`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ epic }) });
+  const chosen = async () => (await (await fetch(`/api/projects/${id}`)).json()).priority?.epic ?? null;
+  assert.equal((await post(number)).status, 200);
+  assert.equal(await chosen(), number);
+  await post(null);
+  assert.equal(await chosen(), null);
 });
 
 test('the demo gives the screenshot of its report, and no other file of it', async () => {

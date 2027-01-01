@@ -16,7 +16,7 @@ import { issue as ghIssue } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 import './no-github.mjs';
 import { priorityButtonHtml, waitingOf } from '../public/decision.js';
-import { blocksHtml, epicsHtml, freeHtml } from '../public/home-blocks.js';
+import { blocksHtml, epicsHtml, freeHtml, teamHtml } from '../public/home-blocks.js';
 import { endedEpic, endedText, isFinished, markPriority, priorityEpic, priorityRequests, readPriority, recordEnd, tellPriority, removePriority, setPriority, takesPriority } from '../src/priority.mjs';
 import { issue, pull } from './demo.mjs';
 
@@ -24,7 +24,7 @@ import { issue, pull } from './demo.mjs';
 globalThis.document = { getElementById: () => ({ addEventListener() {}, querySelectorAll: () => [], focus() {} }) };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.location = { hash: '' };
-const { homeHtml } = await import('../public/home.js');
+const { homeHtml, priorityEndedHtml } = await import('../public/home.js');
 const { boardViewHtml } = await import('../public/board-view.js');
 
 const closed = { state: 'CLOSED', stateReason: 'COMPLETED' };
@@ -294,8 +294,16 @@ test('while another epic has priority the button asks first, and a refusal is sa
 test('Home says that the epic with priority is finished, with a button to put it away', () => {
   const d = { ...page(), name: 'Shop', repo: 'example/shop', plans: [], priorityEnded: { epic: 100, text: 'Orders is finished. No epic has priority now.' } };
   const html = homeHtml(d, { project: 'shop', view: 'home' });
-  assert.match(html, /Orders is finished\. No epic has priority now\.<\/span><button[^>]*data-priority-seen="100">OK</);
+  assert.match(html, /Orders is finished\. No epic has priority now\.<\/span><button[^>]*id="priority-seen" data-priority-seen="100">OK</);
+  // Why "OK" did nothing is said in the line itself: a finished epic has no button that could.
+  assert.match(priorityEndedHtml(d, { failed: { at: 'shop/100', why: 'No answer.' } }), /role="alert">No answer\./);
+  assert.doesNotMatch(priorityEndedHtml(d, { failed: { at: 'shop/200', why: 'No answer.' } }), /role="alert"/);
   assert.doesNotMatch(homeHtml({ ...d, priorityEnded: undefined }, { project: 'shop', view: 'home' }), /data-priority-seen/);
+});
+
+test('a ticket without a key says it too in "With the team"', () => {
+  const card = review(7, { key: null, column: 'building', priority: 'Priority', turn: { who: 'coder', line: 'writing it', since: null } });
+  assert.match(teamHtml(page({ cards: [card] })), /class="key">#7<\/span> Thing 7 <span class="tag priority">Priority<\/span>/);
 });
 
 /* What the lead hears. */

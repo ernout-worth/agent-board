@@ -91,8 +91,15 @@ function runningHtml(d, r) {
   const unread = unreadOf(d) != null;
   const box = `<section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${sayHtml(`/team ${refTo(d)}`)}</section>`;
   // The epic with priority is finished: said until you have seen it (AB-209).
-  const ended = d.priorityEnded ? `<p class="filter-line" role="status"><span>${esc(d.priorityEnded.text)}</span><button type="button" class="quiet" id="priority-${Number(d.priorityEnded.epic)}" data-priority-seen="${Number(d.priorityEnded.epic)}">OK</button></p>` : '';
-  return ended + blocksHtml(d, r, { waiting: box, answered: answeredChoices(d), answer: choiceAnswer(d), folds: foldsOf(d), priorityUi });
+  return priorityEndedHtml(d, priorityUi) + blocksHtml(d, r, { waiting: box, answered: answeredChoices(d), answer: choiceAnswer(d), folds: foldsOf(d), priorityUi });
+}
+
+/** The epic with priority is finished: said until you have seen it (AB-209), with why "OK" did nothing. */
+export function priorityEndedHtml(d, { failed = null } = {}) {
+  if (!d.priorityEnded) return '';
+  const n = Number(d.priorityEnded.epic);
+  const why = failed?.at === `${d.id}/${n}` ? `<span class="notice" role="alert">${esc(failed.why)}</span>` : '';
+  return `<p class="filter-line" role="status"><span>${esc(d.priorityEnded.text)}</span><button type="button" class="quiet" id="priority-seen" data-priority-seen="${n}">OK</button>${why}</p>`;
 }
 
 // Why a button of "Set up" did nothing, per project and point, until the next click on that row.

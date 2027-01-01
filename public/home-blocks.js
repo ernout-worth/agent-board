@@ -2,7 +2,7 @@
 // who of the team has the turn, and what is good to start next. Text in, text out, so a test can read it.
 import { atWork } from './at-work.js';
 import { firstParagraph } from './brief.js';
-import { autoFixText, briefState, epicTickets, flagWordsHtml, leadsBrief, oneRowEach, priorityButtonHtml, rowNameHtml, securityWaitOf, unsaidAfterHtml } from './decision.js';
+import { autoFixText, briefState, epicTickets, flagWordsHtml, leadsBrief, oneRowEach, priorityButtonHtml, priorityTagHtml, rowNameHtml, securityWaitOf, unsaidAfterHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { prototypeLineHtml } from './prototype.js';
 import { esc } from './markdown.js';
@@ -60,7 +60,7 @@ const rowHtml = (mark, what, when) => `${mark}<div class="turn-what">${what}</di
 
 /** A brief or a ticket as a link that opens over Home. */
 const nameHtml = (d, c) => {
-  const name = c.column === 'brief' ? `<span class="key">Brief</span> ${esc(c.name)}` : c.key ? rowNameHtml(c) : `<span class="key">${esc(refOf(c))}${flagWordsHtml(c)}</span> ${esc(c.name)}${unsaidAfterHtml(c)}`;
+  const name = c.column === 'brief' ? `<span class="key">Brief</span> ${esc(c.name)}` : c.key ? rowNameHtml(c) : `<span class="key">${esc(refOf(c))}${flagWordsHtml(c)}</span> ${esc(c.name)}${unsaidAfterHtml(c)}${c.priority ? ` ${priorityTagHtml(c)}` : ''}`;
   return `<a href="${esc(href({ project: d.id, view: 'home', item: c.id }))}">${name}</a>`;
 };
 
