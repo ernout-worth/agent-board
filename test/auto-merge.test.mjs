@@ -8,13 +8,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { autoMergeBlocks, mainBlock, mergeBlocks } from '../src/actions.mjs';
+import { autoMergeBlocks, mainBlock, mayMerge, mergeBlocks } from '../src/actions.mjs';
 import { stateOf } from '../src/agents.mjs';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { buildBoard, changesDependency, columnFor, securityBelongs, sensitiveSays, ticketSays } from '../src/board.mjs';
 import { createSensitive, remember } from '../src/auto.mjs';
 import { readMerging, readRemembered, saidByTickets, setAutoMerge } from '../src/project.mjs';
 import { holdWaits } from '../src/waits.mjs';
+import { releasesOf } from '../src/releases.mjs';
 import { statusText } from '../src/team.mjs';
 import { board as server, click, later, report as saveReport } from './board-on-fake.mjs';
 import { demoProject, issue as anyIssue, pull, session as anySession } from './demo.mjs';
@@ -318,6 +319,20 @@ test('what could not be read of the project or of its releases holds it', () => 
   assert.deepEqual(heldBy({ blocked: true }), ['unread']);
   assert.deepEqual(heldBy({ releasesUnread: 'HTTP 502' }), ['unread']);
   assert.deepEqual(heldBy({ releases: { doc: { text: null }, environments: [] } }), ['unread']);
+});
+
+test('a path the board can’t read as one folder keeps a pull request from auto-merge on each position', () => {
+  const read = (...items) => releasesOf({ repo: 'o/r', doc: { text: `## Environments\n${items.join('\n')}\n` } });
+  const documents = { odd: read('- `test`: invented', '  - path: `deploy/**`'), 'no environment': read('- The shop for customers', '  - path: `deploy//`') };
+  for (const [name, releases] of Object.entries(documents)) {
+    for (const position of ['ordinary', 'all']) {
+      const card = both({ releases, position });
+      assert.deepEqual([card.autoMerge.on, mayMerge(card), ids(card.autoMerge.blocks)], [true, false, ['environment']], `${name} on ${position}`);
+    }
+    // With the switch off the card says already that neither position would merge it.
+    assert.deepEqual(both({ releases, merge: false }).autoMerge.goes, { ordinary: false, all: false }, name);
+  }
+  assert.equal(mayMerge(both({ releases: read('- `test`: invented', '  - path: `deploy/`') })), true);
 });
 
 test('advice to wait that can’t be read or that goes round holds it', () => {

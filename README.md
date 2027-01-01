@@ -271,7 +271,7 @@ With auto-merge on, the card says "Goes by itself" or "Held", the panel gives ev
 - **The project is not on pause**, you withdrew no request of the board on this commit, and you did not say your own review is done.
 - **It waits on nothing** (another ticket, or the lead's advice to merge something else first, also when that advice goes round), its ticket is still open, and it says `Closes #<ticket>`.
 - **No earlier one is open** in an order of the lead ([the order of merging](#the-order-of-merging)), and the file with the orders can be read.
-- **It rolls nothing out:** no line `Built from:` in its text, and no file under the path of an environment in `docs/releases.md`.
+- **It rolls nothing out:** no line `Built from:` in its text, and no file under the path of an environment in `docs/releases.md`. A list item there that is no environment but has a `path:` counts too. A `path:` that is the whole repository, is written twice or is not one plain folder (`..`, `*`, a remark, a link) counts as every file, so then every pull request waits.
 - **It leaves the checks alone:** no file under `.github/`.
 - **It goes into the main branch,** and GitHub doesn't merge into that branch from a queue.
 - **It was not tried before** on this commit.
