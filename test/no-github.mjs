@@ -2,13 +2,15 @@
 // every question and writes it down, and a test during which that happened fails. A stand-in that a test prepared goes
 // before it on the PATH. The GitHub CLI's own sign-in is out of sight too, so a `gh` found another way has none.
 //
+// What a test file and its programs make in the computer's temporary folder goes in one folder, which goes away at the end.
+//
 // No test reads or writes the board's record in the user's own folder.
 //
 // No test reads the chats of the person who runs it either: the board and `team.mjs` get an empty folder, also over one that
 // was set outside the run. A test that sets a folder of its own keeps it. A test that starts one of them with the user's own
 // folder, or leaves that behind for the next test, fails; the program it started gets the empty folder.
 import childProcess from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir, userInfo } from 'node:os';
 import { delimiter, join, resolve, sep } from 'node:path';
@@ -16,18 +18,38 @@ import { afterEach } from 'node:test';
 
 if (!process.env.AGENT_BOARD_GH_GUARD) {
   const dir = mkdtempSync(join(tmpdir(), 'no-github-'));
-  writeFileSync(join(dir, 'package.json'), '{"type":"commonjs"}');
-  writeFileSync(join(dir, 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2).join(' ');\nrequire('node:fs').appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, a.slice(0, 200) + '\\n');\nconsole.error('gh: no test prepared this question: ' + a.slice(0, 200));\nprocess.exit(1);\n`);
-  chmodSync(join(dir, 'gh'), 0o755);
+  // In a folder of its own: its `package.json` must say nothing about what a test puts in the temporary folder below.
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'package.json'), '{"type":"commonjs"}');
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2).join(' ');\nrequire('node:fs').appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, a.slice(0, 200) + '\\n');\nconsole.error('gh: no test prepared this question: ' + a.slice(0, 200));\nprocess.exit(1);\n`);
+  chmodSync(join(bin, 'gh'), 0o755);
   mkdirSync(join(dir, 'no-chats'));
+  // The temporary folder of the run and of every program it starts, so no test can leave one behind (AB-353). Nothing that
+  // runs share lives there: the queue for heavy runs is in the board's own data/.
+  const tmp = join(dir, 'tmp');
+  mkdirSync(tmp);
+  Object.assign(process.env, { TMPDIR: tmp, TEMP: tmp, TMP: tmp });
   process.env.AGENT_BOARD_SESSIONS = join(dir, 'no-chats');
   // The board's own record of its switches (src/own-record.mjs): never the one in the user's folder.
   process.env.AGENT_BOARD_OWN_RECORD = join(dir, 'own-record');
   // Where Claude Code keeps whole conversations: a folder that is not there.
   process.env.CLAUDE_CONFIG_DIR = join(dir, 'no-claude');
-  Object.assign(process.env, { AGENT_BOARD_GH_GUARD: dir, PATH: `${dir}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'signed-out'), GH_TOKEN: 'invented' });
+  Object.assign(process.env, { AGENT_BOARD_GH_GUARD: dir, PATH: `${bin}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'signed-out'), GH_TOKEN: 'invented' });
   delete process.env.GITHUB_TOKEN;
-  process.on('exit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  // What stays is what a program still writes in or a test locked, and the run is no worse for it.
+  const remove = (path) => {
+    try {
+      rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch (e) {
+      if (!['ENOTEMPTY', 'EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+    }
+  };
+  process.on('exit', () => {
+    // Each on its own first: one that stays must not keep the others.
+    if (existsSync(tmp)) for (const name of readdirSync(tmp)) remove(join(tmp, name));
+    remove(dir);
+  });
 }
 
 // A log of its own for each test file; the programs it starts inherit it.

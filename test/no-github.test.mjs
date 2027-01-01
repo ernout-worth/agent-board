@@ -1,7 +1,7 @@
 // No test reaches GitHub or reads your chats, and no server is left behind. Each case runs as a test file of its own, the way `npm test` does.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -129,6 +129,93 @@ test('a run starts with an empty chat folder, also when one was set outside it',
   const [folder, ...inside] = (await readFile(join(dir, 'got'), 'utf8')).split('\n');
   assert.match(folder, /no-github-[^/\\]+[/\\]no-chats$/);
   assert.deepEqual(inside, ['']);
+});
+
+/** A computer's temporary folder of the test's own, with something in it from before, for a run that sets itself up. */
+async function computer(t) {
+  const tmp = await mkdtemp(join(tmpdir(), 'computer-'));
+  t.after(() => removeTempDir(tmp));
+  await mkdir(join(tmp, 'earlier'));
+  return { tmp, env: { AGENT_BOARD_GH_GUARD: undefined, TMPDIR: tmp, TEMP: tmp, TMP: tmp } };
+}
+const makes = `const { mkdtempSync } = await import('node:fs');\nconst { tmpdir } = await import('node:os');\nconst { join } = await import('node:path');\n`;
+
+test('what a test file and its programs leave in the temporary folder is gone after the run, also when a test fails', async (t) => {
+  for (const ends of ['', "assert.fail('invented');"]) {
+    const { tmp, env } = await computer(t);
+    const program = "require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'by-a-program-'))";
+    const { code, out, dir } = await inATestRun(t, `${makes}test('makes', () => { mkdtempSync(join(tmpdir(), 'by-a-test-')); execFileSync(process.execPath, ['-e', ${JSON.stringify(program)}]); writeFileSync(dir + '/where', tmpdir()); ${ends} });`, env);
+    assert.equal(code, ends ? 1 : 0, out);
+    assert.ok((await readFile(join(dir, 'where'), 'utf8')).startsWith(tmp), 'the run went by the folder of the test');
+    assert.deepEqual(await readdir(tmp), ['earlier']);
+  }
+});
+
+test('a copy of code in the temporary folder is read as it is anywhere else', async (t) => {
+  const { tmp, env } = await computer(t);
+  const { code, out } = await inATestRun(t, `const fs = await import('node:fs'); const { dirname, join } = await import('node:path'); const { tmpdir } = await import('node:os'); const { pathToFileURL } = await import('node:url');
+test('copies', async () => {
+  const at = fs.mkdtempSync(join(tmpdir(), 'copy-'));
+  fs.writeFileSync(join(at, 'kinds.js'), 'export const KIND = 1;');
+  fs.writeFileSync(join(at, 'reads.mjs'), "import { KIND } from './kinds.js'; export default KIND;");
+  assert.equal((await import(pathToFileURL(join(at, 'reads.mjs')).href)).default, 1);
+  // Also not a package.json that says nothing: newer versions of Node then warn about such a file.
+  for (let d = at; d !== ${JSON.stringify(tmp)}; d = dirname(d)) assert.ok(!fs.existsSync(join(d, 'package.json')), d);
+});`, env);
+  assert.equal(code, 0, out);
+});
+
+test('a program that still writes when the run ends does not fail it', async (t) => {
+  let pid;
+  // Registered first, so it is gone before the folder it writes in is removed.
+  t.after(() => {
+    try {
+      if (pid) process.kill(pid, 'SIGKILL');
+    } catch (e) {
+      if (e.code !== 'ESRCH') throw e;
+    }
+  });
+  const { env } = await computer(t);
+  // Writes into the temporary folder for as long as the removal keeps trying.
+  const writer = "const fs = require('node:fs'); let n = 0; const end = Date.now() + 20000; while (Date.now() < end) { try { fs.writeFileSync(require('node:os').tmpdir() + '/more-' + n++, ''); } catch {} }";
+  const { code, out, dir } = await inATestRun(t, `const { spawn } = await import('node:child_process');\ntest('starts one and leaves it', async () => { const child = spawn(process.execPath, ['-e', ${JSON.stringify(writer)}], { detached: true, stdio: 'ignore' }); child.unref(); writeFileSync(dir + '/pid', String(child.pid)); await new Promise((r) => setTimeout(r, 300)); });`, env);
+  pid = Number(await readFile(join(dir, 'pid'), 'utf8'));
+  assert.equal(code, 0, out);
+});
+
+const noLocks = (process.platform === 'win32' || process.getuid() === 0) && 'needs a folder that can be locked';
+test('a folder that can’t be removed does not keep the others, and does not fail the run', { skip: noLocks }, async (t) => {
+  let locked;
+  // Registered first: it gives the rights back before the folder of the test is removed.
+  t.after(() => locked && chmod(locked, 0o700).catch(() => {}));
+  const { env } = await computer(t);
+  const { code, out, dir } = await inATestRun(t, `${makes}const { chmodSync, mkdirSync } = await import('node:fs');
+test('locks one', () => {
+  mkdirSync(join(tmpdir(), 'a-locked'));
+  writeFileSync(join(tmpdir(), 'a-locked', 'held'), '');
+  chmodSync(join(tmpdir(), 'a-locked'), 0o500);
+  mkdirSync(join(tmpdir(), 'z-other'));
+  writeFileSync(dir + '/where', tmpdir());
+});`, env);
+  const where = await readFile(join(dir, 'where'), 'utf8');
+  locked = join(where, 'a-locked');
+  assert.equal(code, 0, out);
+  assert.deepEqual(await readdir(where), ['a-locked']);
+});
+
+test('two test runs at the same time still wait for each other in the queue', async (t) => {
+  const board = await mkdtemp(join(tmpdir(), 'board-queue-'));
+  t.after(() => removeTempDir(board));
+  const log = join(board, 'log');
+  const command = "const fs = require('node:fs'); const [log, name] = process.argv.slice(1); fs.appendFileSync(log, name + ' '); setTimeout(() => fs.appendFileSync(log, name + ' '), 800);";
+  const runs = await Promise.all(['one', 'two'].map(async (name) => {
+    const { env } = await computer(t);
+    return inATestRun(t, `const { takeTurn } = await import(${JSON.stringify(pathToFileURL(join(here, 'src', 'test-runs.mjs')).href)});\ntest('runs', async () => assert.equal(await takeTurn({ root: ${JSON.stringify(board)}, project: { id: 'p', name: 'Invented' }, ticket: '${name}', command: [process.execPath, '-e', ${JSON.stringify(command)}, ${JSON.stringify(log)}, '${name}'], cwd: ${JSON.stringify(board)}, every: 50, say: () => {}, stdio: 'ignore' }), 0));`, env);
+  }));
+  for (const { code, out } of runs) assert.equal(code, 0, out);
+  const [first, second, third, fourth] = (await readFile(log, 'utf8')).trim().split(' ');
+  assert.deepEqual([second, fourth], [first, third], 'the second began after the first had ended');
+  assert.deepEqual((await readdir(join(board, 'data'))).sort(), ['p', 'test-runs-lock'], 'the queue and its lock are in the board, not in a temporary folder of one run');
 });
 
 /**
