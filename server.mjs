@@ -8,7 +8,8 @@
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
 // requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), the older versions of docs/security-baselines.md (src/baseline-history.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
-// switches as off when their file was changed outside the board.
+// switches as off when their file was changed outside the board. With "Release by itself" on, the same timer writes down
+// that a release is asked (src/release-asking.mjs); it merges and rolls out nothing for that.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -23,7 +24,7 @@ import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { checkPriority, noteEnd, removePriority, setPriority } from './src/priority.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
@@ -60,6 +61,8 @@ import { noteChanges } from './src/changes.mjs';
 import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
+import { createReleaseAsks } from './src/release-asks.mjs';
+import { createAsking, freshBase, questionOf } from './src/release-asking.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
 import { createReleaseSwitches, environmentsRead, withSwitches } from './src/release-switches.mjs';
 import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readRemembered, readSettings } from './src/project.mjs';
@@ -99,6 +102,45 @@ for (const { id } of demo ? projects : []) {
   if (demo.paused.includes(id)) await pauses.set(id, true);
   if (demo.switchedOn[id]) await switches.set(id, demo.switchedOn[id], true);
 }
+// Asking a release (AB-314): all the server does for it stands here. It reads, and writes down that a release is asked.
+const releaseAsks = createReleaseAsks({ root: here, demo: Boolean(demo) });
+const invented = (project) => (project.id === demo.project.id ? demo : demo.other(project.id)).github();
+/** What is known of a project without asking GitHub, or null before it was read. What was saved before this start doesn't count. */
+const lastRead = (project) => {
+  if (!project.repo) return null;
+  let entry;
+  try {
+    entry = demo ? { data: invented(project) } : github.get(project.id);
+  } catch {
+    return null; // A project of the demo whose reading fails.
+  }
+  if (!entry?.data || entry.old) return null;
+  const { releases, releaseReports: reports, prs = [], main, releasesUnread } = entry.data;
+  return { releases, reports, prs, main: withLastMerge(main, prs), unread: Boolean(entry.error || releasesUnread) };
+};
+const asking = createAsking({
+  switches: releaseSwitches,
+  pauses,
+  asks: releaseAsks,
+  ports: {
+    last: lastRead,
+    // The one question just before an ask. The demo has nothing newer than what it shows.
+    fresh: async (project, base) => {
+      if (demo) return lastRead(project);
+      const question = questionOf(base);
+      const got = await readBeforeAsk(project.repo, project.account, question);
+      const reports = memory.reported(project, question.reporting.map((e) => e.name), got.deployments);
+      const entry = github.get(project.id);
+      if (reports && entry?.data) entry.data = { ...entry.data, releaseReports: reports };
+      const fresh = freshBase(project.repo, base, got, Date.now());
+      return { ...fresh, reports: { ...fresh.reports, compares: base.reports?.compares }, main: withLastMerge(fresh.main, fresh.prs) };
+    },
+    compare: async (project, from, to) => (demo ? demo.compare(from, to) : readCompare(project.repo, from, to, project.account).catch(() => null)),
+    // From what is read already: an ask starts no reading of its own.
+    cards: async (project) => (await projectData(project, false, false, demo ? null : { ...github.get(project.id) })).cards,
+    asked: demo ? (project, name, ask) => demo.asked(name, ask) : null,
+  },
+});
 const everSensitive = createSensitive({ root: here, demo: Boolean(demo) });
 
 // Every change of the list goes through here: a project that is gone has both switches off (src/auto.mjs).
@@ -395,7 +437,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     baselines: trends ? { ...baselines, trends } : baselines,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
-    releases: withSwitches(tested.releases, byItself, { demo: Boolean(demo) }),
+    releases: await asking.onPage(project, withSwitches(tested.releases, byItself), lastRead(project)),
     feedback: withPoints(buildFeedback({ issues: onInput, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
@@ -619,12 +661,6 @@ async function recordOf(project, card, cards, position) {
 /** Whether this is a reading from GitHub that went well, and not one kept from before. */
 const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.releasesUnread);
 
-/** One click on "Release by itself". It goes by the document as the board has it: nothing is asked of GitHub. */
-function setReleaseSwitch(project, body) {
-  const gh = demo ? { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github() } : github.get(project.id);
-  return releaseSwitches.set(project.id, body, justRead(gh) ? environmentsRead(gh.data.releases) : null);
-}
-
 /** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */
 function setSwitch(id, which, { on, position }) {
   return which === 'merge' && position !== undefined ? switches.setPosition(id, position) : switches.set(id, which, on);
@@ -698,6 +734,8 @@ async function autoRound() {
     for (const project of projects) {
       try {
         if (project.repo) await endCutOff(project);
+        // The daily moment and what is on its way (AB-314), also without a switch of the pull requests.
+        if (project.repo) await asking.round(project).catch((e) => console.error(`The board could not look at the releases of ${project.id}:`, e));
         const auto = await switches.look(project.id);
         if (!project.repo || (!auto.fix.on && !auto.merge.on) || (await pauses.look(project.id)).paused) continue;
         const send = new Map();
@@ -1254,7 +1292,7 @@ const server = createServer(async (req, res) => {
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
       const prio = /^\/api\/projects\/([\w-]+)\/priority$/.exec(path);
       const ranker = prio && projects.find((p) => p.id === prio[1]);
-      const rs = /^\/api\/projects\/([\w-]+)\/release-switch$/.exec(path);
+      const rs = /^\/api\/projects\/([\w-]+)\/release-(switch|now)$/.exec(path);
       const releaser = rs && projects.find((p) => p.id === rs[1]);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
       const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
@@ -1267,7 +1305,8 @@ const server = createServer(async (req, res) => {
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
-        if (releaser) return send(res, 200, { message: await setReleaseSwitch(releaser, await readBody(req)) });
+        // "Release by itself" and "Release now": the first asks nothing of GitHub, the second one question and one compare.
+        if (releaser) return send(res, 200, { message: await (rs[2] === 'now' ? asking.releaseNow : asking.click)(releaser, await readBody(req)) });
         if (ranker) return send(res, 200, await clickPriority(ranker, await readBody(req)));
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });

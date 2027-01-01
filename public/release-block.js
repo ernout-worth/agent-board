@@ -160,11 +160,17 @@ export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releas
   return cell(going ? 'This release' : 'The last release', `${notRead}${stateHtml(release, now)}${its?.note ? `<p>${leadSays(its.note).trim()}</p>` : ''}${wrote}${factsHtml(report, now, asked)}${ticketsHtml(release, report.along, ticketLink, fold)}${log}`);
 }
 
-/** What each environment with a release says now, as a short line by name: the page says a changed one quietly (AB-312). */
+/** What is said of an ask that the project reported nothing of yet (AB-314). */
+const ASK_SAYS = { asked: 'Asked', 'not-begun': 'Asked, not begun', merged: 'Merged' };
+
+/** What each environment says now of its release, as a short line by name: the page says a changed one quietly (AB-312). */
 export const releaseLines = (environments = []) =>
-  new Map(environments.filter((e) => e.report?.release).map((e) => {
+  new Map(environments.flatMap((e) => {
+    const stage = e.ask?.record && e.ask.progress.stage;
+    if (ASK_SAYS[stage]) return [[e.name, { key: `ask:${e.ask.record.n}:${stage}`, text: `${e.name}: ${ASK_SAYS[stage]}.` }]];
+    if (!e.report?.release) return [];
     const { id, state, quiet } = e.report.release;
-    return [e.name, { key: `${id}:${state}:${quiet}`, text: `${e.name}: ${quiet ? 'No word from the project any more' : SAYS[state][1]}.` }];
+    return [[e.name, { key: `${id}:${state}:${quiet}`, text: `${e.name}: ${quiet ? 'No word from the project any more' : SAYS[state][1]}.` }]];
   }));
 
 /** The sentence next to "Open" after a report that says done; null otherwise, and the card keeps its own sentence. */
@@ -211,7 +217,7 @@ function holdWords(view, now) {
   return named ? words : `Nothing went today at ${clock(moment.moment)}, because ${WENT_WHY[moment.why]}. ${words}`.trim();
 }
 
-function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again }, now) {
+function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again, waits }, now) {
   const today = moment && moment.result !== 'asked' && dayOf(now) === dayOf(moment.moment);
   const went = today && moment.result === 'held' && moment.why === hold ? `Nothing went today at ${clock(moment.moment)}` : null;
   const then = next ? ` Next try: ${momentWords(next, now)}.` : '';
@@ -233,13 +239,15 @@ function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again },
     const because = today && moment.why === 'stands' ? `Nothing went today at ${clock(moment.moment)}, because the last release ${stands === 'failed' ? 'failed' : 'ended in a way that is not known'}. It waits for your click on “Release now”, or for a release that is done.` : 'No daily moment until you click “Release now” or a release is done.';
     return `${markHtml('later', 'Stands still')} ${because}`;
   }
-  return next ? `Next: ${momentWords(next, now)}, with what is new by then.` : '';
+  const many = waits ? ` ${count(waits, 'ticket')} ${waits === 1 ? 'waits' : 'wait'} now.` : '';
+  return next ? `Next: ${momentWords(next, now)}, with what is new by then.${many}` : '';
 }
 
 /**
  * What the block "By itself" says under a switch that is on, with the quiet button "Release now" (AB-314). `view` is
- * { hold, at, next, reports, checks, checksUrl, moment, stands, again, notice }: `hold` is what `holdOf` says for your
- * click, `moment` what came of the last daily moment, `notice` why the file of asks can't be read. The server decides
+ * { hold, at, next, reports, checks, checksUrl, moment, stands, again, waits, notice }: `hold` is what `holdOf` says for your
+ * click, `moment` what came of the last daily moment, `notice` why the file of asks can't be read, `unwritten` that the
+ * last try could not be written down. The server decides
  * again at the click.
  */
 export function releaseNowHtml(name, view, { now, busy = false }) {
@@ -250,5 +258,6 @@ export function releaseNowHtml(name, view, { now, busy = false }) {
   const held = Boolean(view.notice || view.hold);
   const skipped = view.moment?.why === 'no-record' && now - Date.parse(view.moment.moment) < 86_400_000 ? `<p class="muted">The board has no record of the daily moment of ${esc(timeWords(view.moment.moment, now))}, so it asked nothing then.</p>` : '';
   const attrs = `${held || busy ? ' disabled' : ''}${held && why ? ` aria-describedby="${esc(id)}"` : ''}`;
-  return `${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
+  const unsaved = view.unwritten ? `<p class="notice" role="alert">${esc(view.unwritten)}</p>` : '';
+  return `${unsaved}${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
 }

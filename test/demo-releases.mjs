@@ -5,7 +5,7 @@ import { afterAsking, reportCompares, reportingEnvironments } from '../src/relea
 import { attachCompares, comparesNeeded, pairKey, releasesOf } from '../src/releases.mjs';
 import { titleOf } from '../src/docs.mjs';
 
-export const RELEASES = '# Releases of the demo shop\n\n## Environments\n- `speeltuin`: where we try things out\n  - path: `omgevingen/speeltuin/`\n  - kind: sandbox\n  - address: https://speeltuin.example.com\n  - reports: deployments\n  - takes: 30 minutes\n- `proefdraai`: the dress rehearsal\n  - path: `omgevingen/proefdraai/`\n  - kind: test\n- `winkel`: what the customers order from\n  - path: `omgevingen/winkel/`\n  - kind: production\n\n## When we roll out\nAfter the user says so, on a working day.\n\n## Who rolls out\nThe lead, with the user.\n\n## How GitHub sees it\nA merge under the path of an environment is a change. A pull request that puts a new build in the folder says `Built from: <commit>`.\n\n## When it fails\nSay so in the chat; the user decides.\n';
+export const RELEASES = '# Releases of the demo shop\n\n## Environments\n- `speeltuin`: where we try things out\n  - path: `omgevingen/speeltuin/`\n  - kind: sandbox\n  - address: https://speeltuin.example.com\n  - reports: deployments\n  - takes: 30 minutes\n- `proefdraai`: the dress rehearsal\n  - path: `omgevingen/proefdraai/`\n  - kind: test\n  - reports: deployments\n- `winkel`: what the customers order from\n  - path: `omgevingen/winkel/`\n  - kind: production\n\n## When we roll out\nAfter the user says so, on a working day.\n\n## Who rolls out\nThe lead, with the user.\n\n## How GitHub sees it\nA merge under the path of an environment is a change. A pull request that puts a new build in the folder says `Built from: <commit>`.\n\n## When it fails\nSay so in the chat; the user decides.\n';
 export const NONE = '# Releases of the greenhouse\n\n## Environments\nNone.\n\n## When we roll out\nNothing is rolled out.\n';
 export const releaseDoc = (text, repo) => ({ path: 'docs/releases.md', url: `https://github.com/${repo}/blob/main/docs/releases.md`, title: titleOf(text, 'releases.md'), text, branch: 'main' });
 
@@ -145,12 +145,28 @@ export function demoReleasesData({ repo, hours, issue, pull }) {
   };
   const got = new Map();
   for (let need = comparesNeeded(rel, got); need.length; need = comparesNeeded(rel, got)) for (const [from, to] of need) got.set(pairKey(from, to), compare(from, to));
-  // What the invented shop reported of its releases to the sandbox (AB-312): the merges of builds 3 and 4, both done.
-  const deployment = (databaseId, number, begun, ended) => {
-    const words = [['IN_PROGRESS', begun], ['SUCCESS', ended]].map(([state, ago]) => ({ state, description: null, createdAt: hours(ago), logUrl: `https://ci.example.com/releases/${databaseId}` }));
-    return { databaseId, createdAt: hours(begun), commitOid: at(number), description: null, environment: 'speeltuin', statuses: { nodes: words.toReversed() }, latestStatus: words[1] };
+  // What the invented shop reported of its releases: to the sandbox the merges of builds 3 and 4, both done (AB-312),
+  // and to the dress rehearsal one that was done and then one that failed (AB-314).
+  const deployment = (databaseId, environment, commitOid, said) => {
+    const words = said.map(([state, time]) => ({ state, description: null, createdAt: time, logUrl: `https://ci.example.com/releases/${databaseId}` }));
+    return { databaseId, createdAt: words[0].createdAt, commitOid, description: null, environment, statuses: { nodes: words.toReversed() }, latestStatus: words.at(-1) };
   };
-  const known = afterAsking(null, ['speeltuin'], { environments: { speeltuin: [deployment(1, 55, 29.6, 29.5), deployment(2, 61, 0.95, 0.9)] } }, Date.now());
-  const compares = Object.fromEntries(reportCompares(known, reportingEnvironments(rel.environments), prs).map(([name, from, to]) => [name, { pair: pairKey(from, to), result: compare(from, to) }]));
-  return { releases: attachCompares(rel, got), reports: { ...known, compares }, issues, prs, compare, tested: { walked, third: b3 } };
+  const reported = (id, environment, number, begun, ended, state = 'SUCCESS') => deployment(id, environment, at(number), [['IN_PROGRESS', hours(begun)], [state, hours(ended)]]);
+  const first = { speeltuin: [reported(1, 'speeltuin', 55, 29.6, 29.5), reported(2, 'speeltuin', 61, 0.95, 0.9)], proefdraai: [reported(3, 'proefdraai', 54, 25.6, 25.5), reported(4, 'proefdraai', 66, 1.9, 1.8, 'FAILURE')] };
+  // What was asked while the demo runs (AB-314): it begins after ten seconds and is done fifteen seconds later, so
+  // that the page, which reads every fifteen seconds or so, shows it going on.
+  const asked = [];
+  const reportsNow = () => {
+    const now = Date.now();
+    const environments = Object.fromEntries(Object.entries(first).map(([name, list]) => [name, [...list]]));
+    asked.forEach(({ name, commit, time }, i) => {
+      const said = [['IN_PROGRESS', 10_000], ['SUCCESS', 25_000]].filter(([, after]) => now >= time + after).map(([state, after]) => [state, new Date(time + after).toISOString()]);
+      if (said.length) environments[name]?.push(deployment(100 + i, name, commit, said));
+    });
+    const known = afterAsking(null, Object.keys(environments), { environments }, now);
+    const compares = Object.fromEntries(reportCompares(known, reportingEnvironments(rel.environments), prs).map(([name, from, to]) => [name, { pair: pairKey(from, to), result: compare(from, to) }]));
+    return { ...known, compares };
+  };
+  const hear = (name, ask) => asked.push({ name, commit: ask.commit, time: Date.now() });
+  return { releases: attachCompares(rel, got), reportsNow, asked: hear, issues, prs, compare, tested: { walked, third: b3 } };
 }

@@ -249,7 +249,7 @@ test('a path written as one plain folder holds only what touches it', () => {
 });
 
 test('every file on the list of those that decide about merging exists', async () => {
-  assert.ok(MERGING_FILES.includes('src/writers.mjs'));
+  for (const file of ['writers', 'release-asking', 'release-asks', 'release-round', 'release-switches']) assert.ok(MERGING_FILES.includes(`src/${file}.mjs`), file);
   for (const file of MERGING_FILES) await access(new URL(`../${file}`, import.meta.url));
 });
 

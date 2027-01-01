@@ -5,9 +5,9 @@ import { latestChecks, splitTitle } from './board.mjs';
 import { MAX_BYTES, BASELINES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
-import { deploymentsOf, releaseReportsQuery } from './release-reports.mjs';
+import { deploymentParts, deploymentsOf, releaseReportsQuery } from './release-reports.mjs';
 import { accountOf } from './writers.mjs';
-import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { askedEnvironments, attachCompares, COMPARE_MAX, comparesNeeded, historyParts, pairKey, releasesDocOf, releasesDocPart, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
@@ -546,6 +546,19 @@ export async function readReleaseReports(repo, account, environments) {
 }
 
 /**
+ * The one question before a release is asked (AB-314): the releases document, the head of the default branch with its
+ * checks, the commits that changed the paths, and the last deployments. `paths` are the environments with a path, each with its index `i` among
+ * all (`askedEnvironments`), `reporting` those that report. Gives { doc, history, deployments, main, prs }: `prs` are the
+ * merged pull requests of those commits.
+ */
+export async function readBeforeAsk(repo, account, { paths, reporting }) {
+  const repository = await ask(repo, account, `defaultBranchRef{target{... on Commit{oid ${MAIN_FIELDS} ${historyParts(paths)}}}} ${deploymentParts(reporting)} ${releasesDocPart()}`);
+  const history = repository.defaultBranchRef;
+  const prs = paths.flatMap((e) => history?.target?.[`e${e.i}`]?.nodes ?? []).flatMap((n) => n.associatedPullRequests?.nodes ?? []).filter((p) => p.mergedAt);
+  return { doc: releasesDocOf(repository, repo), history, deployments: deploymentsOf(repository, reporting), main: mainOf(history), prs };
+}
+
+/**
  * The blob id of docs/security-baselines.md in each commit of the default branch that changed it, newest first and at
  * most 50, null where the commit took it away; `more` says there are older ones (AB-308). One question.
  */
@@ -611,7 +624,8 @@ const PR = `number title url state isDraft body createdAt updatedAt mergedAt mer
 /** How many commits before the newest one are looked at, to know which checks the main branch usually gets. GitHub takes a question of 25 levels deep at most. */
 const EARLIER = 5;
 /** The checks of the newest commit on the default branch, and of those before it: each time the first parent, so never a commit of a merged branch. */
-const MAIN = `defaultBranchRef{target{... on Commit{committedDate ${rollup(100)} ${`parents(first:1){nodes{${rollup(50)} `.repeat(EARLIER)}${'}}'.repeat(EARLIER)}}}}`;
+const MAIN_FIELDS = `committedDate ${rollup(100)} ${`parents(first:1){nodes{${rollup(50)} `.repeat(EARLIER)}${'}}'.repeat(EARLIER)}`;
+const MAIN = `defaultBranchRef{target{... on Commit{${MAIN_FIELDS}}}}`;
 
 /** What GitHub says is left of the limit; asking it along costs nothing extra. */
 const RATE = 'rateLimit{limit remaining resetAt}';
