@@ -204,6 +204,7 @@ test('only the latest request for whole baselines speaks, also when it is gone f
   const old = { ...ask(), status: 'pr', pr: 7 };
   const newer = { ...ask(), n: 2, status: 'pr', pr: 8 };
   assert.deepEqual(requestsOnPage([old, newer], [{ number: 7, state: 'CLOSED' }, { number: 8, state: 'MERGED' }]), []);
+  assert.deepEqual(requestsOnPage([old, newer], [{ number: 7, state: 'OPEN' }, { number: 8, state: 'MERGED' }]).map((r) => r.n), [1]);
 });
 
 test('the issue names the baselines only, and the lead is told that the click is the yes, also on a stronger model', () => {

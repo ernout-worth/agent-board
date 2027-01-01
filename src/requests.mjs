@@ -85,7 +85,8 @@ export function requestsOnPage(requests, prs = [], repo = null, cards = []) {
     if (state === 'merged' || state === 'dropped') return [];
     const codes = r.kind === 'check' && !r.lists ? codesLeft(r) : null;
     if (codes && !codes.length) return [];
-    if (r.lists && requests.some((x) => x.lists && x.n > r.n)) return [];
+    // One that still runs keeps its word: it can be about other baselines than the later one.
+    if (r.lists && state === 'closed' && requests.some((x) => x.lists && x.n > r.n)) return [];
     const pr = prs.find((p) => p.number === r.pr);
     const card = state === 'taken' ? carrierOf(r, cards) : null;
     // A pull request that did not carry the answer to a merge is not shown with it.
