@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { ownRecord } from '../src/own-record.mjs';
 import { board } from './board-on-fake.mjs';
+import { pull } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -73,7 +75,7 @@ test('the demo: one starts on, a click turns another on and off, and production 
  * A board on the invented GitHub with the switch opened, in its copy only: what AB-315 does with one word. It also reads
  * the documents again at every Refresh.
  */
-async function opened(t, start = {}) {
+async function opened(t, start = {}, more = {}) {
   const change = async (file, from, to) => {
     const text = await readFile(file, 'utf8');
     assert.ok(text.includes(from), from);
@@ -90,6 +92,7 @@ async function opened(t, start = {}) {
   t.after(stop);
   const b = await board(t, {
     start: { releases, ...start },
+    ...more,
     prepare: async (dir) => {
       await change(join(dir, 'src', 'release-switches.mjs'), 'export const BUILT = false;', 'export const BUILT = true;');
       await change(join(dir, 'src', 'github-memory.mjs'), 'export const REFRESH_GAP = 60_000;', 'export const REFRESH_GAP = 0;');
@@ -210,4 +213,43 @@ test('opened: “Release now” reads GitHub once more, and the card takes up wh
   assert.equal(asked.status, 200, asked.text);
   const after = await card();
   assert.deepEqual([after.ask.record.by, after.ask.record.commit, after.byNow.hold], ['you', head, 'busy']);
+});
+
+test('opened: a merge of just now holds the ask until its checks can have come', async (t) => {
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const passed = { name: 'test', conclusion: 'SUCCESS', status: 'COMPLETED', detailsUrl: null, startedAt: ago(120), completedAt: ago(119), checkSuite: { workflowRun: { event: 'push', workflow: { name: 'test' } } } };
+  const merged = pull(5, { state: 'MERGED', mergedAt: ago(0), updatedAt: ago(0), baseRefName: 'main', mergeCommit: { oid: 'c'.repeat(40) } });
+  const { b, turn } = await opened(t, { prs: [merged], main: [{ at: ago(120), runs: [passed] }] });
+  await b.get();
+  assert.equal((await turn(true)).status, 200);
+  assert.equal((await b.get()).releases.environments[0].byNow.hold, 'running');
+  const held = await b.post('release-now', { environment: 'sandbox' });
+  assert.deepEqual([held.status, held.text], [409, 'The tests of the main branch are not done yet, so nothing was asked.']);
+});
+
+test('opened: the timer of the board asks the daily moment, without a click and without an open page', async (t) => {
+  const { b, turn, restart } = await opened(t, {}, { refreshSeconds: 1 });
+  await b.get();
+  assert.equal((await turn(true)).status, 200);
+  // As if the switch went on two days ago, and the file of asks was there since then: the moment of today has passed.
+  const before = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const rewrite = async (kind, change) => {
+    const file = join(b.dir, 'data', 'p', 'auto-merge', `${kind}.json`);
+    const state = JSON.parse(await readFile(file, 'utf8'));
+    change(state);
+    const text = JSON.stringify(state, null, 2);
+    await writeFile(file, text);
+    await ownRecord(b.dir).keep('p', kind, text);
+    return file;
+  };
+  await rewrite('release-switches', (state) => Object.assign(state.environments.sandbox, { changedAt: before, since: before }));
+  const asks = await rewrite('release-asks', (state) => delete state.unprovenBefore);
+  await restart();
+  await b.get();
+  let kept;
+  for (let i = 0; i < 100 && !kept?.ask; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    kept = JSON.parse(await readFile(asks, 'utf8')).environments.sandbox;
+  }
+  assert.equal(kept?.ask?.by, 'daily', JSON.stringify(kept));
 });

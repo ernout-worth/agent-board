@@ -8,7 +8,7 @@ import { createMemory } from '../src/github-memory.mjs';
 import { readBeforeAsk, readCompare } from '../src/github.mjs';
 import { createPauses } from '../src/pause.mjs';
 import { createReleaseAsks } from '../src/release-asks.mjs';
-import { createAsking, freshBase, questionOf } from '../src/release-asking.mjs';
+import { createAsking, factsOf, freshBase, questionOf } from '../src/release-asking.mjs';
 import { createReleaseSwitches } from '../src/release-switches.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { fakeGitHub } from './fake-gh.mjs';
@@ -87,7 +87,7 @@ async function board(t, { head = sha('b'), unwritable = false } = {}) {
     assert.doesNotMatch(lines.join(' '), /\bmutation\b|--method|pulls\/\d+\/merge|pr merge/);
     return count;
   };
-  return { asking, asks, github, questions, run, ask, set, pauses };
+  return { asking, asks, github, questions, run, ask, set, pauses, switches };
 }
 
 test('a quiet day with the switch on: one question at the daily moment, and no compare', async (t) => {
@@ -203,4 +203,45 @@ test('a file of asks that can’t be written says so to the click, and is not as
   await b.run(at(3, 12, 1), 25);
   // The click, and the daily moment at 12:10 and 12:20: the click's failure counts too.
   assert.equal((await b.questions()).asked, 3);
+});
+
+test('what could not be read is not known: not the document, the builds, the reports or the checks', () => {
+  const base = baseOf(sha('b'), [done]);
+  const of = (more) => factsOf({ ...base, ...more }, 'sandbox', at(3, 7));
+  assert.deepEqual([of({}).unread, of({}).environments.length, of({}).deployments.length, of({}).checks], [false, 1, 1, 'none']);
+  for (const more of [{ unread: true }, { releases: { ...base.releases, error: 'no answer' } }, { reports: { ...base.reports, error: 'no answer' } }]) {
+    const facts = of(more);
+    assert.deepEqual([facts.unread, facts.environments, facts.rows], [true, null, undefined], Object.keys(more)[0]);
+  }
+  assert.equal(of({ reports: { ...base.reports, readAt: null } }).deployments, undefined, 'never read');
+  assert.equal(of({ main: null }).checks, 'unknown');
+  const red = { ...main, checks: [{ name: 'test', source: 'test', result: 'FAILURE' }] };
+  assert.equal(of({ main: red }).checks, 'fail');
+});
+
+test('without the head of the default branch nothing is known to be new', async (t) => {
+  const b = await board(t);
+  const releases = { environments: [{ name: 'sandbox', auto: { on: true, at: '07:00', waits: 0 } }] };
+  const base = baseOf(sha('b'), [done]);
+  const page = await b.asking.onPage(project, releases, { ...base, releases: { ...base.releases, head: null } });
+  assert.equal(page.environments[0].byNow.hold, 'news-unknown');
+});
+
+test('a file of asks that can’t be read: the look asks GitHub nothing', async (t) => {
+  const b = await board(t);
+  b.asks.look = async () => ({ environments: {}, notice: 'invented' });
+  await b.run(at(3, 7), 3);
+  assert.deepEqual(await b.questions(), { asked: 0, compare: 0 });
+});
+
+test('on pause nothing is asked about an open ask, and the look withdraws it when its switch is off', async (t) => {
+  const b = await board(t);
+  b.set(at(3, 12));
+  await b.asking.releaseNow(project, { environment: 'sandbox' });
+  await b.pauses.set('p', true);
+  await b.run(at(3, 12, 1), 3);
+  assert.equal((await b.questions()).asked, 1);
+  await b.switches.set('p', { environment: 'sandbox', on: false }, baseOf(sha('b'), []).releases.environments);
+  await b.run(at(3, 12, 5), 1);
+  assert.ok((await b.ask()).withdrawn);
 });
