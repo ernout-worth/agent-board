@@ -139,6 +139,8 @@ test('while one comparison is asked there is no second advice, also for the base
   const html = draw(page({ requests: [asked('new', { lists: [{ name: 'Alpha', edition: '1' }] })] }));
   assert.match(box(html), /You asked to compare again/);
   assert.doesNotMatch(html, /data-baselines/);
+  // Beta is behind too, but gets no advice of its own: its rows keep their buttons.
+  assert.deepEqual(advice({ requests: [asked('new', { lists: [{ name: 'Alpha', edition: '1' }] })] }).offer, []);
 });
 
 test('a refused click says why in the box, only in its own project', () => {
