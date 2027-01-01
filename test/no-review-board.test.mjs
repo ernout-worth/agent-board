@@ -2,7 +2,7 @@
 // what is checked again right before the merge. Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -97,4 +97,22 @@ test('a change that can’t be read gives no files, and no word is taken past th
   await assert.rejects(off.lead('5'), (e) => e.stderr.includes('Use: node team.mjs no-review'));
   await assert.rejects(off.lead('9', 'Why.'), (e) => e.stderr.includes('is not on the board'));
   assert.deepEqual(await off.kept(), []);
+});
+
+test('the command takes no word while what the board keeps can’t be read', async (t) => {
+  const b = await running(t);
+  await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'fix-5-1.json'), '{ half');
+  await assert.rejects(b.lead('5', 'Only the name of the shop.'), (e) => e.stderr.includes('can’t read everything of this project'));
+  assert.deepEqual(await b.kept(), []);
+});
+
+test('with what was once sensitive unreadable, a word that was given counts no more, also for `status`', async (t) => {
+  const b = await running(t);
+  await b.lead('5', 'Only the name of the shop.');
+  const status = async () => (await promisify(execFile)(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env, timeout: 30_000 })).stdout;
+  assert.match(await status(), /no review: Only the name of the shop\./);
+  await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'sensitive.json'), '{ half');
+  assert.doesNotMatch(await status(), /no review:/);
 });
