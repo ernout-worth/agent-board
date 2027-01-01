@@ -110,7 +110,7 @@ test('after the new title the board finds its report in its own folder', async (
   const titled = (title) => writeFile(join(root, 'sessions', 'local_r.json'), JSON.stringify({ sessionId: 'local_r', title, cwd: own, originCwd: code, branch: 'claude/r', createdAt: minutes(90), lastActivityAt: minutes(2), lastTurnEdgeAt: minutes(2) }));
   const look = async () => {
     const [local, found] = await Promise.all([readSessions(code), readReports(boards)]);
-    const gh = { issues: [issue(2, 'A-2 · Two')], prs: [pull(5, 'A-2 · Two', { closes: [2], headSha: HEAD })], map: null };
+    const gh = { viewer: 'demo-owner', issues: [issue(2, 'A-2 · Two')], prs: [pull(5, 'A-2 · Two', { closes: [2], headSha: HEAD })], map: null };
     const made = await buildWithReports({ project: { id: 'p', name: 'Invented', repo: 'o/r' }, root, gh, local: { ...local, reports: found.reports, security: found.security, plans: [] } });
     return made.cards.find((c) => c.number === 2);
   };

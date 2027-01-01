@@ -23,17 +23,20 @@ const now = Date.now();
 const hours = (n) => new Date(now - n * 3600e3).toISOString();
 const sha = (c) => c.repeat(40);
 
+/** The invented account the demo's board reads with: what it opened is the user's own work. */
+const OWNER = 'demo-owner';
+
 export function issue(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/issues/${number}`, state: 'OPEN', stateReason: null,
-    body: '', createdAt: hours(50), updatedAt: hours(5), closedAt: null, labels: ['build'], ...over,
+    body: '', createdAt: hours(50), updatedAt: hours(5), closedAt: null, labels: ['build'], author: OWNER, ...over,
   };
 }
 export function pull(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/pull/${number}`, state: 'OPEN', isDraft: false, body: '',
     createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true, closesElsewhere: false, intoMain: true, mergeQueue: false,
-    baseRefName: 'main', mergeable: 'MERGEABLE', branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
+    baseRefName: 'main', mergeable: 'MERGEABLE', author: OWNER, fromFork: false, headOwner: OWNER, branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
   };
 }
 export function session(id, title, over = {}) {
@@ -705,7 +708,7 @@ function quietProject() {
   return {
     project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: ['security'] },
     github: () => ({
-      readme: null, map: null, docs: greenhouseDocs(), isPrivate: true, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
+      readme: null, map: null, docs: greenhouseDocs(), viewer: OWNER, isPrivate: true, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
       issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }, ...greenhouseEpics()],
       prs: [],
     }),
@@ -801,7 +804,7 @@ function lanternProject() {
     project: { id: 'lantern', name: 'Lantern Shop', code: 'L4NT', repo, dir: '.', designs: null, roles: [] },
     github: () => {
       const { issues, prs } = data();
-      return { readme: null, map: null, docs: [], isPrivate: true, external: {}, releases: null, issues, prs };
+      return { readme: null, map: null, docs: [], viewer: OWNER, isPrivate: true, external: {}, releases: null, issues, prs };
     },
     local: () => {
       const { reports, security } = data();
@@ -1080,6 +1083,7 @@ export function demoProject() {
       releases: shop().releases,
       releaseReports: shop().reports,
       testingDoc: true,
+      viewer: OWNER,
       testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,
       external: {},
@@ -1142,7 +1146,7 @@ export function demoProject() {
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
         issue(193, 'DEMO-193 · The monthly letter', { labels: ['build', 'status:ready'] }),
-      ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: ['idea', ...(t.kind === 'idea' ? [] : [`kind:${t.kind}`]), ...(t.stars ? [`stars:${t.stars}`] : []), ...(Date.now() - t.at > 20_000 ? ['epic:8'] : [])], body: t.part ? `**Part:** ${t.part}\n\n${t.text}` : t.text, createdAt: new Date(t.at).toISOString() })))),
+      ].map(decided).concat(issue(871, 'Please add a shopping list I can share', { author: 'invented-visitor', labels: [], createdAt: hours(30) }), shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: ['idea', ...(t.kind === 'idea' ? [] : [`kind:${t.kind}`]), ...(t.stars ? [`stars:${t.stars}`] : []), ...(Date.now() - t.at > 20_000 ? ['epic:8'] : [])], body: t.part ? `**Part:** ${t.part}\n\n${t.text}` : t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
         ...(moved() ? [pull(30, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
@@ -1166,6 +1170,7 @@ export function demoProject() {
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
         pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
+        pull(872, 'Fix a typo on the checkout page', { author: 'another-visitor', fromFork: true, headOwner: 'another-visitor', branch: 'patch-1', createdAt: hours(7) }),
       ],
     }, mergedPrs),
     // Answers live in memory. After 20 seconds the demo plays the lead: the question leaves "Open questions" and the choice goes under "What it is".

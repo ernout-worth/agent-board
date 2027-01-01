@@ -14,6 +14,7 @@ import { readStories, readVersion, storyState } from './prototype.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, readJsonDir, saveJson } from './store.mjs';
 import { isGitHubTrouble } from './team.mjs';
+import { split, writersOf } from './writers.mjs';
 
 export const asksDir = (root, id) => join(root, 'data', id, 'prototype', 'asks');
 const briefsDir = (root, id) => join(root, 'data', id, 'briefs');
@@ -324,9 +325,10 @@ export function askInstructions({ project, ask, stories, boardDir }) {
 /** The tickets as GitHub has them now, and the closed ones that still have an open pull request (as on Board). */
 export async function freshTickets(project) {
   if (!project.repo) return { issues: [] };
-  const { issues, prs } = await readRepo(project.repo, project.account);
-  const { cards } = buildBoard({ repo: project.repo, issues, prs, sessions: [], reports: {} });
-  return { issues, stillWork: cards.filter((c) => c.closedOpenPr).map((c) => c.number) };
+  const read = await readRepo(project.repo, project.account);
+  const writers = writersOf(project, read);
+  const { cards } = buildBoard({ repo: project.repo, ...read, writers, sessions: [], reports: {} });
+  return { issues: split(read.issues, [], writers).issues, stillWork: cards.filter((c) => c.closedOpenPr).map((c) => c.number) };
 }
 
 /** The new choices of a project as `watch` hands them out. Reads this computer only, so it also works without GitHub. */

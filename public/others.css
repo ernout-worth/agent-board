@@ -1,0 +1,8 @@
+/* Work from someone else, under the columns (AB-332). Quiet: nothing here waits for the user. */
+.others { margin: 1rem 0 .75rem; }
+.others summary { color: var(--soft); width: fit-content; }
+.others p { margin: .5rem 0; }
+.others ul { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+.others li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem 1rem; padding: .45rem .7rem; overflow-wrap: anywhere; }
+.others li + li { border-top: 1px solid var(--line); }
+.others .other-title { flex: 1 1 18rem; min-width: 0; }

@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createMemory, FULL_EVERY, REFRESH_GAP } from '../src/github-memory.mjs';
+import { createMemory, FORM, FULL_EVERY, REFRESH_GAP } from '../src/github-memory.mjs';
 import { readReleaseReports } from '../src/github.mjs';
 import { askedForPull, board, click, later, ready, report, sleep } from './board-on-fake.mjs';
 import { checks, fakeGitHub, issue, pull } from './fake-gh.mjs';
@@ -461,4 +461,19 @@ test('a mistake of the board while it reads the answer is not taken for GitHub t
   // Fine for the question, broken where the answer is read.
   const broken = { get name() { if (asked++) throw new TypeError('a mistake of ours'); return 'sandbox'; } };
   await assert.rejects(readReleaseReports('o/r', null, [broken]), TypeError);
+});
+
+test('a reading that was saved before the board knew who wrote what is not used, and the first new one knows', async (t) => {
+  await github(t, { issues: [issue(1), issue(2, { author: { __typename: 'User', login: 'a-visitor' } })], prs: [pull(5, { author: { __typename: 'Bot', login: 'updater' } })] });
+  const root = await mkdtemp(join(tmpdir(), 'saved-before-'));
+  t.after(() => removeTempDir(root));
+  await mkdir(join(root, 'data', 'p', 'github'), { recursive: true });
+  await writeFile(join(root, 'data', 'p', 'github', 'last.json'), JSON.stringify({ form: FORM - 1, repo: 'o/r', account: null, readAt: Date.now(), data: { issues: [], prs: [], docs: [] } }));
+  const memory = createMemory({ root });
+  assert.equal(await memory.last(project('p')), null);
+  const data = await memory.read(project('p'));
+  assert.equal(data.viewer, 'invented');
+  assert.deepEqual(data.issues.map((i) => i.author), ['invented', 'a-visitor']);
+  assert.deepEqual(data.prs.map((p) => [p.author, p.fromFork, p.headOwner]), [['updater[bot]', false, 'invented']]);
+  assert.ok(FORM > 7);
 });

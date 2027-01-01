@@ -187,7 +187,7 @@ test('advised to wait changes nothing: the ticket waits in Pre-review all the sa
 });
 
 test('the board asks the project whether the role is on', async () => {
-  const gh = { issues: [ticket(1, sensitiveBody)], prs: [pr()], map: null };
+  const gh = { viewer: 'demo-owner', issues: [ticket(1, sensitiveBody)], prs: [pr()], map: null };
   const local = () => ({ sessions: [], reports: { 7: report() }, security: {}, plans: [], briefs: [] });
   const column = async (roles) => (await buildWithReports({ project: { id: 'demo', repo: 'example/demo', roles }, root: '.', gh, local: local(), take: false })).cards[0].column;
   assert.equal(await column(['security']), 'prereview');

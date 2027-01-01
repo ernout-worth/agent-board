@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { test } from 'node:test';
-import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord, MERGING_FILES } from '../src/actions.mjs';
+import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord, MERGING_FILES, reviewedInstructions } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { mergeArgs } from '../src/github.mjs';
 import { issue, pull, session } from './demo.mjs';
@@ -209,7 +209,15 @@ test('a change to the rules for merging waits for the user in both positions', (
   assert.ok(ids(card(), { position: 'ordinary', rulesSeen: undefined }).includes('unread'));
 });
 
+test('the message after "My review is done" names the accounts whose words count as the user’s', () => {
+  const of = (accounts) => reviewedInstructions({ project: { id: 'p' }, card: { key: 'T-1', pr: { url: 'https://example.test/5' } }, fix: { pr: 5, headSha: 'a'.repeat(40) }, accounts }).message;
+  assert.match(of(['the-owner', 'a-friend']), /^Only what these accounts wrote counts as the user's: the-owner, a-friend\. Look at who wrote each review and each comment\.$/m);
+  assert.match(of([]), /could not read which account is the user’s\. Ask the user/);
+  assert.match(of(undefined), /could not read which account/);
+});
+
 test('every file on the list of those that decide about merging exists', async () => {
+  assert.ok(MERGING_FILES.includes('src/writers.mjs'));
   for (const file of MERGING_FILES) await access(new URL(`../${file}`, import.meta.url));
 });
 
