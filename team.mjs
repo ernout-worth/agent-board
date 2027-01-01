@@ -731,7 +731,7 @@ async function main() {
     const why = noReviewBlocks(card, factsFor(noReviewFacts, card.pr, cards));
     if (why.length) throw new Error([`PR #${pr} needs a review:`, ...why.map((b) => `- ${b.text}`)].join('\n'));
     await saveNoReview(here, project.id, { pr, headSha: card.pr.headSha, why: rest[2].trim() });
-    console.log(`Noted for commit ${card.pr.headSha.slice(0, 7)} of PR #${pr}. A new commit takes it away.${card.pr.isDraft ? ' It is still a draft, so it waits.' : ''}`);
+    console.log(`Noted for commit ${card.pr.headSha.slice(0, 7)} of PR #${pr}. A new commit takes it away.${card.pr.isDraft ? ' It is still a draft, so it waits.' : card.column === 'building' ? ' Its card is in Building, so it waits there.' : ''}`);
   } else if (command === 'own-ticket') {
     const project = projectOf(rest[0]);
     if (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[1])) throw new Error('Use: node team.mjs own-ticket <project> <PR number> <ticket>');

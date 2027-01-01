@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { autoMergeBlocks, unreviewedBlocks } from '../src/actions.mjs';
+import { applyAutoFix } from '../src/auto-fix.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { changeArgs, changeReader } from '../src/github.mjs';
 import { MERGING_FILES } from '../src/merging-files.mjs';
@@ -291,6 +292,18 @@ test('without a word, a list or room in the limit the card stays where it was', 
   assert.equal(built({ fixes: { 5: { pr: 5, headSha: HEAD, status: 'new' } } }).column, 'building');
 });
 
+test('a card without a pull request is not one that was merged without a review', () => {
+  const { cards } = buildBoard({ repo: 'example/demo', sessions: [], issues: [issue(2, 'A-2 · Not started', {})], prs: [], reports: {}, writers: WRITERS });
+  assert.equal(cards.find((c) => c.number === 2).mergedUnreviewed, undefined);
+});
+
+test('auto-fix leaves a conflict on a card without a review where it is', () => {
+  const card = { ...built({}, { pr: { mergeable: 'CONFLICTING' } }), key: 'A-1' };
+  assert.equal(card.column, 'review');
+  assert.equal(applyAutoFix([card], { on: true }).size, 0);
+  assert.deepEqual([card.column, card.goesBack], ['review', undefined]);
+});
+
 test('a pull request that adds its own file to the list gets nothing', () => {
   // The list is that of the main branch, and the conventions themselves never go without a review.
   const added = built({}, { pr: files('src/shop.js', 'docs/conventions.md') });
@@ -338,8 +351,13 @@ test('the card has no verdict, and Home does not call it reviewed', () => {
 const shown = (change, x = {}, over = {}) => noReviewHtml({ id: '1', noReview: { why: '<b>why</b>' }, mergeBlocks: [], pr: ofPull(), ...over }, { project: 'demo', x, merged: false, change });
 const button = />Merge without a review<\/button>/;
 
+test('characters that can’t be seen are written out', () => {
+  const html = shown({ files: [{ path: 'README.md', patch: '@@ -0,0 +1 @@\n+\ta\u061cb\u00adc\u{e0041}d' }] });
+  assert.match(html, /\ta‹U\+061C›b‹U\+00AD›c‹U\+E0041›d/);
+});
+
 test('the reason, the file names and the change stand on the card as text', () => {
-  const html = shown({ files: [{ path: 'docs/<i>.md', patch: '@@ -1 +1 @@\n-<script>old</script>\n+new\u202e.' }], blocks: [] });
+  const html = shown({ files: [{ path: 'docs/<i>.md', patch: '@@ -1 +1 @@\n-<script>old</script>\n+new\u202e.' }] });
   assert.match(html, /Nobody reviewed this/);
   for (const raw of ['<b>why', '<i>', '<script>', '\u202e']) assert.ok(!html.includes(raw), raw);
   assert.match(html, /&lt;b&gt;why/);
@@ -355,11 +373,11 @@ test('there is no button before the change is there, and none when it can’t be
   assert.doesNotMatch(not, /<button/);
   assert.match(not, /Read it on GitHub/);
   assert.doesNotMatch(shown({ files: null }, { confirm: true }), /merge-now/);
-  const blocked = shown({ files: [changed()], blocks: ['No check ran and passed on this commit.'] });
+  const blocked = shown({ files: [changed()] }, {}, { mergeBlocks: ['No check ran and passed on this commit.'] });
   assert.match(blocked, /disabled/);
   assert.match(blocked, /No check ran and passed/);
-  assert.match(shown({ files: [changed()], blocks: [] }, { confirm: true }), /merge-now/);
-  assert.doesNotMatch(shown({ files: [changed()], blocks: ['Held.'] }, { confirm: true }), /merge-now/);
+  assert.match(shown({ files: [changed()] }, { confirm: true }), /merge-now/);
+  assert.doesNotMatch(shown({ files: [changed()] }, { confirm: true }, { mergeBlocks: ['Held.'] }), /merge-now/);
 });
 
 test('a merge without a review is written down, and the board shows it on the merged ticket', async (t) => {

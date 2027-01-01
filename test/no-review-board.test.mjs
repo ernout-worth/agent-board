@@ -48,7 +48,7 @@ test('the lead says why, the change is asked when the card is opened and once, a
   assert.deepEqual([card.column, card.noReview.why, card.mergeBlocks], ['review', 'Only the name of the shop.', []]);
   assert.equal((await b.compares()).length, 0, 'the board alone asks for no change');
   const opened = await b.change();
-  assert.deepEqual(opened, { headSha: HEAD, files: [{ path: 'README.md', patch: PATCH }], blocks: [] });
+  assert.deepEqual(opened, { headSha: HEAD, files: [{ path: 'README.md', patch: PATCH }] });
   await b.change();
   assert.equal((await b.compares()).length, 1, 'once per commit');
   assert.deepEqual(await b.merge(), { status: 200, text: JSON.stringify({ message: 'Merged without a review.' }) });
@@ -97,6 +97,13 @@ test('a change that can’t be read gives no files, and no word is taken past th
   await assert.rejects(off.lead('5'), (e) => e.stderr.includes('Use: node team.mjs no-review'));
   await assert.rejects(off.lead('9', 'Why.'), (e) => e.stderr.includes('is not on the board'));
   assert.deepEqual(await off.kept(), []);
+});
+
+test('the command says that a card in Building waits there', async (t) => {
+  const b = await running(t);
+  await mkdir(join(b.dir, 'data', 'p', 'fixes'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'fixes', '5.json'), JSON.stringify({ pr: 5, headSha: HEAD, status: 'new', requestedAt: '2026-01-01T00:00:00Z', note: 'Other words.', findings: [] }));
+  assert.match((await b.lead('5', 'Only the name of the shop.')).stdout, /Its card is in Building, so it waits there\./);
 });
 
 test('the command takes no word while what the board keeps can’t be read', async (t) => {

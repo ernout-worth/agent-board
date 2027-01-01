@@ -902,8 +902,7 @@ async function changeOf(project, number) {
   // Not given is not shown: the page then links to GitHub and has no button.
   const change = demo ? demo.change(number) : await readChange(project.repo, card.pr, project.account).catch(() => null);
   const files = shownChange(change, card.pr);
-  const why = unreviewedBlocks(card, { ...factsFor(facts, card.pr, data.cards), change }).map((b) => b.text);
-  return { headSha: card.pr.headSha, files: files && files.map(({ path, patch }) => ({ path, patch })), blocks: why };
+  return { headSha: card.pr.headSha, files: files && files.map(({ path, patch }) => ({ path, patch })) };
 }
 
 const dropping = new Set();

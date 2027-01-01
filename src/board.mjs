@@ -609,7 +609,7 @@ export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = n
   const noReviewFacts = { list: noReviewListOf(conventions), writers, own, unread: noReviewUnread, unreadReports: Object.keys(unreadReports) };
   for (const card of cards) {
     const merged = card.pr?.state === 'MERGED' && noReviewMerged[card.pr.number];
-    if (merged?.headSha === card.pr?.headSha) card.mergedUnreviewed = { why: merged.why, at: merged.at };
+    if (merged && merged.headSha === card.pr.headSha) card.mergedUnreviewed = { why: merged.why, at: merged.at };
     const word = card.column === 'prereview' && wordFor(noReviewWords, card.pr);
     if (!word || noReviewBlocks(card, factsFor(noReviewFacts, card.pr, cards)).length) continue;
     card.column = 'review';

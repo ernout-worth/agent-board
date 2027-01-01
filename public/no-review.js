@@ -28,7 +28,8 @@ export function forgetMissed() {
 }
 
 /** Characters that can't be seen, or turn the text around, are written out: this is the only reading the change gets. */
-const seen = (line) => line.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => `‹U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}›`);
+const HIDDEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+const seen = (line) => line.replace(HIDDEN, (c) => `‹U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}›`);
 const KINDS = { '+': 'added', '-': 'removed', '@': 'at' };
 const lineHtml = (line) => `<span${KINDS[line[0]] ? ` class="${KINDS[line[0]]}"` : ''}>${esc(seen(line))}</span>`;
 
@@ -46,7 +47,8 @@ export function noReviewHtml(card, { project, x, merged, change = changeOf(proje
   if (!change) return `${said}<p class="muted">Getting the change from GitHub…</p>`;
   const error = x.error ? `<p class="notice" role="alert">${esc(x.error)}</p>` : '';
   if (!change.files) return `${said}<p>The board can’t show this change, so you can’t merge it from here. ${link(pr.url, 'Read it on GitHub')}.</p>${error}`;
-  const blocks = [...new Set([...(card.mergeBlocks ?? []), ...(change.blocks ?? [])])];
+  // The card's own holds, from each reading of the board: kept with the change they would grow old.
+  const blocks = card.mergeBlocks ?? [];
   const off = x.busy ? ' disabled' : '';
   if (x.confirm && !blocks.length) {
     return `${said}${filesHtml(change.files)}<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)} without a review?</strong> The commits become one commit. You can't undo this here.</p>
@@ -54,7 +56,7 @@ export function noReviewHtml(card, { project, x, merged, change = changeOf(proje
   }
   return `${said}${filesHtml(change.files)}
     <p class="actions"><button type="button" id="approve" data-confirm${blocks.length ? ' disabled aria-describedby="panel-why-' + esc(card.id) + '"' : off}>Merge without a review</button></p>
-    ${reasonHtml({ ...card, mergeBlocks: blocks }, 'panel')}${error}`;
+    ${reasonHtml(card, 'panel')}${error}`;
 }
 
 /** On a merged ticket: that nobody reviewed it, so it can be found back. */
