@@ -255,6 +255,16 @@ test('a demo that got its port from the test doesn’t try another one', { timeo
   assert.equal(given.length, 0);
 });
 
+test('a demo that hangs is not tried again, also when it said that its port is taken', { timeout: 30_000 }, async (t) => {
+  const { dir, pid } = await hanging(t);
+  const server = await readFile(join(dir, 'server.mjs'), 'utf8');
+  await writeFile(join(dir, 'server.mjs'), server.replace('still reading the store', 'Port 5000 is in use.'));
+  const { pick, given } = picker();
+  await assert.rejects(startDemo({ cwd: dir, pick, limit: 2000 }), /did not start within 2 seconds\. It wrote: [^]*Port 5000 is in use/);
+  assert.equal(given.length, 1);
+  assert.equal(alive(await pid()), false);
+});
+
 /** Why a test may not stand as it is, as "file, line n: ...", or null: `team.mjs watch` is started by the helpers of ports.mjs only. */
 function watchTrouble(text, file) {
   const found = /(?<=[[(,]\s*)(['"`])watch\1(?=\s*[,\])])|\b(spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\([^;]*?team\.mjs\s+watch\b/.exec(text);

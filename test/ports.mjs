@@ -53,7 +53,7 @@ export async function startDemo({ cwd, env = { ...process.env, AGENT_BOARD_DEMO_
       return await demoOn(on, { cwd, env, limit });
     } catch (e) {
       // The demo is gone by now: `demoOn` fails only once it has ended.
-      if (port !== undefined || !anotherPort(retry, e.message)) throw e;
+      if (port !== undefined || e.late || !anotherPort(retry, e.message)) throw e;
     }
   }
 }
@@ -76,7 +76,7 @@ async function demoOn(on, { cwd, env, limit }) {
     // 'close' and not 'exit': by then everything it wrote is here.
     server.once('close', (code, signal) => {
       const how = slow ? `did not start within ${limit / 1000} seconds` : `stopped with ${code ?? signal}`;
-      reject(new Error(`The demo ${how}. It wrote: ${wrote.trim() || '(nothing)'}`));
+      reject(Object.assign(new Error(`The demo ${how}. It wrote: ${wrote.trim() || '(nothing)'}`), { late: slow }));
     });
     late = setTimeout(() => {
       slow = true;
