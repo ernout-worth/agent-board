@@ -47,9 +47,11 @@ export function route() {
   const many = state.projects.length > 1;
   if ((rawProject === OVERVIEW && many) || (!rawProject && many)) return { project: null, view: OVERVIEW, item: null, overview: true };
   const project = state.projects.find((p) => p.id === rawProject)?.id ?? state.projects[0]?.id;
+  const has = (id) => viewsOf(project).some(([v]) => v === id);
   return {
     project,
-    view: viewsOf(project).some(([v]) => v === view) ? view : 'home',
+    // An address of Releases of a project that has no such screen opens Tests (AB-357).
+    view: has(view) ? view : view === 'releases' && has('tests') ? 'tests' : 'home',
     item: item || null,
     ...(asked && { query: Object.fromEntries(new URLSearchParams(asked)) }),
   };

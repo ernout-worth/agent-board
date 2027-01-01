@@ -36,6 +36,13 @@ const full = () => {
   return env('sandbox', [change('2026-01-07T10:00:00Z'), change('2026-01-06T10:00:00Z'), b], { pending });
 };
 
+test('the server says of a document with "None." that there is no environment, and of one with an environment not', async (t) => {
+  const none = await board(t, { start: { releases: '# Releases\n\n## Environments\nNone.\n' } });
+  assert.equal((await none.get()).releases.none, true);
+  const one = await board(t, { start: { releases: '# Releases\n\n## Environments\n- `sandbox`: x\n  - path: `a/`\n' } });
+  assert.equal((await one.get()).releases.none, undefined);
+});
+
 test('the card names the latest build, the changes after it, what is in no build yet, and how many tickets have steps', () => {
   const text = words(cards(rel(full())));
   assert.match(text, /Latest build Merged ago\(2026-01-05\)/);

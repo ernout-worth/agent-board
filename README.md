@@ -87,7 +87,7 @@ The board has at most eight tabs, each with its screens. A tab with more than on
 | Input | Input |
 | Designs | Designs |
 | Prototype | Prototype, only for a project with a [prototype](#prototype) |
-| Tests & releases | Tests, Releases. A project without `docs/releases.md` has only Tests, and the tab has that name and no second row |
+| Tests & releases | Tests, Releases. A project without `docs/releases.md`, or whose document says `None.` under `## Environments`, has only Tests: the tab has that name and no second row, Tests says in one line why, and the address of Releases opens Tests. When the board can't read the document or its environments, Releases stays and says what is wrong |
 | Team | Team. See [Who works on what](#who-works-on-what) |
 
 A tab is only a group of screens: every screen has its own address, `#/<project>/<screen>/<item>`, and old links keep working. The order is one table in `public/tabs.js`.
