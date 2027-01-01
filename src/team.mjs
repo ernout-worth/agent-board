@@ -730,7 +730,7 @@ function reviewerAnswerLines(along) {
 
 function storiesLines({ lines, project, boardDir, job }) {
   if (!project.prototype) throw new Error(`${project.name} has no folder for a prototype. Name it first: node team.mjs prototype ${project.id} <folder>`);
-  const { folder, prefix, commit, dirty, next, previous } = job;
+  const { folder, prefix, commit, dirty, next, previous, changed } = job;
   const stories = `${boardDir}/data/${project.id}/prototype/stories`;
   lines.push(
     'Your job now is only the stories of the prototype: "Stories from a prototype" in your role file. Change nothing in the prototype or the project: no plan, no tickets, no branch, no commit and no pull request.',
@@ -757,10 +757,24 @@ function storiesLines({ lines, project, boardDir, job }) {
     lines.push(`There is an earlier version: \`${stories}/${previous.n}.json\`. Read it first. The ids (\`P1\`, \`P2\`) and the titles stay, unless they are no longer right. A story the prototype no longer has stays, with "gone": true, and a new one gets a higher number.`);
     if (previous.note) lines.push(previous.note);
   }
+  if (changed) lines.push(...changedLines({ prefix, commit, changed }));
   lines.push(
     `Then check it, in \`${boardDir}\`: \`node team.mjs check-prototype ${project.id}\`, until it says the stories are right.`,
     'The stories stay in `data/` on this computer: never put them in a repository, an issue or a pull request. Put no secret, no name of a real person and no real data from the prototype in them.',
   );
+}
+
+/** An update reads only what changed since the stories (AB-118). The names of files are data from the repository. */
+function changedLines({ prefix, commit, changed }) {
+  const some = (paths) => {
+    const first = paths.slice(0, 40).map((p) => `\`${p.replace(/[`\p{Cc}]/gu, '?')}\``).join(', ');
+    return paths.length > 40 ? `${first} and ${paths.length - 40} more` : first || 'none';
+  };
+  return [
+    `Read only what changed since those stories, not the whole prototype: \`git diff ${changed.from} ${commit} -- ${prefix}/\`. The old commit is \`${changed.from}\`, the new one \`${commit}\`.`,
+    `Stories that the change touches: ${changed.stories.join(', ') || 'none'}. Changed files that belong to no story: ${some(changed.added)}. Changed files that many stories use: ${some(changed.shared)}.`,
+    'Every story the change does not reach goes along unchanged. Say what changed under "changes", as your role file says.',
+  ];
 }
 
 const named = (p) => `${p.name} (${p.id})`;

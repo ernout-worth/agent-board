@@ -156,7 +156,7 @@ function changedHtml({ does }) {
   if (!does) return '';
   const lines = (list) => `<ul>${list.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`;
   const day = shortDay(does.at);
-  return `<div class="wide pt-changed"><h3>What changed in the prototype${day ? `, ${day}` : ''}</h3><h4>It was</h4>${lines(does.was)}<h4>It is now</h4>${does.now.length ? lines(does.now) : '<p>It is not in the prototype any more.</p>'}</div>`;
+  return `<div class="wide pt-changed"><h3>What changed in the prototype${day ? `, ${day}` : ''}</h3><div class="pt-diff"><div><h4>It was</h4>${lines(does.was)}</div><div class="now"><h4>It is now</h4>${does.now.length ? lines(does.now) : '<p>It is not in the prototype any more.</p>'}</div></div></div>`;
 }
 
 /** The folded group of the stories of an epic that the user left out. */

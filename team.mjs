@@ -67,6 +67,7 @@ node team.mjs prototype <project> <folder | none>   names the folder of the prot
 node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
 node team.mjs prototype-build <project> P12 [P13 …]   the user chose stories to have built: saves the choice, a go for a plan only
 node team.mjs prototype-brief <project> <n>   writes the brief of that choice for the architect
+node team.mjs prototype-taken <project> <n>   you picked up the click "Update the stories"; watch does not hand it out again
 node team.mjs prototype-drop <project> <n> [P12 …]   gives the whole choice, or some of its stories, free again
 node team.mjs start reviewer <project> <ticket> [...] ready   the reviewer stands by, before there is a pull request
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
@@ -432,7 +433,7 @@ async function main() {
     const skipped = unchecked.map((line) => `Not checked: ${line}.`);
     if (problems.length) throw new Error([`The stories in ${basename(file)} are not right yet:`, ...problems.map((p) => `- ${p}`), ...skipped].join('\n'));
     console.log([`The stories in ${basename(file)} are right.`, ...skipped].join('\n'));
-  } else if (['prototype-build', 'prototype-brief', 'prototype-drop'].includes(command)) {
+  } else if (['prototype-build', 'prototype-brief', 'prototype-taken', 'prototype-drop'].includes(command)) {
     console.log(await askCommand(command, here, projectOf(rest[0]), rest.slice(1)));
   } else if (command === 'check-lookback') {
     const project = projectOf(rest[0]);

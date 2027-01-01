@@ -575,6 +575,6 @@ test('`watch` wakes for an update, and not any more once it is taken', async (t)
   await askUpdate(w.dir, project, { look: looks(readOne) });
   const [request] = (await w.watch()).found;
   assert.deepEqual([request.kind, request.n, request.after], ['prototype', 1, 'node team.mjs prototype-taken demo 1']);
-  await takeAsk(w.dir, 'demo', 1);
+  assert.match(await w.team(...request.after.split(' ').slice(2)), /^Choice 1 is taken\./);
   assert.deepEqual((await w.watch(4000)).found, []);
 });

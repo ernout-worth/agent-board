@@ -655,10 +655,10 @@ const DEMO_STORIES = {
   },
   epics: [
     { name: 'Ordering', about: 'From a full cart to a paid order.', stories: [
-      protoStory('P1', 'Put a product in the cart', 'Cart'),
+      protoStory('P1', 'Put a product in the cart', 'Cart', { changes: [{ in: 2, kind: 'prototype', was: ['A click puts one of it in the cart.'], now: ['You say how many, and then put them in the cart.', 'The cart counts them at once.'] }] }),
       protoStory('P2', 'Pay for the cart', 'Checkout'),
       protoStory('P3', 'See the orders you placed', 'Checkout', { product: { state: 'part', tickets: [], where: '', note: 'The list shows no date and no total.' } }),
-      protoStory('P4', 'Search in your orders', 'Checkout'),
+      protoStory('P4', 'Search in your orders', 'Checkout', { changes: [{ in: 2, kind: 'text', was: ['You can search on a number.'], now: ['You can search on a number or a name.'] }] }),
       protoStory('P5', 'Get a mail about a new order', 'Mail'),
     ] },
     { name: 'Gift wrapping', about: 'Ordering something as a gift.', stories: [
@@ -687,7 +687,7 @@ const DEMO_COMPARED = {
   changed: ['prototype/p2.html', 'prototype/p6.html', 'prototype/evening.html'],
   dirty: false,
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, compared: DEMO_COMPARED });
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, days: { 2: DEMO_STORIES.createdAt }, compared: DEMO_COMPARED });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -1032,6 +1032,9 @@ export function demoProject() {
       const ask = { n: prototypeChosen.asks.length + 1, stories, status: 'new', free: [], at: now.toISOString() };
       prototypeChosen.asks.push(ask);
       return ask;
+    },
+    askUpdate: (now = new Date()) => {
+      prototypeChosen.asks.push({ n: prototypeChosen.asks.length + 1, kind: 'update', stories: [], free: [], status: 'new', at: now.toISOString() });
     },
     leaveStory: (story, out, now = new Date()) => {
       if (out) prototypeChosen.leftOut[story] = now.toISOString();
