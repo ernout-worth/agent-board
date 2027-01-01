@@ -429,7 +429,8 @@ test('what may leave holds the words of an answer for the file, and of any other
   const m = model(file([ITEM('A1'), q('Who may join?'), ITEM('A2'), q('Who may stay?')]));
   const two = (one, other) => linesToSend(m, [rec({ n: 1, ...one }), rec({ n: 2, code: 'A2', question: 'Who may stay?', ...other })]);
   const [forFile, here] = two({ words: 'Quibblefish “one” #1.' }, { keep: 'here', words: 'Zanzibar.' });
-  assert.deepEqual(Object.keys(forFile), ['baseline', 'edition', 'code', 'question', 'line']);
+  assert.deepEqual(Object.keys(forFile), ['baseline', 'edition', 'code', 'question', 'line', 'under']);
+  assert.equal(forFile.under, null);
   assert.equal(forFile.line, '<!-- Answered by the user, 2026-03-20: “Quibblefish “one” #1.” -->');
   assert.equal(here.line, '<!-- Answered by the user, 2026-03-20. The answer is not in this file. -->');
   assert.doesNotMatch(JSON.stringify(here), /Zanzibar/);
@@ -634,16 +635,22 @@ test('the lines land under their own questions, and nothing else in the file cha
   const head = (name) => [`## [${name}](https://example.test/x), edition 2025`, ITEM('A1'), q('Who may join?'), ''];
   const text = ['# Security baselines', '', 'Compared: 2026-03-10, by the security specialist.', '', ...head('One'), ...head('Two'), ''].join('\r\n').replace(/(Two\][^]*?join\?[^\r]*)/, `$1\r\n  ${a('2026-01-01', 'Old.')}`);
   const line = (baseline, words) => ({ baseline, edition: '2025', code: 'A1', question: 'Who may join?', line: `<!-- Answered by the user, 2026-03-20: “${words}” -->` });
-  const lines = [line('One', 'First.'), line('Two', 'Second.')];
+  const lines = [line('One', 'First.'), { ...line('Two', 'Second.'), under: '<!-- Answered by the user, 2026-01-01: “Old.” -->' }];
   const done = withAnswers(text, lines);
   assert.deepEqual([done.written, done.gone], [['A1', 'A1'], []]);
   assert.match(done.text, /One\][^]*?join\?[^\r]*\r\n  <!-- Answered by the user, 2026-03-20: “First\.” -->\r\n[^]*Two\][^]*?join\?[^\r]*\r\n  <!-- Answered[^\r]*“Second\.” -->/);
   assert.ok(!done.text.includes('Old.'));
   const without = (s) => s.split('\r\n').filter((l) => !l.includes('Answered by'));
   assert.deepEqual(without(done.text), without(text));
-  assert.deepEqual(withAnswers(done.text, lines), { text: done.text, written: [], gone: [] });
-  // Changed by hand: named, and put back. A question that changed gets nothing.
-  assert.deepEqual(withAnswers(done.text.replace('First.', 'Frist.'), lines).written, ['A1']);
+  assert.deepEqual(withAnswers(done.text, lines), { text: done.text, written: [], gone: [], other: [] });
+  // Another answer than at the click, also one changed by hand: named, and nothing written. A question that changed gets nothing.
+  for (const changed of [done.text.replace('First.', 'Frist.'), text.replace('Old.', 'A colleague, later.')]) {
+    const left = withAnswers(changed, lines);
+    assert.deepEqual([left.other, left.written.length], [['A1'], changed.includes('Frist') ? 0 : 1]);
+    assert.ok(left.text.includes(changed.includes('Frist') ? 'Frist.' : 'A colleague, later.'));
+  }
+  // A line that went away is written again.
+  assert.deepEqual(withAnswers(done.text.replace(/\r\n  <!-- Answered by the user, 2026-03-20: “First\.” -->/, ''), lines).written, ['A1']);
   const other = withAnswers(text.replaceAll('Who may join?', 'Who may stay?'), lines);
   assert.deepEqual([other.gone, other.written], [['A1', 'A1'], []]);
   assert.equal(other.text, text.replaceAll('Who may join?', 'Who may stay?'));
@@ -657,4 +664,43 @@ test('the request, the issue and the start text are made of what `linesToSend` g
   // The records are read for the lines, and written when the repository is public. Nothing of them goes into the request.
   const request = /let request = \{[^\n]+/.exec(sending)[0];
   assert.doesNotMatch(request, /records|record\b|\.words|body/);
+});
+
+test('the sign that also ends a comment is refused', () => {
+  assert.throws(() => cleanAnswer('Zanzibar --!> x', 'here'), /Take “<!--” and “-->” out/);
+});
+
+test('a move changes the place only, and takes no words of the window', async () => {
+  const b = await board();
+  await b.click({ words: 'Newer words.' });
+  await b.click({ action: 'move', keep: 'here', words: 'Old words.' });
+  assert.deepEqual((await b.kept()).map((r) => [r.words, r.keep]), [['Newer words.', 'here']]);
+  await b.click({ action: 'move', keep: 'file', words: 'Old words.' });
+  assert.deepEqual((await b.kept()).map((r) => [r.words, r.keep]), [['Newer words.', 'file']]);
+  await assert.rejects(b.click({ action: 'move', code: 'A2' }), /can’t be moved/);
+  await b.click({ keep: 'here', words: `ghp_${'a1b2'.repeat(6)}` });
+  await assert.rejects(b.click({ action: 'move', keep: 'file' }), /looks like a key or a password/);
+});
+
+test('a public repository sets to stay here what was not sent, as it is now, and leaves what was sent', async () => {
+  const b = await answeredBoth();
+  await b.click({ code: 'A2', keep: 'file', words: 'Sent before.' });
+  // A2 is in the file now: it was sent.
+  b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept()).filter((l) => l.code === 'A2')).text;
+  const lines = linesToSend(model(b.gh.text), await b.kept());
+  await assert.rejects(sendClick({
+    root: b.root, project, securityRole: true, list: async () => [], create: () => assert.fail('no issue'), save: () => assert.fail('nothing to save'),
+    load: async () => ({ data: { isPrivate: true, baselines: { text: b.gh.text, version: 'b1' } } }),
+    askPrivate: async () => (await b.click({ words: 'Changed meanwhile.' }), false),
+    body: { version: 'b1', lines },
+  }), /is public now/);
+  assert.deepEqual((await b.kept()).map((r) => [r.code, r.keep, r.words.slice(0, 19)]).sort(), [['A1', 'here', 'Changed meanwhile.'], ['A2', 'file', 'Sent before.']]);
+});
+
+test('each line carries the answer the file has under its question, so the command may replace that one', async () => {
+  const b = await board(file([ITEM('A1'), q('Who may join?'), a('2026-01-01')]));
+  await b.click({ words: 'Again.' });
+  const lines = linesToSend(model(b.gh.text), await b.kept());
+  assert.deepEqual(lines.map((l) => l.under), [a('2026-01-01').trim()]);
+  assert.deepEqual(withAnswers(b.gh.text, lines).written, ['A1']);
 });

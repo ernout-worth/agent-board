@@ -48,7 +48,7 @@ export function cleanAnswer(words, keep) {
   const clean = oneLine(words);
   if (!clean) throw new Refused('Write your answer first, or choose “I don’t know”.');
   if (clean.length > MAX_REQUEST) throw new Refused(`Your answer is longer than ${MAX_REQUEST} characters. Make it shorter.`);
-  if (clean.includes('<!--') || clean.includes('-->')) throw new Refused('Take “<!--” and “-->” out of your answer: they would break the file.');
+  if (['<!--', '-->', '--!>'].some((sign) => clean.includes(sign))) throw new Refused('Take “<!--” and “-->” out of your answer: they would break the file.');
   if (keepOf(keep) === 'file' && looksSecret(clean)) throw new Refused('This looks like a key or a password, so it can’t go in the project’s file. Take it out, or choose “Only on this computer”.');
   return clean;
 }
@@ -66,14 +66,23 @@ function forFile({ words, keep }) {
 
 /**
  * The boundary (AB-349): what may leave this computer, one per answer that was not sent, as { baseline, edition, code,
- * question, line }. Everything that leaves is made from this and nothing else. The line of an answer that stays here is made
- * from its day alone, so neither its words nor their length can be told from the result.
+ * question, line, under }. Everything that leaves is made from this and nothing else. The line of an answer that stays here is
+ * made from its day alone, so neither its words nor their length can be told from the result. `under` leaves nowhere: it is the
+ * answer the file has under the question now, or null, so the command replaces no other one.
  */
 export const linesToSend = (model, records, out = []) => answersOf(model, records, out).entries
   .filter((e) => e.state === 'answered')
-  .map(({ list, item, answer }) => ({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text, line: answerLine(answer.day, forFile(answer)) }));
+  .map(({ list, item, answer }) => ({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text, line: answerLine(answer.day, forFile(answer)), under: item.answer ? answerLine(item.answer.day, item.answer.words) : null }));
 
 const busy = new Set();
+
+// Records are read and written back in one turn per project, so no click writes old words over newer ones.
+const turns = new Map();
+function inTurn(key, work) {
+  const done = (turns.get(key) ?? Promise.resolve()).then(work);
+  turns.set(key, done.catch(() => {}));
+  return done;
+}
 
 /** The records of a project on disk. The demo gives another one, that keeps them while it runs. */
 const onDisk = (root, id) => ({
@@ -88,11 +97,12 @@ const onDisk = (root, id) => ({
   drop: (n) => rm(join(folder(root, id), `${n}.json`), { force: true }),
 });
 
-const SAID = { put: 'It goes along with your next “I’m done”.', save: 'Answer saved.', unknown: 'Noted that you don’t know.', aside: 'Put aside.', back: 'Put back.' };
+const SAID = { move: 'Answer saved.', put: 'It goes along with your next “I’m done”.', save: 'Answer saved.', unknown: 'Noted that you don’t know.', aside: 'Put aside.', back: 'Put back.' };
 
 /**
- * One click on a question. `body` is { action: 'save'|'unknown'|'aside'|'back', version, baseline, edition, code, question,
- * words, keep }, as the page showed the question. `load` gives what the board last read; nothing is asked of GitHub.
+ * One click on a question. `body` is { action: 'save'|'unknown'|'aside'|'back'|'put'|'move', version, baseline, edition, code,
+ * question, words, keep }, as the page showed the question. 'move' changes only the place of an answer: its words are the
+ * record's own, whatever an old window holds. `load` gives what the board last read; nothing is asked of GitHub.
  * Throws `Refused` with the reason, and then nothing is saved.
  */
 export async function answerClick({ root, project, body, securityRole, load, now = new Date(), store = onDisk(root, project.id) }) {
@@ -114,44 +124,55 @@ export async function answerClick({ root, project, body, securityRole, load, now
   const lock = JSON.stringify([root, project.id, key]);
   if (busy.has(lock)) throw no('another click on this question is being saved.');
   busy.add(lock);
+  const turn = JSON.stringify([root, project.id]);
   try {
-    const records = await store.read();
-    // Answered, and the words are not in the file: they can be put in it after all, or given again (AB-349).
-    const unwritten = Boolean(item.answer) && item.answer.words === null && !waitsFor(item);
-    if (body.action === 'put') {
-      const own = records.findLast((r) => keyOf(r) === key && heldByFile(r, item));
-      if (!unwritten || !own) throw no('that answer is not on this computer any more. Read the page again.');
-      const { n: _, after: __, ...rest } = own;
-      await store.add((records.at(-1)?.n ?? 0) + 1, { ...rest, keep: 'file', words: cleanAnswer(rest.words, 'file'), saw: seenOf(item.answer) });
-      return { message: SAID.put };
-    }
-    // It waits, or it has an answer that was not sent and can still be changed.
-    if (!(unwritten && body.action === 'save') && !answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
-    const latest = records.filter((r) => keyOf(r) === key).at(-1);
-    // One that is in the file stays; the new one comes next to it.
-    const replaced = latest && !heldByFile(latest, item) ? latest : null;
-    if (body.action === 'back') {
-      if (replaced?.kind !== 'aside') throw no('that question was not put aside.');
-      // The words written before stay, for the field.
-      const { n: _, compared: __, ...rest } = replaced;
-      if (rest.words) await store.replace(replaced.n, { ...rest, kind: 'kept' });
-      else await store.drop(replaced.n);
-      return { message: SAID.back };
-    }
-    const record = {
-      kind: body.action === 'save' ? 'answer' : body.action,
-      baseline: list.name, edition, code: item.code, question: item.question.text, day: localDay(now),
-      ...(body.action === 'save' && { words: cleanAnswer(body.words, body.keep), keep: keepOf(body.keep) }),
-      // The file can hold an answer already when a question is asked again: on the same day that one is not this one.
-      ...(body.action === 'save' && item.answer && waitsFor(item) && { after: item.answer.day }),
-      ...(body.action === 'save' && item.answer && { saw: seenOf(item.answer) }),
-      // "I don't know" and "Not now" never throw away what was written and not sent.
-      ...(body.action !== 'save' && replaced?.words && { words: replaced.words, keep: replaced.keep }),
-      ...(body.action === 'aside' && { compared: list.compared ?? '' }),
-    };
-    if (replaced) await store.replace(replaced.n, record);
-    else await store.add((records.at(-1)?.n ?? 0) + 1, record);
-    return { message: SAID[body.action] };
+    return await inTurn(turn, async () => {
+      const records = await store.read();
+      // Answered, and the words are not in the file: they can be put in it after all, or given again (AB-349).
+      const unwritten = Boolean(item.answer) && item.answer.words === null && !waitsFor(item);
+      if (body.action === 'put') {
+        const own = records.findLast((r) => keyOf(r) === key && heldByFile(r, item));
+        if (!unwritten || !own) throw no('that answer is not on this computer any more. Read the page again.');
+        const { n: _, after: __, ...rest } = own;
+        await store.add((records.at(-1)?.n ?? 0) + 1, { ...rest, keep: 'file', words: cleanAnswer(rest.words, 'file'), saw: seenOf(item.answer) });
+        return { message: SAID.put };
+      }
+      if (body.action === 'move') {
+        const shown = answersOf(model, records).entries.find((e) => e.key === key && e.state === 'answered');
+        if (!shown) throw no('that answer can’t be moved any more. Read the page again.');
+        const { n, ...rest } = shown.answer;
+        const keep = keepOf(body.keep);
+        await store.replace(n, { ...rest, keep, words: cleanAnswer(rest.words, keep) });
+        return { message: SAID.move };
+      }
+      // It waits, or it has an answer that was not sent and can still be changed.
+      if (!(unwritten && body.action === 'save') && !answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
+      const latest = records.filter((r) => keyOf(r) === key).at(-1);
+      // One that is in the file stays; the new one comes next to it.
+      const replaced = latest && !heldByFile(latest, item) ? latest : null;
+      if (body.action === 'back') {
+        if (replaced?.kind !== 'aside') throw no('that question was not put aside.');
+        // The words written before stay, for the field.
+        const { n: _, compared: __, ...rest } = replaced;
+        if (rest.words) await store.replace(replaced.n, { ...rest, kind: 'kept' });
+        else await store.drop(replaced.n);
+        return { message: SAID.back };
+      }
+      const record = {
+        kind: body.action === 'save' ? 'answer' : body.action,
+        baseline: list.name, edition, code: item.code, question: item.question.text, day: localDay(now),
+        ...(body.action === 'save' && { words: cleanAnswer(body.words, body.keep), keep: keepOf(body.keep) }),
+        // The file can hold an answer already when a question is asked again: on the same day that one is not this one.
+        ...(body.action === 'save' && item.answer && waitsFor(item) && { after: item.answer.day }),
+        ...(body.action === 'save' && item.answer && { saw: seenOf(item.answer) }),
+        // "I don't know" and "Not now" never throw away what was written and not sent.
+        ...(body.action !== 'save' && replaced?.words && { words: replaced.words, keep: replaced.keep }),
+        ...(body.action === 'aside' && { compared: list.compared ?? '' }),
+      };
+      if (replaced) await store.replace(replaced.n, record);
+      else await store.add((records.at(-1)?.n ?? 0) + 1, record);
+      return { message: SAID[body.action] };
+    });
   } finally {
     busy.delete(lock);
   }
@@ -204,7 +225,14 @@ export async function sendClick({ root, project, body, securityRole, load, askPr
       isPrivate = undefined;
     }
     if (isPrivate === false) {
-      for (const record of records) if (record.keep === 'file') await store.replace(record.n, withoutNumber({ ...record, keep: 'here' }));
+      // Read again: an answer can have changed while GitHub was asked. One the file holds was sent long ago, and stays.
+      await inTurn(JSON.stringify([root, project.id]), async () => {
+        const items = inUse(model).flatMap((list) => list.items.map((item) => [list, item]));
+        for (const record of await store.read()) {
+          const item = items.find(([list, x]) => list.name === record.baseline && (list.edition ?? null) === record.edition && x.code === record.code)?.[1];
+          if (record.keep === 'file' && !heldByFile(record, item)) await store.replace(record.n, withoutNumber({ ...record, keep: 'here' }));
+        }
+      });
       throw no(`the repository of ${project.name} is public now, so everyone could read your answers. They stay on this computer.`);
     }
     if (privateOnly(isPrivate, 'request')) throw no('GitHub did not say whether the repository is private. Try again in a moment.');

@@ -106,7 +106,7 @@ The user answered questions about a baseline on Security and sent them. Your bri
 - Then decide what each answer makes of its item, by "How you decide": arranged elsewhere with the place, does not apply with the reason, or a gap with `Follow-up: the organisation.` **Never covered**: an answer is no proof. Set `Checked:` to the day of the answer, and a term with its reason. `Compared:` stays.
 - **An answer that is not in the file:** the item keeps its outcome and gets only its line and a term. Don't ask for the words and don't look for them.
 - The pull request says `Request <n>`, closes the issue and names per code what it became. It holds no words of an answer, and neither does your report, a commit or a branch.
-- Run the command last, and again after you take over the main branch.
+- Run the command last, and again after you take over the main branch. It writes nothing where a question is gone or changed, or where another answer stands under it than when this one was sent: leave that item, and name its code in the pull request.
 
 ## When the model declines
 The first job, the threat model and the baselines can run on a model of their own, stronger than the one for your other work. Your brief says so when it is.

@@ -307,11 +307,12 @@ async function main() {
       // Hours can pass after the click, so GitHub is asked again.
       const { isPrivate } = await readYours(project);
       if (isPrivate !== true) throw new Error(`Nothing was written: GitHub does not say that the repository of ${project.name} is private.`);
-      const { text, written, gone } = withAnswers(await readFile(file, 'utf8'), request.lines);
+      const { text, written, gone, other } = withAnswers(await readFile(file, 'utf8'), request.lines);
       if (written.length) await writeFile(file, text);
       console.log([
         written.length ? `Written, as the line was not there word for word: ${written.join(', ')}.` : 'Every line that can be is there word for word.',
         ...(gone.length ? [`Nothing written for ${gone.join(', ')}: its question is gone or changed.`] : []),
+        ...(other.length ? [`Nothing written for ${other.join(', ')}: another answer stands under its question than when this was sent. Leave it, and say so in the pull request.`] : []),
       ].join('\n'));
       return;
     }

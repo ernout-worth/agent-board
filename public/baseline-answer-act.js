@@ -174,16 +174,10 @@ function named(button) {
 
 /** "Keep on this computer" and "Put in the file" under "This is what goes out": the same words, saved with the other place. */
 async function move(button, keep) {
-  const record = state.data.baselineSend && answerOf(named(button));
   const id = button.id;
-  if (record) await post('baseline-answer', { action: 'save', ...named(button), words: record.words, keep });
+  await post('baseline-answer', { action: 'move', ...named(button), keep });
   $(id)?.focus();
 }
-
-/** The latest answer of a question that the page holds. */
-const answerOf = ({ baseline, edition, code, question }) => (state.data.baselineAnswers ?? [])
-  .filter((r) => r.kind === 'answer' && r.baseline === baseline && r.edition === edition && r.code === code && r.question === question)
-  .sort((x, y) => x.n - y.n).at(-1);
 
 $('view').addEventListener('click', (e) => {
   const button = e.target.closest('[data-bq]');

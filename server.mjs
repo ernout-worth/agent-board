@@ -1195,7 +1195,7 @@ const sendAnswers = (project, body) =>
     project,
     body,
     securityRole: roleOn(project, 'security'),
-    load: () => (demo ? fromGitHub(project, true) : askFresh(project, async (repo, account) => ({ isPrivate: await readPrivate(repo, account) }))),
+    load: () => (demo ? fromGitHub(project, true) : readAnew(project)),
     // The demo has one project whose repository became public after it was read.
     askPrivate: async () => (demo ? !demo.other(project.id)?.publicNow && (await fromGitHub(project, true)).data?.isPrivate : readPrivate(project.repo, project.account)),
     // The demo keeps the requests of its own project only.
@@ -1204,6 +1204,14 @@ const sendAnswers = (project, body) =>
     create: async (request, isPrivate) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate, request })),
     ...(demo && { store: demo.baselineAnswers(project.id) }),
   });
+
+/** The project in a reading that starts now, for a click that must not go on an older one: the file can have changed. */
+const readAnew = async (project) => {
+  const entry = await fromGitHub(project, false);
+  await readSince(entry, project, ++entry.seq);
+  if (!entry.data || entry.old || entry.error) return { error: entry.error ?? 'GitHub has not been read yet. Try again in a moment.' };
+  return entry;
+};
 
 /** What the page was drawn from. One from before the board started may say private of a repository that is public now. */
 const lastReading = (project) => {
@@ -1232,6 +1240,9 @@ const clickPrototype = (project, what, body) => prototypeClick(what, body, {
     return stories ? { ...found, compared: await compareWithStories(project.dir, project.prototype, stories.commit) } : found;
   },
 });
+
+// "Send" carries every line with its question, and no number of questions is the most.
+const MAX_SENT = 2_000_000;
 
 async function readBody(req, max = 20_000) {
   let text = '';
@@ -1340,7 +1351,7 @@ const server = createServer(async (req, res) => {
         if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
         if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
-        if (wanter) return send(res, 200, await { requests: askForChange, 'baselines-aside': putBaselinesAside, 'baseline-answer': clickBaselineAnswer, 'baseline-send': sendAnswers }[rq[2]](wanter, await readBody(req, 13_000)));
+        if (wanter) return send(res, 200, await { requests: askForChange, 'baselines-aside': putBaselinesAside, 'baseline-answer': clickBaselineAnswer, 'baseline-send': sendAnswers }[rq[2]](wanter, await readBody(req, rq[2] === 'baseline-send' ? MAX_SENT : 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
         if (asked && ans[3] === 'approve') return send(res, 200, await approveBrief(asked, ans[2]));

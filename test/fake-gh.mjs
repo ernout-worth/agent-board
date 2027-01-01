@@ -252,6 +252,11 @@ export async function answer(stateFile, logFile) {
     out({ data });
     return missing ? fail('gh: Could not resolve to a Repository') : undefined;
   }
+  // The question for the privacy alone can be answered apart from a reading: `privacyAlone` true, false or 'fails'.
+  if (s.privacyAlone !== undefined && /isPrivate defaultBranchRef\{name\} *\}\}$/.test(q)) {
+    if (s.privacyAlone === 'fails') return fail('gh: HTTP 502: bad gateway');
+    return out({ data: { rateLimit: null, viewer: OWNER, repository: { isPrivate: s.privacyAlone, defaultBranchRef: null } } });
+  }
   if (vars.folder) return out({ data: { repository: { mapFolder: null } } });
   const rateLimit = { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3600_000).toISOString() };
   // The versions of the comparison with the baselines (AB-308), and the texts of those asked by their id.
