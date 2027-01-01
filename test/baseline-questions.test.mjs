@@ -142,6 +142,9 @@ test('waiting, answered without an outcome and not looked at are together the it
   assert.deepEqual([unlooked.filter(waitsFor).length, unlooked.filter(isAnswered).length, unlooked.filter((x) => !waitsFor(x) && !isAnswered(x)).length], [1, 1, 1]);
   const row = countsIn(block(data(FULL)));
   assert.deepEqual(row, ['1 gap', '1 waits for your answer', '1 answered, no outcome', '1 not looked at', '1 covered']);
+  // The squares of the row split the same way as the words.
+  const squares = /<span class="sq" aria-hidden="true">(.*?)<\/span>/.exec(block(data(FULL)))[1];
+  assert.deepEqual([...squares.matchAll(/class="q (\w+)/g)].map((m) => m[1]), ['gap', 'ask', 'ans', 'nl', 'cov']);
 });
 
 test('"node team.mjs baselines" says how many questions wait, with their codes', () => {
@@ -248,6 +251,9 @@ test('Home and Overview have one row per project for the questions, last, and Ov
   assert.ok(home.includes(`${row}</ul>`), home);
   assert.match(waitListHtml(d, waitingOf(d), {}), /data-want-spot="baseline-questions">Security: 4/);
   assert.match(waitListHtml(data(file(ITEM('A1', 'not looked at'), q('Who?'))), waitingOf(data(file(ITEM('A1', 'not looked at'), q('Who?')))), {}), />Security: 1 question about the baselines</);
+  // After the row of the specs: the last of all.
+  const both = { ...d, specQuestions: 2 };
+  assert.match(waitListHtml(both, waitingOf(both), {}), />Specs: 2 open questions<[\s\S]*>Security: 4 questions about the baselines<\/a><\/li><\/ul>$/);
   const part = waitingPart({ ...d, briefs: [] });
   assert.equal(part.baselineQuestions, 4);
   assert.doesNotMatch(JSON.stringify(part), /Question number|Reason number|Yes, done/);

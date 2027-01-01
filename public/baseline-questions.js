@@ -19,7 +19,7 @@ export function baselineQuestionsHtml(b, ui) {
       <div class="bq-why"><strong>Why the specialist can’t see it</strong><p>${esc(item.question.why)}</p></div></div></details></li>`;
   }).join('');
   return `<section class="bq m-open tone" id="${QUESTIONS_ID}" tabindex="-1"><h3>Questions for you <span class="count">${b.questions.length}</span></h3>
-    <p>The code and the documents don’t say this, and you may know. It is no proof, so an answer never makes an item “Covered”. Tell the lead your answer in the chat.</p>
+    <p>The code and the documents don’t say this, and you may know. An answer is no proof, so it never makes an item “Covered”. Tell the lead your answer in the chat.</p>
     <ul class="bq-list">${rows}</ul></section>`;
 }
 

@@ -574,7 +574,9 @@ test('the role says how both kinds of items are decided and what may be copied, 
   assert.match(role, /A certificate is no proof[\s\S]*Never write that a project "meets" a baseline[\s\S]*has an end date, or a term[\s\S]*a question at its item[\s\S]*`data\/<project>\/sources\/`[\s\S]*hold no text of it/);
   assert.match(role, /A paid standard[^\n]*a name in your own words[^\n]*also not the title[^\n]*read its licence first/);
   const lead = /\n## The baselines\n([\s\S]*?)\n## /.exec(await read('team/roles/lead.md'))[1];
-  assert.match(lead, /you put it in `data\/<project>\/sources\/` on this computer\. Never put it, or text of it, in a repository[\s\S]*as one list/);
+  assert.match(lead, /you put it in `data\/<project>\/sources\/` on this computer\. Never put it, or text of it, in a repository/);
+  assert.match(lead, /\*\*Questions for the user\.\*\*[^\n]*Don't repeat them one by one[^\n]*Until there is an answer the item is not looked at, or stays what it was/);
+  assert.doesNotMatch(lead, /one list/);
 });
 
 test('a risk that is gone is a mistake only where a baseline counts', () => {

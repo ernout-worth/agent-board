@@ -1,6 +1,6 @@
 // Epic: Documenten (AB-347): the questions only you can answer about a baseline, on Home and on Security.
 import { expect, test } from './test.mjs';
-import { startDemo } from './demo.mjs';
+import { startDemo } from '../test/ports.mjs';
 
 let server;
 let base;
@@ -26,6 +26,9 @@ test('from the row on Home to the question, and to what the baseline under it sa
   await second.locator('summary').focus();
   await page.keyboard.press('Enter');
   await expect(second.getByText('Why the specialist can’t see it')).toBeVisible();
+  // The page learns a moment later that something was opened. A reload before that draws it closed again.
+  const id = await second.getAttribute('data-fold-id');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lanes:demo'))).toContain(`"${id}":true`);
   await page.reload();
   await expect(second).toHaveAttribute('open', '');
 
