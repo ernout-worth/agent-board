@@ -126,13 +126,6 @@ test('on pause the timer merges nothing and the button does, and after Play it m
   assert.deepEqual([(await c.merges()).length, await c.tried()], [1, null]);
 });
 
-/** The widest position is not built yet (AB-259): a copy of the board for a test has it. */
-const openWidest = async (dir) => {
-  const file = join(dir, 'src', 'auto.mjs');
-  const source = await readFile(file, 'utf8');
-  assert.ok(source.includes('mergeAll: false'));
-  await writeFile(file, source.replace('mergeAll: false', 'mergeAll: true'));
-};
 const sensitive = () => { const start = ready(5); start.issues[0].body = '**Sensitive:** yes, sign-in'; return start; };
 
 // The server waits in its reading of a pipe, after it looked at the pause and the switch, so the click comes before the merge.
@@ -141,7 +134,7 @@ for (const [name, stop, go, wide] of [
   ['turning auto-merge off', (b) => b.post('auto-merge', { on: false }), (b) => b.post('auto-merge', { on: true })],
   ['"Ordinary tickets" for a sensitive one', (b) => b.post('auto-merge', { position: 'ordinary' }), (b) => b.post('auto-merge', { position: 'all' }), true],
 ]) test(`${name} that comes after the last look stops the merge, and does not use up the attempt`, { skip: !posix }, async (t) => {
-  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } }, ...(wide && { start: sensitive(), reviewers: [5], prepare: openWidest }) });
+  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } }, ...(wide && { start: sensitive(), reviewers: [5] }) });
   if (wide) {
     assert.equal((await b.post('auto-merge', { notYet: true })).status, 200);
     assert.equal((await b.post('auto-merge', { position: 'all' })).status, 200);
@@ -174,7 +167,7 @@ for (const [name, stop, go, wide] of [
 
 const doc = (...lines) => `# Releases\n\n## Environments\n- \`shop\`: invented\n  - path: \`deploy\`\n  - kind: production\n${lines.map((l) => `  - ${l}\n`).join('')}`;
 const onPause = { 'auto-merge/pause.json': { paused: true, changedAt: later() } };
-const wideBoard = (t, more = {}) => running(t, { files: onPause, start: { ...sensitive(), releases: doc(), ...more }, reviewers: [5], prepare: openWidest });
+const wideBoard = (t, more = {}) => running(t, { files: onPause, start: { ...sensitive(), releases: doc(), ...more }, reviewers: [5] });
 const asked = async (b) => (await b.fake.calls()).map(({ a }) => a.join(' ')).map((l) => (l.startsWith('pr merge') ? 'merge' : l.includes('pullRequest(number:$n)') ? 'pull' : l.includes('history(path') && !l.includes('statusCheckRollup') ? 'history' : l.includes('releases:object') && !l.includes('orderBy') && !l.includes('history(path') && !l.includes('adr:') ? 'doc' : null)).filter(Boolean);
 
 test('the widest position takes “Not yet”, or the tick for a live project, and the server refuses it without', { skip: !posix }, async (t) => {

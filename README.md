@@ -260,7 +260,7 @@ Two small buttons under the name of the column **Your review** on Board say what
 **Auto-merge** merges what may be merged by itself, without your click. It is off until you turn it on, per project, and has two positions that are on:
 
 - **Ordinary tickets:** sensitive and large tickets stay yours to merge. A project that had auto-merge on before there were positions is here.
-- **Almost all tickets:** sensitive and large tickets go too. All other rules below stay, and where the project has a security specialist a ticket that is or ever was sensitive still needs the security report, with nothing important in it. This position is not built yet for a real project: its button says "Coming later". The demo has it.
+- **Almost all tickets:** sensitive and large tickets go too. All other rules below stay, and where the project has a security specialist a ticket that is or ever was sensitive still needs the security report, with nothing important in it.
 
 **A project that is in production.** "Almost all tickets" goes by what the board knows about that. It never looks whether something runs and fetches no address: only `docs/releases.md`, what was merged, and what you said with a click.
 

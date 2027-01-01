@@ -18,8 +18,8 @@ import { createJson, readJsonDir, readJsonFile, saveJson } from './store.mjs';
 const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
 
-/** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. `mergeAll` is the widest position of auto-merge (AB-258), which AB-259 opens. */
-export const BUILT = Object.freeze({ fix: true, merge: true, mergeAll: false });
+/** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. `mergeAll` is the widest position of auto-merge (AB-258, open since AB-259). */
+export const BUILT = Object.freeze({ fix: true, merge: true, mergeAll: true });
 // Nothing is real in the demo, so there everything can be tried.
 const ALL = Object.freeze({ fix: true, merge: true, mergeAll: true });
 

@@ -323,7 +323,7 @@ async function withBoard({ open = true }, fn) {
   await writeFile(join(copy, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', code: 'SH' }] }));
   const file = join(copy, 'src', 'auto.mjs');
   const source = await readFile(file, 'utf8');
-  const says = 'BUILT = Object.freeze({ fix: true, merge: true, mergeAll: false })';
+  const says = 'BUILT = Object.freeze({ fix: true, merge: true, mergeAll: true })';
   assert.ok(source.includes(says));
   if (!open) await writeFile(file, source.replace(says, 'BUILT = Object.freeze({ fix: false, merge: false, mergeAll: false })'));
   // Its own home folder, so no chat of this computer is read.
@@ -369,13 +369,13 @@ test('each route sets its own switch, leaves the other as it was, and writes the
 }));
 
 test('a real project can turn auto-merge on with a click, and it is off until then, also after an update of the board', () => withBoard({}, async ({ copy, start }) => {
-  assert.deepEqual(BUILT, { fix: true, merge: true, mergeAll: false });
+  assert.deepEqual(BUILT, { fix: true, merge: true, mergeAll: true });
   // As a board from before auto-merge left it: the user had auto-fix on, and auto-merge could not go on.
   const since = '2029-01-01T08:00:00.000Z';
   await own(copy, { fix: { on: true, changedAt: since }, merge: { on: false, changedAt: null } });
   let board = await start();
   let { auto } = await board.read();
-  assert.deepEqual([auto.fix, auto.merge, auto.notice], [{ on: true, since, built: true }, { on: false, since: null, built: true }, null]);
+  assert.deepEqual([auto.fix, auto.merge, auto.notice], [{ on: true, since, built: true }, { on: false, since: null, built: true, allBuilt: true }, null]);
   assert.deepEqual(await board.post('auto-merge', { on: true }), [200, JSON.stringify({ message: 'Auto-merge is on.' })]);
   await board.stop();
   board = await start();
@@ -400,10 +400,10 @@ test('a POST that is not from the board’s own page, or does not say true or fa
   assert.deepEqual(onOff((await board.read()).auto), [false, false]);
 }));
 
-test('the route takes one of the three positions, and on a real project refuses the widest (AB-258)', () => withBoard({}, async ({ copy, start }) => {
+test('the route takes one of the three positions, and the widest only as the board’s own questions send it (AB-259)', () => withBoard({}, async ({ copy, start }) => {
   const board = await start();
   const [status, text] = await board.post('auto-merge', { position: 'all' });
-  assert.deepEqual([status, /almost all tickets is coming later/.test(text)], [409, true]);
+  assert.equal(status, 409, text);
   for (const position of ['wide', 'All', true, 1, null, ['all']]) assert.equal((await board.post('auto-merge', { position }))[0], 409, JSON.stringify(position));
   for (const headers of [{ origin: 'http://example.test' }, { 'content-type': 'text/plain' }]) assert.equal((await board.post('auto-merge', { position: 'ordinary' }, { headers }))[0], 403);
   await assert.rejects(stat(fileOf(copy)), { code: 'ENOENT' });
@@ -411,7 +411,7 @@ test('the route takes one of the three positions, and on a real project refuses 
   assert.equal((await board.post('auto-fix', { position: 'ordinary' }))[0], 409);
   assert.deepEqual(await board.post('auto-merge', { position: 'ordinary' }), [200, JSON.stringify({ message: 'Auto-merge is on for ordinary tickets.' })]);
   const { auto } = await board.read();
-  assert.deepEqual([auto.merge.on, auto.merge.all, auto.merge.allBuilt], [true, undefined, undefined]);
+  assert.deepEqual([auto.merge.on, auto.merge.all, auto.merge.allBuilt], [true, undefined, true]);
   assert.deepEqual(await board.post('auto-merge', { position: 'off' }), [200, JSON.stringify({ message: 'Auto-merge is off.' })]);
 }));
 
@@ -433,7 +433,7 @@ test('a restart keeps the switches, and a change to the file while the board run
   const { since } = (await board.read()).auto.merge;
   await board.stop();
   board = await start();
-  assert.deepEqual((await board.read()).auto.merge, { on: true, since, built: true });
+  assert.deepEqual((await board.read()).auto.merge, { on: true, since, built: true, allBuilt: true });
   await put(copy, BOTH_ON);
   const { auto } = await board.read();
   assert.deepEqual(onOff(auto), [false, false]);
@@ -749,8 +749,9 @@ test('an environment the board can’t read: “Not yet” is refused with the l
   assert.deepEqual([view.merge.all, view.merge.on, view.back.why], [undefined, true, 'item']);
 }));
 
-test('the widest position is not built on a real board, and another value than the three is refused', () => inFolder(async (root) => {
-  const switches = createSwitches({ root });
+test('where the widest position is not built it is refused, and so is another value than the three', () => inFolder(async (root) => {
+  const built = { fix: true, merge: true, mergeAll: false };
+  const switches = createSwitches({ root, built });
   await assert.rejects(switches.setPosition('shop', 'all'), /almost all tickets is coming later/);
   for (const value of ['wide', 'All', true, undefined, null, ['all']]) await assert.rejects(switches.setPosition('shop', value), /Say "off", "ordinary" or "all"/, String(value));
   const view = await switches.look('shop');
@@ -759,11 +760,11 @@ test('the widest position is not built on a real board, and another value than t
   assert.equal((await switches.look('shop')).merge.on, true);
   // A file with the widest position that this board would never have saved came from outside.
   await put(root, onAll(true), 'other');
-  const other = await createSwitches({ root, atStart: ['other'] }).look('other');
+  const other = await createSwitches({ root, built, atStart: ['other'] }).look('other');
   assert.deepEqual([other.merge.on, other.notice], [false, CHANGED_OUTSIDE]);
   // Next to "off" it counts for nothing, so it turns nothing off either.
   await own(root, { fix: { on: true, changedAt: AT }, merge: { on: false, changedAt: AT, all: true } }, 'stale');
-  const stale = await createSwitches({ root, atStart: ['stale'] }).look('stale');
+  const stale = await createSwitches({ root, built, atStart: ['stale'] }).look('stale');
   assert.deepEqual([stale.fix.on, stale.notice], [true, null]);
 }));
 
@@ -876,7 +877,7 @@ test('after “Not yet” the widest position works, and what was said is kept o
   assert.equal((await readSwitches(root, 'shop', WIDE)).notLive, notLive);
   await switches.setPosition('shop', 'all', { live: STILL });
   assert.equal((await board(root).look('shop')).merge.all, true);
-  await assert.rejects(createSwitches({ root }).notYet('shop', UNSURE), /coming later/);
+  await assert.rejects(createSwitches({ root, built: { ...WIDE, mergeAll: false } }).notYet('shop', UNSURE), /coming later/);
 }));
 
 test('after accepting for live the next look changes nothing, and leaving the widest position ends it', () => inFolder(async (root) => {
@@ -976,7 +977,7 @@ test('“not live” or the widest position written by something else turns both
   assert.equal((await createSwitches({ root, built: WIDE }).look('shop')).notLive, undefined);
   // Nor does a board on which the widest position is not built.
   await own(root, changes['not live with both off']());
-  await createSwitches({ root, atStart: ['shop'] }).look('shop');
+  await createSwitches({ root, built: { ...WIDE, mergeAll: false }, atStart: ['shop'] }).look('shop');
   assert.equal((await saved(root)).notLive, undefined);
 }));
 
