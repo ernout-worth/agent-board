@@ -848,6 +848,7 @@ const demoPoints = () => [
 ];
 
 export function demoProject() {
+  const prototypeChosen = { asks: [], leftOut: {} };
   const droppedPoints = new Map([[SHOP.id, demoPoints()]]);
   const started = Date.now();
   const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
@@ -1024,6 +1025,18 @@ export function demoProject() {
       return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
     },
     prototype: (id) => (id === SHOP.id ? demoPrototype() : null),
+    // What was chosen and left out on the tab Prototype: in memory, gone after a restart. The server checks the click
+    // against the view first, and gives `askStories` and `leaveStory` only what may be done.
+    prototypeChoices: () => prototypeChosen,
+    askStories: (stories, now = new Date()) => {
+      const ask = { n: prototypeChosen.asks.length + 1, stories, status: 'new', free: [], at: now.toISOString() };
+      prototypeChosen.asks.push(ask);
+      return ask;
+    },
+    leaveStory: (story, out, now = new Date()) => {
+      if (out) prototypeChosen.leftOut[story] = now.toISOString();
+      else delete prototypeChosen.leftOut[story];
+    },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
     tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),

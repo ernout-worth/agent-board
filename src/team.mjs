@@ -75,8 +75,8 @@ const LANGUAGE_LINE = 'Work in the language on the line `Language:` of `docs/con
 
 /** The two lines the architect puts in every ticket, or in every ticket draft of a look-back. */
 function ticketLines(project, what) {
-  const who = roleOn(project, 'security') ? 'This project has a security specialist, who looks along at a sensitive ticket.' : 'A sensitive ticket never merges by itself.';
-  return `Put under **Depends on:** in every ${what} these lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging ("Two lines in every ticket" in your role file), otherwise \`**Sensitive:** no\`. ${who} Under it, only for very many files, \`**Large:** yes, <reason>\`. Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
+  const also = roleOn(project, 'security') ? ' This project has a security specialist, who looks along at a sensitive ticket.' : '';
+  return `Put under **Depends on:** in every ${what} these lines. First \`**Sensitive:** yes, <reason>\` when "Two lines in every ticket" in your role file says the ticket is sensitive, otherwise \`**Sensitive:** no\`. A sensitive ticket waits for the user's own click, unless they let auto-merge take almost all tickets.${also} Under it, only for very many files, \`**Large:** yes, <reason>\`. Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
 }
 
 const keyed = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);

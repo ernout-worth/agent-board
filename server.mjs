@@ -43,6 +43,9 @@ import { overviewOf, usable } from './src/overview.mjs';
 import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { portsOf, prototypeView, readPrototype } from './src/prototype.mjs';
+import { ticketsIn } from './src/prototype-asks.mjs';
+import { prototypeClick } from './src/prototype-clicks.mjs';
+import { withChoices } from './src/prototype-decisions.mjs';
 import { createLooker } from './src/prototype-running.mjs';
 import { comparedAtMost } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
@@ -343,12 +346,14 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const found = project.prototype ? (demo ? demo.prototype(project.id) : await readPrototype(here, project)) : null;
   // Whether it changed since its stories, from Git on this computer (AB-117). The demo brings its own and starts no Git.
   if (!demo && found?.read?.stories) found.compared = await compared(project, found.read.stories.commit);
-  const prototype = found ? prototypeView(found, {
+  const stories = found ? prototypeView(found, {
     issues: yours.issues,
     stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
     unread: Boolean(project.repo && !gh.data),
     asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
   }) : null;
+  // With what the user chose and left out (AB-116).
+  const prototype = stories && withChoices(stories, demo ? demo.prototypeChoices() : { asks: local.asks, leftOut: local.leftOut });
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   notices.push(...circles.map((circle) => circle.notice));
@@ -1158,6 +1163,20 @@ const askForChange = (project, body) =>
     create: async (request, isPrivate) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate, request })),
   });
 
+/** A click on the tab Prototype (AB-116). GitHub is read again first, so a story that got a ticket meanwhile is refused. */
+const clickPrototype = (project, what, body) => prototypeClick(what, body, {
+  root: here,
+  project,
+  demo,
+  tickets: async () => {
+    if (!project.repo) return { issues: [] };
+    const gh = await fromGitHub(project, true);
+    // An older reading is not good enough to save something on.
+    if (!gh.data || gh.old || gh.error || gh.stale) throw new Error('GitHub could not be read');
+    return ticketsIn(project, gh.data);
+  },
+});
+
 async function readBody(req, max = 20_000) {
   let text = '';
   for await (const chunk of req) {
@@ -1245,9 +1264,11 @@ const server = createServer(async (req, res) => {
       const stopper = stop && projects.find((p) => p.id === stop[1]);
       const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
       const dropper = tp && projects.find((p) => p.id === tp[1]);
+      const pt = /^\/api\/projects\/([\w-]+)\/prototype-(plan|left-out)$/.exec(path);
+      const chooser = pt && projects.find((p) => p.id === pt[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
@@ -1255,6 +1276,7 @@ const server = createServer(async (req, res) => {
         if (releaser) return send(res, 200, { message: await (rs[2] === 'now' ? asking.releaseNow : asking.click)(releaser, await readBody(req)) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
+        if (chooser) return send(res, 200, { message: await clickPrototype(chooser, pt[2], await readBody(req, 12_000)) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
         if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
         if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
