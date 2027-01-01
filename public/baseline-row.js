@@ -97,7 +97,7 @@ function builtAgainst(d, risk) {
   return `${built} of ${many(all.length, 'measure')} built${loose ? `, ${loose} without a ticket` : ''}.${unread}`;
 }
 
-const ticketsOf = (risk) => risk.measures.filter((m) => m.state === 'ticket').map((m) => m.ticket);
+const ticketsOf = (risk) => [...new Set(risk.measures.filter((m) => m.state === 'ticket').map((m) => m.ticket))];
 
 /** An attack with its title and what is built against it. With `tickets` also those of its measures, each with where it stands. */
 export function riskSpan(d, b, n, { tickets = false } = {}) {
@@ -110,11 +110,12 @@ export function riskSpan(d, b, n, { tickets = false } = {}) {
 
 /**
  * The one rule for "Needs a ticket": it is not for the organisation, and no ticket runs for it, its own or one of a measure of
- * its attacks. Running is not started, being built or merged. Of a ticket or an attack the board doesn't know it says nothing.
+ * its attacks. Running is not started, being built or merged. Of a ticket or an attack the board doesn't know, also one with lines
+ * it could not read, it says nothing.
  */
 export function needsTicket(d, b, { tickets, risks, organisation }) {
   const attacks = risks.map((n) => b.risks.find((r) => r.number === n));
-  if (organisation || attacks.includes(undefined)) return false;
+  if (organisation || attacks.some((r) => !r || r.unread)) return false;
   return [...tickets, ...attacks.flatMap(ticketsOf)].every((n) => {
     const { state, card } = stateOf(d, n);
     return state === 'closed' || (state === 'waiting' && Boolean(card?.dropped));

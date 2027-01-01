@@ -378,6 +378,10 @@ test('at an item a risk says how many measures are built and where their tickets
   // Of an attack that could not be read the board can't say that nothing runs.
   assert.equal(needs(about('gap. Risk 8').at), false);
   assert.equal(needs(about('gap. Risk 3', [], { risks: null }).at), false);
+  assert.equal(needs(about('gap. Risk 3', [], { risks: [{ ...attack(3), unread: true }] }).at), false);
+  // One ticket for two measures is named once.
+  const twice = words(about('gap. Risk 1', [], { risks: [attack(1, measure('ticket', 2), measure('ticket', 2))] }).at);
+  assert.equal(twice.split('S-2').length, 2, twice);
 });
 
 test('nothing at all needs a ticket, what stands only under "Gaps" counts, and a covered item says nothing (AB-345)', () => {
