@@ -12,8 +12,10 @@ const file = (...parts) => ['# Security baselines', '', ...parts.flat(), ''].joi
 const gaps = (...lines) => ['## Gaps', ...lines];
 const RISKS = [{ number: 1, title: 'Someone guesses', measures: [], against: null }];
 const data = (text, over = {}) => ({ name: 'Shop', securityRole: true, privateRepo: true, cards: [], baselines: text === null ? null : { url: 'https://example.test/file', text }, ...over });
-const draw = (text, over, folds = {}) => { const d = data(text, over); return baselinesHtml(d, baselinesOf(d, RISKS), { folds }); };
-const box = (text, over) => { const d = data(text, over); return baselinesFact(baselinesOf(d, RISKS)); };
+// A fixed day, so that a term does not pass while nobody changes a test.
+const NOW = Date.parse('2026-03-20T12:00:00');
+const draw = (text, over, folds = {}) => { const d = data(text, over); return baselinesHtml(d, baselinesOf(d, RISKS, NOW), { folds }); };
+const box = (text, over) => { const d = data(text, over); return baselinesFact(baselinesOf(d, RISKS, NOW)); };
 const words = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 /** The rows, each from its heading up to what is behind it. */
 const rowsOf = (html) => [...html.matchAll(/<details class="b-card[^>]*><summary>([\s\S]*?)<\/summary><div class="b-in">/g)].map((m) => m[1]);
@@ -94,7 +96,7 @@ test('what is arranged elsewhere is folded per place, the same only when the tex
   const places = [...html.matchAll(/<summary><strong>([^<]*)<\/strong> <span class="count">(\d+)<\/span> <span class="muted">([^<]*)<\/span>/g)].map((m) => m.slice(1));
   assert.deepEqual(places, [['Contract', '2', 'the first until 1 Mar 2027'], ['contract', '1', 'until 1 Jul 2027'], ['The bank', '1', ''], ['The host', '2', 'until 1 Jan 2028'], ['The owner', '2', 'the first until 1 Jan 2028']]);
   assert.match(html, /in 5 places\. The board did not see it itself: the file says so\./);
-  assert.match(html, /<span>The bank<\/span><span>Check again every month: it has no end\.<\/span>/);
+  assert.match(html, /<span>The bank<\/span><span>Every month, next on 10 Apr 2026: it has no end\.<\/span>/);
   assert.match(html, /<span>Contract<\/span><span>Until 1 Jul 2027\.<\/span>/);
   // Never green, never counted as covered and never a gap.
   assert.doesNotMatch(html, /tag holds"[^>]*>(?:(?!<\/li>).)*(?:Name A\d)|q cov"><\/i><\/span>\d|q gap"><\/i><\/span>\d/);
@@ -107,7 +109,7 @@ test('an item says what it hangs on, when it was checked and when it has to be a
     item('A2', 'not looked at'), item('A3', 'partly'), item('A4', 'partly. Checked: soon.'), item('A5', 'does not apply. No till.'))));
   const of = (code) => new RegExp(`<li>(?:(?!</li>).)*<span class="code">${code}</span>.*?</li>`).exec(html)[0];
   assert.match(of('A1'), /data-open-attack="risk-1">Risk 1<\/button>, <code>src\/a_b\*\.mjs<\/code>, <code>test\/&lt;b&gt;\.mjs<\/code>/);
-  assert.match(of('A1'), /Check again every 6 months: people come and go\.<\/span><\/span><span class="at">Checked 5 May 2026</);
+  assert.match(of('A1'), /Every 6 months, next on 5 Nov 2026: people come and go\.<\/span><\/span><span class="at">Checked 5 May 2026</);
   assert.match(of('A2'), /class="at">Never checked</);
   assert.match(of('A3'), /class="on"><\/span><span class="at">Checked 10 Mar 2026</);
   assert.match(of('A4'), /class="at">Not known when it was checked</);

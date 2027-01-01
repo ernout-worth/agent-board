@@ -1,7 +1,6 @@
 // What goes better or worse than the 14 days before (AB-132). One rule for every subject: it compares in how many finished
 // tickets something happened, so one odd ticket never makes a trend, and it says more or fewer only when chance alone gives
 // such a difference less than 2 times in 100. Pure: it gets the numbers the other parts of Team already counted.
-import { looked } from '../public/bugs-row.js';
 
 /** From this many finished tickets, and bug moments, on the board compares. */
 export const ENOUGH = 10;
@@ -63,8 +62,8 @@ export function compareMoments(last, before, of) {
   return last > (last + before) * p ? 'more' : 'fewer';
 }
 
-/** A day on which a bug was reported, or a test report with bugs in it, is one moment. */
-const moments = (list) => new Set(list.map((bug) => (bug.from === 'tester' ? `report ${bug.report}` : new Date(bug.at).toDateString()))).size;
+/** A day on which people reported a bug is one moment. The tester's bugs are not compared: it finds more when it tests more. */
+const moments = (list) => new Set(list.filter((bug) => bug.from !== 'tester').map((bug) => new Date(bug.at).toDateString())).size;
 
 /** Each subject: per period what `compare` takes. What its own row on Team calls not measured is null here. */
 const SUBJECTS = {
@@ -86,18 +85,22 @@ const SUBJECTS = {
   findings: ({ findings }, name) => ({ hit: findings[name].tickets, of: findings[name].of }),
 };
 
-/** Not measured when the row of the bugs says that the board can't tell, or that nobody looked. */
-const bugsIn = ({ bugs }, name) => (bugs?.state !== 'counted' || bugs[name].atLeast || bugs.unreadDropped || !looked(bugs, bugs[name]) ? null : moments(bugs[name].list));
+/** Not measured while the board can't tell whether the app reports bugs. What is unread of the tester changes nothing here. */
+const bugsIn = ({ bugs }, name) => (bugs?.state !== 'counted' || bugs.app === 'unknown' ? null : moments(bugs[name].list));
+
+/** No report ever came in from the app and the user never typed a bug: then only the tester reports. */
+const testerOnly = ({ bugs }) => bugs?.state === 'counted' && ['none', 'public'].includes(bugs.app) && !bugs.you;
 
 /**
  * `numbers` as the page gets them. Gives [{ subject, verdict, only }] in the order of the list on Team: waiting, conflicts,
  * rounds, findings, bugs. `only` is 'before' when the last period was measured and the one before was not. With fewer than
- * 10 finished tickets in a period every subject is 'few'.
+ * 10 finished tickets in a period every subject is 'few', except bugs that only the tester reports: those are 'tester'.
  */
 export function compareAll(numbers) {
   const small = numbers.finished.last < ENOUGH || numbers.finished.before < ENOUGH;
   return ['waiting', 'conflicts', 'rounds', 'findings', 'bugs'].map((subject) => {
     const [last, before] = ['last', 'before'].map((name) => (subject === 'bugs' ? bugsIn(numbers, name) : SUBJECTS[subject](numbers, name)));
+    if (subject === 'bugs' && testerOnly(numbers)) return { subject, verdict: 'tester' };
     if (small) return { subject, verdict: 'few' };
     const measured = last !== null && before !== null;
     const said = subject !== 'bugs' ? compare(last, before) : measured ? compareMoments(last, before, numbers.finished) : 'unmeasured';

@@ -392,6 +392,15 @@ test('the first job has the line for the chosen baselines, says that nothing is 
   assert.match(message, /No choice yet\? Then write no such file\. Is it there already\? Leave it as it is\./);
 });
 
+test('a ticket from someone else’s issue or pull request is sensitive: the lead, the architect and the template name the reason (AB-340)', async () => {
+  const line = '`**Sensitive:** yes, the idea came from someone else`';
+  const paragraph = /^\*\*Work from someone else\.\*\*[^\n]*/m.exec(await read('team/roles/lead.md'))?.[0] ?? '';
+  assert.ok(paragraph.includes(line), 'the lead');
+  const part = (await read('team/roles/architect.md')).split('## Two lines in every ticket')[1]?.split('\n## ')[0] ?? '';
+  assert.ok(part.includes(line), 'the architect');
+  assert.match(await read('team/templates/ticket.md'), /^\*\*Sensitive:\*\* <[^\n]*an idea from someone else/m);
+});
+
 test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {
   const plan = (p) => message(start({ role: 'architect', project: p, target: { brief: brief('approved') } }));
   for (const p of [project, { ...project, roles: [] }]) {
@@ -417,6 +426,20 @@ test('Playwright is the standard for end-to-end tests: the architect has the rul
   assert.match(tests, /end-to-end tests run with Playwright; if not, name the other tool and why/);
   assert.match(await read('team/roles/lead.md'), /docs\/testing\.md[^\n]+you propose Playwright[^\n]+"End-to-end tests" in `team\/roles\/architect\.md`/);
   assert.match(await read('team/roles/coder.md'), /end-to-end tests, follow "End-to-end tests" in `team\/roles\/architect\.md`/);
+});
+
+test('the checks that read the whole repository run before every push, and the tester follows Full run: (AB-338)', async () => {
+  assert.match(await read('team/roles/coder.md'), /^4\. [^\n]*line `Before every push:` of that file too before each push, also after a repair/m);
+  assert.match(await read('team/templates/testing.md'), /^Before every push: [^\n]*`None\.`/m);
+  assert.match(await read('team/roles/tester.md'), /^4\. [^\n]*`Full run:`[^\n]*check is green on the commit of your brief/m);
+  // The command of this repository names tests that are there: a renamed test would drop out of it without a word.
+  const command = /^Before every push: `(node --test [^`]+)`/m.exec(await read('docs/testing.md'))?.[1] ?? '';
+  const files = command.match(/test\/[\w.-]+\.test\.mjs/g) ?? [];
+  const named = await Promise.all(files.map(async (file) => [file, [...(await read(file)).matchAll(/^test\('(.+?)(?<!\\)'/gm)].map((m) => m[1])]));
+  const patterns = [...command.matchAll(/--test-name-pattern="([^"]+)"/g)].map((m) => new RegExp(m[1]));
+  assert.ok(files.length && patterns.length, 'docs/testing.md names the command');
+  const runs = named.map(([file, names]) => [file, names.filter((name) => patterns.some((p) => p.test(name))).length]);
+  assert.deepEqual(runs, [['test/temp-dir.test.mjs', 1], ['test/free-port.test.mjs', 2], ['test/no-github.test.mjs', 1], ['test/e2e-setup.test.mjs', 1], ['test/own-record.test.mjs', 2]]);
 });
 
 test('the lead has a part on what a project needs: every moment, the command, and never a password, key or code', async () => {

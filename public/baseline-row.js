@@ -1,8 +1,10 @@
 // One baseline in the block "Compared with the baselines" on Security: its row with a square for every item and the counts
 // in words, and what is behind it. The board only shows what the file says: no score and no percentage. Text in, text out.
 import { countsOf } from './baselines.js';
+import { againOf, counts as stillCounts, dueOf, localDay } from './baselines-again.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
+import { requestsOnItems, RUNNING } from './request.js';
 
 export const many = (n, word, words = `${word}s`) => `${n} ${n === 1 ? word : words}`;
 export const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -27,9 +29,12 @@ const NOT_KNOWN = { mark: 'later', words: 'Not known', square: 'unk', counted: (
 const kindOf = (outcome) => OUTCOMES[outcome] ?? NOT_KNOWN;
 export const markOf = (outcome) => markHtml(kindOf(outcome).mark, kindOf(outcome).words);
 
-const square = (outcome) => `<i class="q ${kindOf(outcome).square}">${outcome === null ? '?' : ''}</i>`;
-/** One square for every item. They are decoration: the counts beside them say it all, so a screen reader skips them. */
-const squaresHtml = (counts) => `<span class="sq" aria-hidden="true">${counts.map((c) => square(c.outcome).repeat(c.n)).join('')}</span>`;
+const square = (outcome, due) => `<i class="q ${kindOf(outcome).square}${due ? ' due' : ''}">${outcome === null ? '?' : ''}</i>`;
+/** One square for every item. They are decoration: the counts beside them say it all, so a screen reader skips them. `past` are the items past their date: as many squares of their outcome get a dotted edge. */
+function squaresHtml(counts, past = []) {
+  const due = (outcome) => past.filter((x) => x.outcome === outcome).length;
+  return `<span class="sq" aria-hidden="true">${counts.map((c) => square(c.outcome, true).repeat(due(c.outcome)) + square(c.outcome).repeat(c.n - due(c.outcome))).join('')}</span>`;
+}
 const countsHtml = (counts) => `<span class="cnt">${counts.map((c) => `<span${kindOf(c.outcome).open ? ' class="open"' : ''}><span aria-hidden="true">${square(c.outcome)}</span>${kindOf(c.outcome).counted(c.n)}</span>`).join(' ')}</span>`;
 
 export const outcomesHtml = (ui) => `<details class="words"${foldOf('security:baseline-words', ui)}><summary>What the six outcomes mean</summary><ul class="results-key">${Object.entries(OUTCOMES).map(([id, o]) => `<li><span aria-hidden="true">${square(id)}</span>${markOf(id)}${o.means}</li>`).join('')}</ul></details>`;
@@ -59,11 +64,6 @@ function hangsOn(d, b, note) {
   return note.split(/`([^`]+)`/).map((part, i) => (i % 2 ? `<code>${esc(part)}</code>` : words(part))).join('');
 }
 
-/** The day of a time where the board runs, as "2026-03-10": the file has a day and no time, and it is written there. */
-const localDay = (time) => {
-  const at = new Date(time);
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
-};
 const mergedDays = (card) => [card.pr, ...(card.otherPrs ?? [])].filter((p) => p?.state === 'MERGED' && p.mergedAt).map((p) => localDay(p.mergedAt));
 
 /** The tickets marked sensitive with a pull request merged after the day of the comparison. */
@@ -90,25 +90,90 @@ function sinceHtml(d, compared) {
     + line(changedThatDay(d.cards, compared), 'that day', (one) => `on ${esc(day(compared))}, the day of the comparison itself. ${one ? 'It' : 'They'} may or may not be in the comparison.`);
 }
 
+const every = (term) => (term.months === 1 ? 'month' : `${term.months} months`);
+
+/** The term of an item, with the day it is next due or since when it is past. Without such a day only the term and its reason. */
+function termText(x, at, today) {
+  if (!at?.term) return `Check again every ${every(x.term)}: ${esc(plain(x.term.reason))}.`;
+  const past = today >= at.term;
+  return `${past ? `${markHtml('later', 'Check again')} ` : ''}Every ${every(x.term)}, ${past ? 'past since' : 'next on'} ${esc(day(at.term))}: ${esc(plain(x.term.reason))}.`;
+}
+
 function itemHtml(d, b, x) {
   const elsewhere = x.outcome === 'arranged elsewhere';
+  // Only what counts has a day that can pass.
+  const at = counted(b, x) ? dueOf(x, b.today) : null;
   const said = [
     elsewhere ? esc(plain(x.where)) : hangsOn(d, b, x.note),
-    x.until ? `Until ${esc(day(x.until))}.` : '',
-    x.term ? `Check again every ${x.term.months === 1 ? 'month' : `${x.term.months} months`}: ${esc(plain(x.term.reason))}.` : '',
+    x.until ? `${at?.past && b.today >= at.ends ? 'Ended on' : 'Until'} ${esc(day(x.until))}.` : '',
+    x.term ? termText(x, at, b.today) : '',
   ].filter(Boolean).map((part) => `<span>${part}</span>`).join('');
   const checked = x.checked ? `Checked ${esc(day(x.checked))}` : x.outcome === 'not looked at' ? 'Never checked' : 'Not known when it was checked';
   return `<li>${markOf(x.outcome)}<span>${out(x.url, `<span class="code">${esc(x.code)}</span> ${esc(x.name)}`)}</span><span class="on">${said}</span><span class="at">${checked}</span></li>`;
 }
 
+const counted = (b, x) => stillCounts(b.model.lists[x.list]);
+
+/** What one item past its date says: since when, and where the request to check it stands. `r` is the latest request for it. */
+function dueText(b, x, r, alone) {
+  const at = dueOf(x, b.today);
+  const ended = at.ends && b.today >= at.ends;
+  const checked = `${x.checked ? `Checked ${esc(day(x.checked))}` : 'Not known when it was checked'}${x.term ? `, every ${every(x.term)}` : ''}. `;
+  const since = ended ? `${esc(plain(x.where))}. Ended on ${esc(day(x.until))}.` : `${checked}Past since ${esc(day(at.term))}.`;
+  const pr = r?.pr ? (r.pr.url ? out(r.pr.url, `PR #${esc(r.pr.number)}`) : `PR #${esc(r.pr.number)}`) : 'a pull request';
+  const stands = {
+    new: alone ? '' : ` You asked on ${esc(day(localDay(r?.at ?? 0)))}.`,
+    taken: ' The security specialist is checking it.',
+    pr: ` The answer is in ${pr}. It counts once you merge it.`,
+    closed: ' The pull request for your last request was closed without merging, so nothing changed.',
+  }[r?.state] ?? '';
+  return `${since}${stands}`;
+}
+
+const STANDS = { new: ['turn', 'Asked'], taken: ['making', 'Being checked'], pr: ['you', 'Waits for you'] };
+
+/**
+ * First in an opened baseline: every item past its date, each with a button to ask the security specialist to check it again,
+ * and one button for all that nobody is at. The keyboard goes back to the row, or to the heading, after a click.
+ */
+function againHtml(d, b, l, i, past, ui) {
+  if (!past.length) return '';
+  const requests = requestsOnItems(d.requests, l.name, l.edition);
+  const running = (x) => RUNNING.includes(requests.get(x.code)?.state);
+  const free = past.filter((x) => !running(x));
+  const allNew = past.every((x) => requests.get(x.code)?.state === 'new');
+  const button = (codes, focus, words, cls = '') => `<button type="button"${cls} data-req="check" data-baseline="${esc(l.name)}" data-edition="${esc(l.edition ?? '')}" data-codes="${esc(codes.join(','))}" data-version="${esc(b.doc.version)}" data-focus="${esc(focus)}"${ui.req?.busy ? ' disabled' : ''}>${words}</button>`;
+  // The places repeat from project to project.
+  const refused = (focus) => (ui.req?.kind === 'check' && (ui.req.project ?? d.id) === d.id && ui.req.focus === focus && ui.req.error ? `<span class="refused" role="alert">${esc(ui.req.error)}</span>` : '');
+  const head = `again-${i}`;
+  const rows = past.map((x) => {
+    const r = requests.get(x.code);
+    const focus = `${head}-${x.code}`;
+    const stands = running(x) ? markHtml(...STANDS[r.state]) : button([x.code], focus, 'Ask to check again', ' class="quiet small"');
+    return `<li id="${esc(focus)}" tabindex="-1">${markOf(x.outcome)}<span>${out(x.url, `<span class="code">${esc(x.code)}</span> ${esc(x.name)}`)}</span><span class="on"><span>${dueText(b, x, r, allNew)}</span>${refused(focus)}</span><span class="at">${stands}</span></li>`;
+  }).join('');
+  const all = free.length > 1 ? button(free.map((x) => x.code), head, `Ask to check ${free.length === past.length ? 'these' : 'the other'} ${free.length} again`) : '';
+  const asked = allNew ? localDay(Math.max(...past.map((x) => Date.parse(requests.get(x.code).at)))) : null;
+  const said = asked ? `You asked on ${esc(day(asked))} to check ${past.length === 1 ? 'this one' : `these ${past.length}`} again. The lead starts the security specialist. Until the answer is there, every outcome stays as it was.`
+    : free.length ? 'Their date has passed. Their outcome stays as it was. Nothing starts by itself: checking again is a job for the security specialist and uses tokens, so it waits for your click.' : '';
+  return `<div class="due-head"><h3 id="${head}" tabindex="-1">To check again <span class="count">${past.length}</span></h3>${all}</div>${refused(head)}${said ? `<p class="muted">${said}</p>` : ''}<ul class="r">${rows}</ul>`;
+}
+
 const rowsHtml = (d, b, items) => (items.length ? `<ul class="r">${items.map((x) => itemHtml(d, b, x)).join('')}</ul>` : '');
 
-/** The end of what is arranged in one place. They can differ: then the first one is named, and each item says its own. */
-function untilText(items) {
+/**
+ * The end of what is arranged in one place. They can differ: then the first one is named, and each item says its own.
+ * With `today`, an end that is over says so.
+ */
+function untilText(items, today) {
   const [first, ...later] = new Set(items.map((x) => x.until).sort()); // one without a date comes last
   if (!first) return '';
-  return `${later.length ? 'the first until' : 'until'} ${esc(day(first))}`;
+  const words = today > first ? 'ended on' : 'until';
+  return `${later.length ? `the first ${words}` : words} ${esc(day(first))}`;
 }
+
+/** With the space before it, so a summary without one reads as it did. */
+const pastMark = (n) => (n ? ` ${markHtml('later', `${n} to check again`)}` : '');
 
 /** The items of a baseline or of one group: what is open first, and the rest folded. */
 function itemsHtml(d, b, items, id, ui) {
@@ -123,7 +188,11 @@ function itemsHtml(d, b, items, id, ui) {
       // Places are the same only when their text is exactly the same.
       const places = Map.groupBy(of(outcome), (x) => x.where);
       said = `in ${many(places.size, 'place')}. The board did not see it itself: the file says so.`;
-      inside = [...places].map(([where, at], i) => `<details class="sub"${foldOf(`${id}:${name}-${i}`, ui)}><summary><strong>${esc(plain(where))}</strong> <span class="count">${at.length}</span> <span class="muted">${untilText(at)}</span></summary>${rowsHtml(d, b, at)}</details>`).join('');
+      inside = [...places].map(([where, at], i) => {
+        const due = at.filter((x) => counted(b, x));
+        const past = due.filter((x) => dueOf(x, b.today)?.past).length;
+        return `<details class="sub"${foldOf(`${id}:${name}-${i}`, ui)}><summary><strong>${esc(plain(where))}</strong> <span class="count">${at.length}</span>${pastMark(past)} <span class="muted">${untilText(at, due.length ? b.today : undefined)}</span></summary>${rowsHtml(d, b, at)}</details>`;
+      }).join('');
     }
     return `<details class="sub"${foldOf(`${id}:${name}`, ui)}><summary>${markOf(outcome)} <strong>${n}</strong> <span class="muted">${said}</span></summary>${inside}</details>`;
   }).join('');
@@ -158,8 +227,15 @@ function compared(d, b, l, i, ui, trend) {
   const since = l.closed ? 0 : changedSince(d.cards, l.compared).length;
   const same = l.closed ? 0 : changedThatDay(d.cards, l.compared).length;
   const newer = l.closed ? null : b.model.lists[l.newer];
+  const again = againOf(l, b.today);
+  const requests = requestsOnItems(d.requests, l.name, l.edition);
+  const asked = again.past.filter((x) => RUNNING.includes(requests.get(x.code)?.state)).length;
   const foot = [
-    when, since ? sinceMark(since, 'since') : '', same ? sinceMark(same, 'that day') : '',
+    when,
+    again.again.length ? `<span>${again.again.length} checked again since, last on ${esc(day(again.last))}</span>` : '',
+    again.past.length ? markHtml('later', `${again.past.length} to check again`) : again.next ? `<span>First to check again on ${esc(day(again.next))}</span>` : '',
+    asked ? markHtml('turn', `${asked} asked`) : '',
+    since ? sinceMark(since, 'since') : '', same ? sinceMark(same, 'that day') : '',
     newer?.state === 'not yet' && !newer.closed ? markHtml('later', `Newer: ${besides(l, newer)}, ${isUnclear(newer) ? 'could not be read' : 'not compared yet'}`) : '', l.closed ? closedMark(b, l) : '',
   ].filter(Boolean).join(' ');
   const elsewhere = l.items.filter((x) => x.outcome === 'arranged elsewhere').length;
@@ -170,15 +246,16 @@ function compared(d, b, l, i, ui, trend) {
   const inside = [
     l.closed ? `<p class="muted">Its last comparison. It does not count any more, not at the top of this screen and not among the gaps.</p>` : '',
     l.reason === null ? '' : `<p class="muted">The file also says this list is not compared: ${esc(plain(l.reason))}</p>`,
-    nothingOpen, l.closed ? '' : sinceHtml(d, l.compared), trend.fold, itemsHtml(d, b, loose, id, ui),
+    againHtml(d, b, l, i, again.past, ui), nothingOpen, l.closed ? '' : sinceHtml(d, l.compared), trend.fold, itemsHtml(d, b, loose, id, ui),
     groups.length ? `<h3>${many(groups.length, 'group')} <span class="muted">What is open stands first in each.</span></h3><div class="gs">${groups.map((g) => {
       const own = countsOf(g.items);
-      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own)} ${countsHtml(own)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
+      const past = again.past.filter((x) => x.group === g.name);
+      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, past)} ${countsHtml(own)}${pastMark(past.length)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
     }).join('')}</div>` : '',
     https(l.url) ? `<p class="muted">${out(l.url, 'Open the list')}</p>` : '',
   ].join('');
   // The links stand inside: one in the line that opens the baseline could not be told from opening it.
-  return `<details class="b-card${l.closed ? ' b-old' : ''}"${foldOf(id, ui)}><summary><span class="b-main"><span class="b-name"><strong>${esc(l.name)}</strong> <span class="muted">${[esc(editionOf(l)), many(l.items.length, 'item')].filter(Boolean).join(' · ')}</span></span> ${squaresHtml(counts)} ${countsHtml(counts)} <span class="b-foot">${foot}</span></span>${trend.side}</summary><div class="b-in">${inside}</div></details>`;
+  return `<details class="b-card${l.closed ? ' b-old' : ''}"${foldOf(id, ui)}><summary><span class="b-main"><span class="b-name"><strong>${esc(l.name)}</strong> <span class="muted">${[esc(editionOf(l)), many(l.items.length, 'item')].filter(Boolean).join(' · ')}</span></span> ${squaresHtml(counts, again.past)} ${countsHtml(counts)} <span class="b-foot">${foot}</span></span>${trend.side}</summary><div class="b-in">${inside}</div></details>`;
 }
 
 /**

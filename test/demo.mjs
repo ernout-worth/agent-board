@@ -11,6 +11,7 @@ import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 import { parseBaselines } from '../public/baselines.js';
+import { localDay, termDue } from '../public/baselines-again.js';
 import { summaryOf as baselinesAt, trendsOf } from '../src/baseline-history.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
@@ -52,6 +53,9 @@ const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', 
 
 // An answer that goes along with a ticket that is still to be started.
 const ALONG = { n: 4, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: 'Mail: Do we send a mail when an order is late?', title: 'Do we send a mail when an order is late?', choice: null, advised: false, own: 'Yes, one short mail.', text: 'Yes, one short mail.', issue: 196, status: 'taken', ticket: 7 };
+
+/** The demo makes a pull request for a request by itself, except where the team has to do real work first. */
+const followed = (r) => r.kind !== 'ticket' && r.kind !== 'check';
 
 // An invented threat model for the demo shop: nine attacks, with a measure in every state.
 const SECURITY = [
@@ -184,10 +188,12 @@ const LONG_GROUPS = [
     [(x) => `Only the right people reach ${x}`, (x) => `A warning when something is wrong with ${x}`], 'pgcncpcncpcncdcpcnpcncgcnpcncpcncecdcncpccnpcn'],
 ];
 const LONG_NAME = 'Shop Security Baseline';
+// A day this many months after today: what is not meant to be past stays ahead, whenever the demo is run.
+const ahead = (months) => termDue(localDay(Date.now()), months);
 const LONG_OUTCOMES = {
   g: () => 'gap', p: () => 'partly', n: () => 'not looked at', d: () => 'does not apply. The shop has none.',
-  c: (i) => `covered. ${['Risk 2', '`src/orders.mjs`, `test/orders.test.mjs`', 'ADR-0005', 'Risk 3, `src/basket.mjs`'][i % 4]}${i % 9 ? '' : '. Check again: every 6 months, people come and go.'}`,
-  e: (i) => `arranged elsewhere. ${['Handbook of the shop owners. Until: 2027-03-01.', 'Handbook of the shop owners. Until: 2027-03-01.', 'Contract with the hosting party. Until: 2027-07-01.', 'Agreement with the landlord. Checked: 2026-11-30. Check again: every 12 months, it has no end date.'][i % 4]}`,
+  c: (i) => `covered. ${['Risk 2', '`src/orders.mjs`, `test/orders.test.mjs`', 'ADR-0005', 'Risk 3, `src/basket.mjs`'][i % 4]}${i % 9 ? '' : '. Check again: every 36 months, people come and go.'}`,
+  e: (i) => `arranged elsewhere. ${[`Handbook of the shop owners. Until: ${ahead(3)}.`, `Handbook of the shop owners. Until: ${ahead(3)}.`, `Contract with the hosting party. Until: ${ahead(7)}.`, `Agreement with the landlord. Checked: 2026-11-30. Check again: every 36 months, it has no end date.`][i % 4]}`,
   w: () => 'covered. `src/admin.mjs`. Checked: 2026-11-30.',
 };
 const longBaseline = () => [
@@ -219,7 +225,7 @@ const BASELINES = [
   '',
   '## [OWASP Top 10](https://top10.owasp.org/2025/), edition 2025',
   'Replaces: edition 2021.',
-  '- A01 [Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/): covered. Risk 2',
+  '- A01 [Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/): covered. Risk 2. Check again: every 120 months, rights are added with every feature.',
   '- A02 [Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/): partly. ADR-0006',
   '- A03 [Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/): not looked at',
   '- A04 [Cryptographic Failures](https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/): covered. Risk 3',
@@ -231,14 +237,15 @@ const BASELINES = [
   '- A10 [Mishandling of Exceptional Conditions](https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/): partly. Risk 5, ticket #2',
   '',
   '## [OWASP API Security Top 10](https://api-security.owasp.org/editions/2023/en/0x11-t10/), edition 2023',
-  '- API1 [Broken Object Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/): covered. Risk 2',
-  '- API2 [Broken Authentication](https://api-security.owasp.org/editions/2023/en/0xa2-broken-authentication/): gap. Risk 4',
+  'Compared: 2026-09-01, by the security specialist.',
+  '- API1 [Broken Object Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/): covered. Risk 2. Check again: every 3 months, addresses are added often.',
+  '- API2 [Broken Authentication](https://api-security.owasp.org/editions/2023/en/0xa2-broken-authentication/): gap. Risk 4. Check again: every 3 months, addresses are added often.',
   '- API3 [Broken Object Property Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/): covered. Risk 1',
-  '- API4 [Unrestricted Resource Consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/): gap. Ticket #2',
+  '- API4 [Unrestricted Resource Consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/): gap. Ticket #2. Check again: every 3 months, addresses are added often.',
   '- API5 [Broken Function Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/): partly. Risk 9',
-  '- API6 [Unrestricted Access to Sensitive Business Flows](https://api-security.owasp.org/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/): partly. Risk 5',
+  '- API6 [Unrestricted Access to Sensitive Business Flows](https://api-security.owasp.org/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/): partly. Risk 5. Check again: every 3 months, addresses are added often.',
   '- API7 [Server Side Request Forgery](https://api-security.owasp.org/editions/2023/en/0xa7-server-side-request-forgery/): does not apply. The shop fetches no address that a visitor gives.',
-  '- API8 [Security Misconfiguration](https://api-security.owasp.org/editions/2023/en/0xa8-security-misconfiguration/): partly. ADR-0006',
+  '- API8 [Security Misconfiguration](https://api-security.owasp.org/editions/2023/en/0xa8-security-misconfiguration/): partly. ADR-0006. Check again: every 3 months, addresses are added often.',
   '- API9 [Improper Inventory Management](https://api-security.owasp.org/editions/2023/en/0xa9-improper-inventory-management/): not looked at',
   '- API10 [Unsafe Consumption of APIs](https://api-security.owasp.org/editions/2023/en/0xaa-unsafe-consumption-of-apis/): covered. Risk 3',
   '',
@@ -247,7 +254,7 @@ const BASELINES = [
   '',
   '## [OWASP ASVS](https://asvs.owasp.org/), version 5.0.0',
   '- V1 [Encoding and Sanitization](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x10-V1-Encoding-and-Sanitization.md): covered',
-  '- V2 [Validation and Business Logic](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md): partly',
+  '- V2 [Validation and Business Logic](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md): partly. Checked: 2026-09-01. Check again: every 3 months, forms change often.',
   '- V3 [Web Frontend Security](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x12-V3-Web-Frontend-Security.md): covered',
   '- V4 [API and Web Service](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x13-V4-API-and-Web-Service.md): covered',
   '- V5 [File Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x14-V5-File-Handling.md): does not apply. Nobody uploads a file.',
@@ -363,6 +370,9 @@ const ON_DOCS = [
   { n: 2, kind: 'change', tab: 'design', path: 'docs/design/colour.md', title: 'Colour', text: 'Also say what a chart does.', issue: 198, status: 'taken' },
   { n: 3, kind: 'change', tab: 'adr', path: 'docs/adr/0005-one-delivery-calendar.md', title: 'Delivery days come from one calendar', text: 'Count Saturday as a working day.', issue: 197, pr: 430, status: 'pr' },
 ];
+
+// Items of a baseline that were asked to be checked again already.
+const CHECK_BEFORE = { n: 5, kind: 'check', tab: 'security', path: 'docs/security-baselines.md', baseline: 'OWASP ASVS', edition: '5.0.0', codes: ['V2'], items: [{ code: 'V2', name: 'Validation and Business Logic' }], title: 'OWASP ASVS, version 5.0.0: V2', text: 'Check again: V2 Validation and Business Logic', issue: 195, status: 'new' };
 
 /** A small invented screenshot: a day picker drawn in blocks, as a PNG. */
 function demoShot() {
@@ -814,6 +824,23 @@ function lanternProject() {
   };
 }
 
+/** A seventh, where only the tester reports bugs: its repository is public, so Team does not compare them (AB-337). */
+function kioskProject() {
+  const repo = 'example/kiosk';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'kiosk', name: 'Kiosk', code: 'K10S', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+    },
+  };
+}
+
 /** At the start one point has its ticket and one is with the lead (AB-72). */
 const demoPoints = () => [
   { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
@@ -829,6 +856,7 @@ export function demoProject() {
   const library = libraryProject();
   const planner = plannerProject();
   const lantern = lanternProject();
+  const kiosk = kioskProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -944,7 +972,7 @@ export function demoProject() {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern, kiosk].find((p) => p.project.id === id),
     // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
     // The reviewer of 435 is not: with auto-merge on that one says so.
     prove: (cards) => {
@@ -960,7 +988,7 @@ export function demoProject() {
     // And only there the board wrote down when its tickets changed column (AB-130).
     turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project, kiosk.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },
@@ -1035,7 +1063,7 @@ export function demoProject() {
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 600 + asked.length }),
-    requests: () => [...[ASKED_BEFORE, ...ON_DOCS, ALONG].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && r.kind !== 'ticket' ? { status: 'pr', pr: 700 + r.n } : {}) }))],
+    requests: () => [...[ASKED_BEFORE, ...ON_DOCS, ALONG, CHECK_BEFORE].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && followed(r) ? { status: 'pr', pr: 700 + r.n } : {}) }))],
     merge: (number) => mergedPrs.add(number),
     // What auto-merge did (AB-77), in memory too: it always works here.
     merges: (id) => ({ merges: id === SHOP.id ? merges : {} }),
@@ -1141,6 +1169,9 @@ export function demoProject() {
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
         // An epic whose tickets are not listed yet, so its brief has no numbers.
         issue(194, 'DEMO · Opening hours', { labels: ['epic'], body: 'The tickets follow.' }),
+        // Finished days ago, so Board leaves it out until you ask for it (AB-339).
+        issue(941, 'DEMO · Invoices', { labels: ['epic'], body: '## Basics\n\n- [ ] #942\n- [ ] #943' }),
+        ...['Invoice as PDF', 'Number the invoices'].map((name, i) => issue(942 + i, `DEMO-${942 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (4 + i)) })),
         // A small epic that is under way with nothing to review, for the line "Now" of its brief.
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
@@ -1153,7 +1184,7 @@ export function demoProject() {
         // Two more in Pre-review, so each line about a reviewer is there: at work, stopped without a report, and with one that is not right.
         pull(431, 'Shorter subjects for the mail', { branch: 'feature/mail-subjects' }),
         pull(432, 'Round prices the same way everywhere', { branch: 'feature/round-prices' }),
-        ...asked.filter((r) => age(r) >= 20_000 && r.kind !== 'ticket').map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
+        ...asked.filter((r) => age(r) >= 20_000 && followed(r)).map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(423, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
         pull(424, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null, since: new Date(Date.now() - 20 * 60_000).toISOString() }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
         pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
