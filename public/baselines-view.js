@@ -148,7 +148,7 @@ const named = (lists) => {
 const ASKED = {
   new: ['turn', 'Asked', 'You asked to compare again', (r) => `Asked on ${esc(day(localDay(r.at)))}. The lead starts the security specialist. Until the answer is there, everything below stays as it was.`],
   taken: ['making', 'Being compared', 'The comparison is under way', () => 'The security specialist is at work. Everything below is still the comparison of before.'],
-  pr: ['you', 'Waits for you', 'The new comparison is ready', (r) => `It is in ${r.pr?.url ? out(r.pr.url, `PR #${esc(r.pr.number)}`) : 'a pull request'}. It counts once you merge it, and then the trend shows what changed.`],
+  pr: ['you', 'Waits for you', 'The new comparison is ready', (r) => `It is in ${r.pr ? (r.pr.url ? out(r.pr.url, `PR #${esc(r.pr.number)}`) : `PR #${esc(r.pr.number)}`) : 'a pull request'}. It counts once you merge it, and then the trend shows what changed.`],
 };
 
 /**
