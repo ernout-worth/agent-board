@@ -118,3 +118,9 @@
   .baselines .changed-in .r > li { grid-template-columns: minmax(0, 1fr); }
   .baselines .changed-in .ft { justify-content: flex-start; }
 }
+
+/* The advice to compare again, above the baselines. Never amber: nothing here waits for you but a comparison that is ready. */
+.baselines .advice { border: 1px solid var(--edge); border-radius: 8px; padding: .7rem .9rem; display: grid; gap: .45rem; min-width: 0; }
+.baselines .advice h3, .baselines .advice p { margin: 0; }
+.baselines .advice-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.baselines .advice.aside { border-style: dashed; }

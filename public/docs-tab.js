@@ -15,7 +15,7 @@ import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from 
 /** What the page lends to the Specs tab. */
 export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { recent: recentOn(r), ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
 /** What the page lends to the tab Releases. */
-export const drawReleases = (d) => (sayReleases(d), releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project) }));
+export const drawReleases = (d) => (sayReleases(d), releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project), req: requestDraft() }));
 // What the project reported as it was last drawn: a new state is said quietly, and nothing on the first look (AB-312).
 const releaseSaid = new Map();
 function sayReleases(d) {

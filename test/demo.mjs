@@ -887,6 +887,7 @@ export function demoProject() {
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
   // after another 20 seconds it is merged, and the document is as asked.
   const asked = [];
+  const asides = {};
   const age = (r) => Date.now() - Date.parse(r.at);
   const DATE = () => new Date().toISOString().slice(0, 10);
   const edit = (r, text) => {
@@ -1076,6 +1077,11 @@ export function demoProject() {
     }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
+    // "Put aside" on the advice to compare again (AB-311), in memory too.
+    baselinesAside: (id) => asides[id] ?? null,
+    putBaselinesAside: (id, kept) => {
+      asides[id] = kept;
+    },
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 600 + asked.length }),
     requests: () => [...[ASKED_BEFORE, ...ON_DOCS, ALONG, CHECK_BEFORE].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && followed(r) ? { status: 'pr', pr: 700 + r.n } : {}) }))],

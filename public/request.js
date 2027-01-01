@@ -85,9 +85,11 @@ export function requestsOnMeasure(requests, risk, measure) {
 }
 
 /** Per code of one baseline the latest request to check it again, with its state. */
-export function requestsOnItems(requests, baseline, edition) {
-  const mine = (requests ?? []).filter((r) => r.kind === 'check' && r.baseline === baseline && r.edition === edition).sort((a, b) => a.n - b.n);
-  return new Map(mine.flatMap((r) => r.codes.map((code) => [code, r])));
+export function requestsOnItems(requests, baseline, edition, all = []) {
+  const holds = (r) => r.lists?.some((l) => l.name === baseline && l.edition === edition) ?? (r.baseline === baseline && r.edition === edition);
+  const mine = (requests ?? []).filter((r) => r.kind === 'check' && holds(r)).sort((a, b) => a.n - b.n);
+  // A request for the whole baseline names no codes: it holds all of them.
+  return new Map(mine.flatMap((r) => (r.codes ?? all).map((code) => [code, r])));
 }
 
 /** The request that answers an open question of the map, and the one that ended without a merge (the latest one on that question, when it is not running). */

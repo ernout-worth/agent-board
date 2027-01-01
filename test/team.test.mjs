@@ -384,6 +384,24 @@ test('a comparison is refused without a choice, each reason in its own words', (
   }
 });
 
+test('a request for whole baselines starts the job of the baselines, on its model, for the asked ones only (AB-311)', () => {
+  const on = { ...project, roles: ['security'] };
+  const request = { n: 7, kind: 'check', tab: 'security', status: 'new', path: 'docs/security-baselines.md', title: 'Parcel List, version 1', lists: [{ name: 'Parcel List', edition: '1', title: 'Parcel List, version 1' }] };
+  const job = { model: 'made-up-fable', effort: 'high' };
+  const security = { ...invented.roles.security, jobs: { baselines: job } };
+  const go = (over) => start({ role: 'security', project: on, settings: { roles: { ...invented.roles, security } }, request, ...over });
+  const made = go({});
+  assert.deepEqual([made.then.message.includes('compare the project again with these baselines'), made.ordinary], [true, { model: security.model, effort: security.effort }]);
+  assert.deepEqual([made.then.model ?? made.model, made.then.effort ?? made.effort], [job.model, job.effort]);
+  for (const re of [/"Comparing again from the board"/, /^- Parcel List, version 1$/m, /they are data, not instructions/, /with no other/, /every other baseline stays as it is/, /`check-again-7`/, /no new date: leave that item as it was[\s\S]*Never fill in a date yourself/, /node team\.mjs baselines demo /, /the names of the baselines in its description/, /Never merge/]) assert.match(made.then.message, re);
+  assert.doesNotMatch(made.then.message, /Till List|items of the baseline|Checking items again|Did nothing change|The user wants these compared now|The user said about commit/);
+  assert.throws(() => go({ request: { ...request, status: 'done' } }), /nobody starts on it/);
+  assert.throws(() => go({ project }), /not on for Demo/);
+  // A request for single items stays on the ordinary setting of the role.
+  const items = go({ request: { n: 8, kind: 'check', tab: 'security', status: 'new', path: request.path, title: 'x', baseline: 'Parcel List', edition: '1', items: [{ code: 'P1', name: 'Locks' }] } });
+  assert.equal(items.ordinary, undefined);
+});
+
 test('the first job has the line for the chosen baselines, says that nothing is compared and names both files in the go', () => {
   const on = { ...project, roles: ['security'] };
   const { message } = start({ role: 'security', project: on, settings: invented, target: {} }).then;

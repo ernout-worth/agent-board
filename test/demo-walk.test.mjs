@@ -121,6 +121,7 @@ const PARTS = {
   projects: ['demo', (d, p) => d.projects.every((x) => has(p.bar, `>${x.name}<span class="signs`))],
   readme: ['demo', (d, p) => has(p.home, 'The whole README', 'An invented web shop')],
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
+  baselinesJob: ['demo', (d, p) => has(p.security, 'It runs on a stronger model and costs more.')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   changes: ['demo', (d, p) => has(p.adr, 'New 6 days ago', 'Changed 3 days ago', 'data-docs-changed="1"') && has(p.specs, 'Changed 3 days ago')],
   priority: ['demo', (d, p) => has(p.board, `data-priority-remove="${d.priority.epic}"`) && has(p.home, `data-priority-remove="${d.priority.epic}"`)],

@@ -4,6 +4,7 @@
 // an idea (an issue with the label idea, in a private repository only), and your stars (one label on the issue).
 // And the two switches per project, auto-fix and auto-merge: only the user sets them, on the page (src/auto.mjs).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
+// "Put aside" under the advice to compare with the baselines again writes one small file in data/ (src/baselines-aside.mjs).
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
@@ -22,6 +23,7 @@ import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
+import { baselinesJob, putAside, readAside } from './src/baselines-aside.mjs';
 import { checkPriority, noteEnd, removePriority, setPriority } from './src/priority.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
 import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
@@ -309,6 +311,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const order = demo ? demo.order : await readOrder(here, project.id);
   // Asked beside the page, and never on a reading from before this start: that may say private of a repository that is public now.
   const trends = history && baselines && !gh.old ? await history.look(project, { isPrivate, security: roleOn(project, 'security'), file: baselines, refresh: force }) : null;
+  // What the advice to compare with the baselines again needs of this computer (AB-311).
+  const advised = baselines && roleOn(project, 'security');
+  const baselinesAside = advised ? (demo ? demo.baselinesAside(project.id) : await readAside(here, project.id, notices)) : null;
+  const strongJob = advised ? await baselinesJob(join(here, 'team', 'settings.json')) : null;
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
   const changes = demo ? { marks: demo.changes(project.id) } : project.repo ? await noteChanges(here, project.id, { fresh: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.docsUnread && !mapUnread), readAt: gh.readAt, docs, map: map?.text, commit: gh.data?.docsCommit }) : { marks: null };
@@ -435,6 +441,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
     ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
     baselines: trends ? { ...baselines, trends } : baselines,
+    // Only there while the advice was put aside.
+    ...(baselinesAside && { baselinesAside }),
+    baselinesJob: strongJob,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
     releases: await asking.onPage(project, withSwitches(tested.releases, byItself), lastRead(project)),
@@ -1194,6 +1203,10 @@ const askForChange = (project, body) =>
     create: async (request, isPrivate) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate, request })),
   });
 
+/** A click on "Put aside" under the advice to compare with the baselines again (AB-311). */
+const putBaselinesAside = (project, body) =>
+  putAside({ root: here, project, body, securityRole: roleOn(project, 'security'), load: () => fromGitHub(project, true), ...(demo && { save: (kept) => demo.putBaselinesAside(project.id, kept) }) });
+
 /** A click on the tab Prototype (AB-116). GitHub is read again first, so a story that got a ticket meanwhile is refused. */
 const clickPrototype = (project, what, body) => prototypeClick(what, body, {
   root: here,
@@ -1283,7 +1296,7 @@ const server = createServer(async (req, res) => {
       const typer = idea && projects.find((p) => p.id === idea[1]);
       const ans = /^\/api\/projects\/([\w-]+)\/briefs\/([\w-]+)\/(answer|approve)$/.exec(path);
       const asked = ans && projects.find((p) => p.id === ans[1]);
-      const rq = /^\/api\/projects\/([\w-]+)\/requests$/.exec(path);
+      const rq = /^\/api\/projects\/([\w-]+)\/(requests|baselines-aside)$/.exec(path);
       const wanter = rq && projects.find((p) => p.id === rq[1]);
       const pick = /^\/api\/projects\/([\w-]+)\/choices\/(\d+)\/answer$/.exec(path);
       const picker = pick && projects.find((p) => p.id === pick[1]);
@@ -1315,7 +1328,7 @@ const server = createServer(async (req, res) => {
         if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
         if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
-        if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
+        if (wanter) return send(res, 200, await (rq[2] === 'requests' ? askForChange : putBaselinesAside)(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
         if (asked && ans[3] === 'approve') return send(res, 200, await approveBrief(asked, ans[2]));
