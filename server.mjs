@@ -23,6 +23,7 @@ import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
+import { answerClick, readBaselineAnswers } from './src/baseline-answers.mjs';
 import { baselinesJob, putAside, readAside } from './src/baselines-aside.mjs';
 import { checkPriority, noteEnd, removePriority, setPriority } from './src/priority.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
@@ -315,6 +316,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // What the advice to compare with the baselines again needs of this computer (AB-311).
   const advised = baselines && roleOn(project, 'security');
   const baselinesAside = advised ? (demo ? demo.baselinesAside(project.id) : await readAside(here, project.id, notices)) : null;
+  // The user's answers to the questions about a baseline (AB-348). A file that can't be read is said with or without the block.
+  const answers = demo ? demo.baselineAnswers(project.id).read() : await readBaselineAnswers(here, project.id, notices);
   const strongJob = advised ? await baselinesJob(join(here, 'team', 'settings.json')) : null;
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
@@ -444,6 +447,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     baselines: trends ? { ...baselines, trends } : baselines,
     // Only there while the advice was put aside.
     ...(baselinesAside && { baselinesAside }),
+    // Words of the user: only beside the block that shows them.
+    ...(advised && isPrivate === true && answers.length && { baselineAnswers: answers }),
     baselinesJob: strongJob,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
@@ -1159,6 +1164,23 @@ const askForChange = (project, body) =>
 const putBaselinesAside = (project, body) =>
   putAside({ root: here, project, body, securityRole: roleOn(project, 'security'), load: () => fromGitHub(project, true), ...(demo && { save: (kept) => demo.putBaselinesAside(project.id, kept) }) });
 
+/** A click on a question about a baseline (AB-348), checked against the last reading: nothing is asked of GitHub. */
+const clickBaselineAnswer = (project, body) =>
+  answerClick({
+    root: here,
+    project,
+    body,
+    securityRole: roleOn(project, 'security'),
+    load: async () => (demo ? fromGitHub(project) : lastReading(project)),
+    ...(demo && { store: demo.baselineAnswers(project.id) }),
+  });
+
+/** What the page was drawn from. One from before the board started may say private of a repository that is public now. */
+const lastReading = (project) => {
+  const entry = github.get(project.id);
+  return entry?.data && !entry.old ? entry : { error: 'this project has not been read from GitHub since the board started. Try again in a moment.' };
+};
+
 /**
  * A click on the tab Prototype (AB-116). GitHub is read again first, so a story that got a ticket meanwhile is refused.
  * For "Update the stories" (AB-118) Git is asked again, not the answer kept for the page.
@@ -1256,7 +1278,7 @@ const server = createServer(async (req, res) => {
       const typer = idea && projects.find((p) => p.id === idea[1]);
       const ans = /^\/api\/projects\/([\w-]+)\/briefs\/([\w-]+)\/(answer|approve)$/.exec(path);
       const asked = ans && projects.find((p) => p.id === ans[1]);
-      const rq = /^\/api\/projects\/([\w-]+)\/(requests|baselines-aside)$/.exec(path);
+      const rq = /^\/api\/projects\/([\w-]+)\/(requests|baselines-aside|baseline-answer)$/.exec(path);
       const wanter = rq && projects.find((p) => p.id === rq[1]);
       const pick = /^\/api\/projects\/([\w-]+)\/choices\/(\d+)\/answer$/.exec(path);
       const picker = pick && projects.find((p) => p.id === pick[1]);
@@ -1288,7 +1310,7 @@ const server = createServer(async (req, res) => {
         if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
         if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
-        if (wanter) return send(res, 200, await (rq[2] === 'requests' ? askForChange : putBaselinesAside)(wanter, await readBody(req, 13_000)));
+        if (wanter) return send(res, 200, await { requests: askForChange, 'baselines-aside': putBaselinesAside, 'baseline-answer': clickBaselineAnswer }[rq[2]](wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
         if (asked && ans[3] === 'approve') return send(res, 200, await approveBrief(asked, ans[2]));

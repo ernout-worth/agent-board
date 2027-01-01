@@ -148,3 +148,29 @@
   .baselines .bq-row > summary > :last-child { grid-column: 2; justify-self: start; }
   .baselines .bq-in { padding-left: 0; }
 }
+
+/* The form of a question and what stands around it (AB-348). */
+.baselines .bq-said { font-size: .95rem; }
+.baselines .bq-row[open] > summary .bq-said { display: none; }
+.baselines .bq-state { display: grid; gap: .15rem; justify-items: end; text-align: right; }
+.baselines .bq-state small { font-size: .84rem; color: var(--soft); }
+.baselines .bq-why strong { font-size: .93rem; }
+.baselines .bq-earlier { border-left: 4px solid var(--line); padding-left: .75rem; }
+.baselines .bq .own { display: grid; gap: .3rem; max-width: 52rem; }
+.baselines .bq .own label, .baselines .bq-keep legend { font-weight: 600; padding: 0; }
+.baselines .bq .own textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.baselines .bq-keep { border: 0; margin: 0; padding: 0; min-width: 0; max-width: 52rem; }
+.baselines .bq-keep-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .35rem; }
+.baselines .bq-keep-opt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .55rem; align-items: start; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .65rem; cursor: pointer; }
+.baselines .bq-keep-opt.on { border: 2px solid var(--ink); padding: calc(.5rem - 1px) calc(.65rem - 1px); }
+.baselines .bq-keep-opt input { margin: .25rem 0 0; width: 1rem; height: 1rem; }
+.baselines .bq-keep-opt small { display: block; font-size: .87rem; color: var(--soft); line-height: 1.4; margin-top: .1rem; }
+.baselines .bq-keep .hint { margin-top: .35rem; }
+.baselines .bq-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.baselines .bq-aside > summary { cursor: pointer; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+.baselines .bq-aside .bq-list { margin-top: .5rem; }
+.baselines .bq-foot { border-top: 1px solid var(--line); padding-top: .75rem; }
+@media (max-width: 640px) {
+  .baselines .bq-keep-opts { grid-template-columns: minmax(0, 1fr); }
+  .baselines .bq-state { justify-items: start; text-align: left; }
+}

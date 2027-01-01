@@ -7,6 +7,7 @@ import { releasesHtml } from './releases.js';
 import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
 import { choiceIn, KEYS, moved, VIEWS } from './specs-views.js';
+import { answerUi } from './baseline-answer-act.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
 import { answerSaysHtml } from './request.js';
@@ -214,7 +215,7 @@ const recentOn = (r) => {
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
   if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
-  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), recent: recentOn(r), show: securityShown.get(r.project) });
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), recent: recentOn(r), show: securityShown.get(r.project), ...(r.view === 'security' && { bq: answerUi(d.id) }) });
 };
 
 $('view').addEventListener('input', (e) => {

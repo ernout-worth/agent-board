@@ -35,7 +35,12 @@ export const choiceRowHtml = (d, choice, { buttons = true, answer = null } = {})
 export const specsRowHtml = (project, n) => `<li><a href="${esc(href({ project, view: 'specs' }))}" data-want-spot="still-open">Specs: ${n} open question${n === 1 ? '' : 's'}</a></li>`;
 
 /** The questions about the baselines as one row, and the way to them on Security (AB-347). */
-export const baselineQuestionsRowHtml = (project, n) => `<li><a href="${esc(href({ project, view: 'security' }))}" data-want-spot="baseline-questions">Security: ${n} question${n === 1 ? '' : 's'} about the baselines</a></li>`;
+export function baselineQuestionsRowHtml(project, n, unsent = 0) {
+  const waiting = n ? `${n} question${n === 1 ? '' : 's'} about the baselines` : '';
+  const own = n ? `${unsent} answered, not sent yet` : `${unsent} answer${unsent === 1 ? '' : 's'} about the baselines not sent yet`;
+  const answered = unsent ? own : '';
+  return `<li><a href="${esc(href({ project, view: 'security' }))}" data-want-spot="baseline-questions">Security: ${[waiting, answered].filter(Boolean).join(', ')}</a></li>`;
+}
 
 /**
  * The one quiet line under "Waiting for you": how many pull requests are better merged later, and a click shows them. `others` is how many things wait.
@@ -58,7 +63,7 @@ export const laterRowHtml = (c, url) => `<li><a href="${esc(url)}">${rowNameHtml
  */
 export function waitListHtml(d, items, { max = items.length, buttons = true, answer = null, opened = false } = {}) {
   // The rows that stand for all the questions of a screen: last, and never cut off.
-  const questions = items.filter((x) => x.specs || x.baselineQuestions);
+  const questions = items.filter((x) => x.specs || x.baselineQuestions !== undefined);
   const others = items.filter((x) => !x.choice && !questions.includes(x));
   const choices = items.filter((x) => x.choice);
   const rest = others.slice(max);
@@ -66,7 +71,7 @@ export function waitListHtml(d, items, { max = items.length, buttons = true, ans
   const shown = [...choices, ...(opened ? others : others.slice(0, max)), ...questions];
   const row = (x) => {
     if (x.specs) return specsRowHtml(d.id, x.specs);
-    if (x.baselineQuestions) return baselineQuestionsRowHtml(d.id, x.baselineQuestions);
+    if (x.baselineQuestions !== undefined) return baselineQuestionsRowHtml(d.id, x.baselineQuestions, x.baselineUnsent);
     if (x.choice) return choiceRowHtml(d, x.choice, { buttons, answer });
     return x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : waitRowHtml(d, x.card, { buttons });
   };

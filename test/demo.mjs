@@ -895,6 +895,7 @@ export function demoProject() {
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
   // after another 20 seconds it is merged, and the document is as asked.
   const asked = [];
+  const baselineAnswered = {};
   const asides = {};
   const age = (r) => Date.now() - Date.parse(r.at);
   const DATE = () => new Date().toISOString().slice(0, 10);
@@ -1092,6 +1093,17 @@ export function demoProject() {
     baselinesAside: (id) => asides[id] ?? null,
     putBaselinesAside: (id, kept) => {
       asides[id] = kept;
+    },
+    // The user's answers to the questions about a baseline (AB-348), in memory: kept while the demo runs.
+    baselineAnswers(id) {
+      const list = (baselineAnswered[id] ??= []);
+      const at = (n) => list.findIndex((r) => r.n === n);
+      return {
+        read: () => structuredClone(list),
+        replace: (n, record) => void (list[at(n)] = { ...record, n }),
+        add: (n, record) => void list.push({ ...record, n }),
+        drop: (n) => void list.splice(at(n), 1),
+      };
     },
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 600 + asked.length }),
