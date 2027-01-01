@@ -1,8 +1,12 @@
 // The tab Team: who of the team works now, and on what. Text in, text out. It shows the role, the state, the work and the name of a
 // session, never a line of what is said in it. What the board does not know it says, and never guesses (docs/design/not-known.md).
+import { atWork } from './at-work.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { screenHeadHtml } from './screen-head.js';
+import { numbersHtml, NUMBERS_COUNTED } from './team-numbers.js';
+import { TOKENS_COUNTED } from './team-tokens.js';
+import { WAITING_COUNTED } from './waiting-time.js';
 import { ago, href } from './shared.js';
 
 const ROLES = {
@@ -74,7 +78,8 @@ const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** "3 agents at work, 1 waits for you, 1 is quiet". */
 function countsHtml(agents) {
   const n = (state) => agents.filter((a) => a.state === state).length;
-  const [work, waits, test, coder, quiet] = ['work', 'waits', 'test', 'coder', 'quiet'].map(n);
+  const work = atWork(agents);
+  const [waits, test, coder, quiet] = ['waits', 'test', 'coder', 'quiet'].map(n);
   return [`<strong>${work ? `${many(work, 'agent')} at work` : 'No agent is at work'}</strong>`, test && `${test} ${test === 1 ? 'waits' : 'wait'} to test`, waits && `${waits} ${waits === 1 ? 'waits' : 'wait'} for you`, coder && `${coder} ${coder === 1 ? 'waits' : 'wait'} for the coder`, quiet && `${quiet} ${quiet === 1 ? 'is' : 'are'} quiet`].filter(Boolean).join(', ');
 }
 
@@ -129,5 +134,6 @@ const COUNTED = `<h3>Now</h3>
 export function teamHtml(d, { folds = {} } = {}) {
   return `<div class="tm-page">${screenHeadHtml('team', d)}
     <section class="tm-now" aria-labelledby="team-now"><h2 id="team-now" tabindex="-1">Now</h2>${nowHtml(d, folds)}</section>
-    <details class="rest" data-fold-id="team/counted"${folds['team/counted'] ? ' open' : ''}><summary>How this is counted</summary>${COUNTED}</details></div>`;
+    ${numbersHtml(d, { folds })}
+    <details class="rest" data-fold-id="team/counted"${folds['team/counted'] ? ' open' : ''}><summary>How this is counted</summary>${COUNTED}${NUMBERS_COUNTED}${WAITING_COUNTED}${TOKENS_COUNTED}</details></div>`;
 }

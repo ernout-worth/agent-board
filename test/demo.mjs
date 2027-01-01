@@ -10,10 +10,13 @@ import { markedText, shortOf } from '../src/short.mjs';
 import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { parseBaselines } from '../public/baselines.js';
+import { summaryOf as baselinesAt, trendsOf } from '../src/baseline-history.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
+import { demoLooked, demoPlans, demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -282,8 +285,55 @@ const BASELINES = [
   '',
 ].join('\n');
 
-const shopBaselines = () =>
-  readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+// The versions of that file before this one (AB-308), newest first, with only what differs from now. The long list has gone
+// every way there is, over two comparisons before; OWASP ASVS was compared again and nothing changed; the API list was
+// compared once; and in the OWASP Top 10 of before one item could not be read.
+/** The items of a list with what the file said then: for each { was, said, n }, the first `n` not taken yet that are `was` now. */
+function saidThen(lines, changes) {
+  const out = [...lines];
+  const taken = new Set();
+  for (const { was, said, n } of changes) {
+    let left = n;
+    for (const [i, line] of out.entries()) {
+      if (!left || taken.has(i) || !line.startsWith('- ') || !line.includes(`): ${was}`)) continue;
+      out[i] = `${line.slice(0, line.indexOf('): ') + 3)}${said}`;
+      taken.add(i);
+      left -= 1;
+    }
+  }
+  return out;
+}
+/** The part of the file under this heading, compared on `date`. */
+const listOn = (heading, date) => {
+  const lines = BASELINES.split('\n');
+  const from = lines.findIndex((l) => l.startsWith(heading));
+  const to = lines.findIndex((l, i) => i > from && l.startsWith('## '));
+  return [lines[from], `Compared: ${date}, by the security specialist.`, ...lines.slice(from + 1, to).filter((l) => !l.startsWith('Compared'))];
+};
+const longThen = (date, changes) => saidThen(listOn(`## [${LONG_NAME}]`, date), changes);
+// The long list at the two comparisons before this one, each said as it differs from the one after it.
+const LONG_IN_MAY = longThen('2026-05-04', [
+  { was: 'covered', said: 'gap', n: 2 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'partly', n: 3 },
+  { was: 'gap', said: 'covered. Risk 2', n: 1 }, { was: 'partly', said: 'covered. Risk 2', n: 1 },
+  { was: 'gap', said: 'not looked at', n: 1 }, { was: 'partly', said: 'not looked at', n: 4 }, { was: 'covered', said: 'not looked at', n: 6 },
+  { was: 'arranged elsewhere', said: 'covered. Risk 3', n: 6 }, { was: 'does not apply', said: 'covered. Risk 3', n: 1 },
+]);
+const LONG_IN_JANUARY = saidThen([LONG_IN_MAY[0], 'Compared: 2026-01-12, by the security specialist.', ...LONG_IN_MAY.slice(2)], [
+  { was: 'covered', said: 'gap', n: 4 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'not looked at', n: 5 }, { was: 'gap', said: 'covered. Risk 2', n: 1 },
+]);
+const BEFORE_BASELINES = [
+  [
+    ...saidThen(listOn('## [OWASP Top 10](https://top10', '2026-11-02'), [{ was: 'partly. ADR-0006', said: 'gap', n: 1 }, { was: 'not looked at', said: 'covered. Risk 1', n: 1 }, { was: 'gap. Risk 4', said: 'partly. Risk 4', n: 1 }, { was: 'covered. Risk 6', said: 'fine', n: 1 }]),
+    ...listOn('## [OWASP ASVS]', '2026-10-03'),
+    ...LONG_IN_MAY,
+  ],
+  LONG_IN_JANUARY,
+].map((lines) => ({ lists: baselinesAt(parseBaselines(lines.join('\n'))) }));
+
+const shopBaselines = () => {
+  const doc = readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+  return { ...doc, trends: { version: doc.version, lists: trendsOf(parseBaselines(BASELINES), BEFORE_BASELINES) } };
+};
 
 // A file in the form of before the threat model, for the second project: one line per risk.
 const OLD_SECURITY = [
@@ -615,7 +665,16 @@ const DEMO_STORIES = {
   quiet: [],
   note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
+// Changed since the stories (AB-117), invented: two stories are touched and one file is new. The demo starts no Git.
+const DEMO_COMPARED = {
+  compared: true,
+  branch: 'main',
+  from: { commit: DEMO_STORIES.commit, at: DEMO_STORIES.createdAt },
+  to: { commit: '9e27b40'.padEnd(40, '0'), at: '2026-12-30T14:00:00Z' },
+  changed: ['prototype/p2.html', 'prototype/p6.html', 'prototype/evening.html'],
+  dirty: false,
+};
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, compared: DEMO_COMPARED });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -734,6 +793,24 @@ function plannerProject() {
   };
 }
 
+/** A sixth invented project with many finished tickets, for "The last 14 days" on Team (AB-127). */
+function lanternProject() {
+  const repo = 'example/lantern';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'lantern', name: 'Lantern Shop', code: 'L4NT', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], isPrivate: true, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), ...demoPlans(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+    },
+    rounds: () => data().byPr,
+  };
+}
+
 /** At the start one point has its ticket and one is with the lead (AB-72). */
 const demoPoints = () => [
   { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
@@ -748,6 +825,7 @@ export function demoProject() {
   const broken = brokenProject();
   const library = libraryProject();
   const planner = plannerProject();
+  const lantern = lanternProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -863,9 +941,23 @@ export function demoProject() {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
+    // The reviewer of 435 is not: with auto-merge on that one says so.
+    prove: (cards) => {
+      for (const card of cards) {
+        if (card.report && card.reviewers?.length) card.reportProof = {};
+        if (card.securityReport && card.securitySessions?.length) card.securityProof = {};
+      }
+    },
+    // The review rounds the board keeps on disk; only the project with many finished tickets has some.
+    rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
+    // Only there the tokens are counted (AB-129).
+    tokens: (id) => (id === lantern.project.id ? demoTokens() : { counted: { sessions: [], unreadable: [], counting: false, at: Date.now() }, sessions: [] }),
+    // And only there the board wrote down when its tickets changed column (AB-130).
+    turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },
@@ -874,6 +966,8 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
+    // "Release by itself" (AB-313): one test environment of the shop starts with it on.
+    releasesByItself: ['speeltuin'],
     // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
     // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
     // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A
@@ -984,6 +1078,7 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
+      releaseReports: shop().reports,
       testingDoc: true,
       testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,
@@ -1143,7 +1238,7 @@ export function demoProject() {
         { pr: 429, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
         { pr: 429, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
-      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, outcomes: [] }],
+      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.', lookbackAt: null }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, lookbackAt: null, outcomes: [] }],
     // Where the reviewers are, and which reports the board took from their folders: as src/found-reports.mjs finds them.
     atReview: () => ({
       430: { review: { state: 'working', since: now - 4 * 60e3 } },

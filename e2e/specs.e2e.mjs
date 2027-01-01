@@ -1,6 +1,6 @@
 // Specs, on the demo project: what the two files per epic (specs-in-een-tekening, een-onderdeel-in-beeld) don't walk
 // through: smaller things that went wrong before, and what a redraw, Escape and Back leave in place.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 // The switch is buttons when there is room and a list when there is none.
 const control = (page, view) => page.viewportSize().width > 760 ? page.locator(`#view-${view}`) : page.locator('#specs-view');
@@ -343,6 +343,71 @@ test('after Escape a block shows again once you come back to it, and the keyboar
   await page.keyboard.press('Shift+Tab');
   await expect(page.locator('#part-cart')).toBeFocused();
   await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+});
+
+test('a block that scrolls under a resting mouse takes nothing from the keyboard, until the mouse moves', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return;
+  const cart = page.locator('#part-cart');
+  // The mouse comes to rest on Catalogue, just above where Cart is, and the keyboard is used after it.
+  await cart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = await cart.boundingBox();
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 - 100 };
+  await page.mouse.move(at.x - 5, at.y);
+  // Without the keyboard the page follows what a scroll puts under the mouse, as before.
+  await page.evaluate(() => window.scrollBy(0, 100));
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+  await page.evaluate(() => window.scrollBy(0, -100));
+  await expect(page.locator('.d-point')).toHaveText(/^Catalogue talks to /);
+  // A move within the same block: the browser says it only as a move.
+  await page.mouse.move(at.x, at.y);
+  await page.locator('#part-checkout').evaluate((el) => el.focus({ preventScroll: true, focusVisible: true }));
+  await expect(page.locator('.d-point')).toHaveText(/^Checkout talks to /);
+  await cart.evaluate((el) => el.addEventListener('pointerover', () => (window.cameUnder = true)));
+  await page.evaluate(() => window.scrollBy(0, 100));
+  await expect.poll(() => page.evaluate(() => window.cameUnder)).toBe(true);
+  await expect(page.locator('.d-point')).toHaveText(/^Checkout talks to /);
+  // A move within the same block is using the mouse again.
+  await page.mouse.move(at.x + 3, at.y);
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+  await page.evaluate(() => window.scrollBy(0, -100));
+  await expect(page.locator('.d-point')).toHaveText(/^Catalogue talks to /);
+  // Once no block has the keyboard, a scroll counts again, and the keyboard takes over as soon as it is back.
+  const mail = page.locator('#part-mail');
+  const focusMail = () => mail.evaluate((el) => el.focus({ preventScroll: true, focusVisible: true }));
+  await focusMail();
+  await expect(page.locator('.d-point')).toHaveText(/^Mail talks to /);
+  await mail.evaluate((el) => el.blur());
+  await page.evaluate(() => window.scrollBy(0, 100));
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+  await focusMail();
+  await expect(page.locator('.d-point')).toHaveText(/^Mail talks to /);
+});
+
+test('a mouse that moved after the keyboard keeps the lines through new data, and a scroll shows what it lies on then', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return;
+  const cart = page.locator('#part-cart');
+  await cart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.locator('#part-checkout').evaluate((el) => el.focus({ preventScroll: true, focusVisible: true }));
+  const box = await cart.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+  // Only now: on a busy computer the page has not read its data yet when goto returns.
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
+  });
+  const before = await cart.elementHandle();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => before.evaluate((el) => el.isConnected)).toBe(false);
+  await expect(page.locator('#part-checkout')).toBeFocused();
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+  // The keyboard still has Checkout, but the mouse was used last: a scroll shows what lies under it then.
+  await page.evaluate(() => window.scrollBy(0, -100));
+  await expect(page.locator('.d-point')).toHaveText(/^Catalogue talks to /);
 });
 
 test('a question at a part is named above it and brings you to the buttons that answer it', async ({ page }) => {

@@ -1,18 +1,21 @@
 // The tab Board: what is chosen, and the clicks. What it shows is in board-view.js.
 import { positionOf, widens } from './auto-choice.js';
 import { $, foldsOf, keeps, load, loadOverview, render, route, spot, state } from './shared.js';
-import { boardViewHtml } from './board-view.js';
+import { askedMerge, boardViewHtml, openSwitch } from './board-view.js';
 
 // "Needs you" and the one column are not remembered: they last while you are on the Board of one project. So do the epic
 // a total chose (it goes with the column) and the lanes folded while a filter is on (they go when a filter changes).
 const chosen = { project: null, needs: false, column: null, epic: null, folds: {}, part: '' };
-// The switches: the one that asks before it goes on, the one that is being saved, and why the last click failed.
-const switching = { asking: null, busy: null, error: null };
-keeps(() => Boolean(switching.asking || switching.busy));
+// The switches: whose panel is open (and whether auto-fix was on then), the position of auto-merge that is asked about, the
+// one that is being saved, and why the last click failed.
+const switching = { open: null, was: undefined, asking: null, busy: null, error: null };
+const shut = { open: null, asking: null, error: null };
+// A question that stands, or a choice on its way. A panel that only tells something holds nothing you would lose.
+keeps(() => Boolean(switching.asking || switching.busy || (switching.open === 'fix' && !switching.was)));
 function lapse(r) {
   if (r.view === 'board' && r.project === chosen.project) return;
   Object.assign(chosen, { project: r.view === 'board' ? r.project : null, needs: false, column: null, epic: null, folds: {} });
-  Object.assign(switching, { asking: null, busy: null, error: null });
+  Object.assign(switching, { ...shut, busy: null });
 }
 // Leaving the screen puts both off. This listens before app.js does, so the page is drawn without them.
 for (const event of ['hashchange', 'popstate']) globalThis.addEventListener?.(event, () => lapse(route()));
@@ -25,6 +28,8 @@ export function boardHtml(d, r) {
   // The part is chosen with the filter of docs-tab.js, one per project for every screen.
   const part = localStorage.getItem(`part:${d.id}`) ?? '';
   if (part !== chosen.part) Object.assign(chosen, { part, folds: {} });
+  // A panel that lapsed is closed for good: it doesn't come back by itself, and holds nothing.
+  if (switching.open && !openSwitch(d, switching)) switching.open = null;
   // A link on another screen can ask for one column: `data-want-spot="column-<id>"`, as for any place on another tab.
   if (spot.id?.startsWith('column-') && spot.address === location.hash) Object.assign(chosen, { column: spot.id.slice('column-'.length), epic: null, folds: {} });
   return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, part, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching });
@@ -61,8 +66,9 @@ function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, board
   return true;
 }
 
-/** A click that sets a switch: `body` is { on }, or { position } for auto-merge. Wider came past its question. `focus` gets the keyboard back. */
-async function turn(which, body, focus = `auto-${which}`) {
+/** A click that sets a switch: `body` is { on }, or { position } for auto-merge. Wider came past its question. `focus` gets
+    the keyboard back; the panel stays open only with `stays`. */
+async function turn(which, body, focus, stays = false) {
   const { project } = chosen;
   Object.assign(switching, { busy: which, error: null });
   render();
@@ -79,29 +85,55 @@ async function turn(which, body, focus = `auto-${which}`) {
   loadOverview(); // its mark per project is read again too
   // Meanwhile the user may be on another project or tab: what was said here does not follow.
   if (chosen.project !== project) return;
-  Object.assign(switching, { asking: null, busy: null, error: failed });
+  Object.assign(switching, { asking: null, busy: null, error: failed }, !stays && { open: null });
   render();
   $('said').textContent = said;
   $(focus)?.focus();
 }
 
-/** Opens or closes a question. `focus` gets the keyboard. */
+/** Opens or closes a question of auto-merge. `focus` gets the keyboard. */
 function ask(asking, focus) {
   Object.assign(switching, { asking, error: null });
   render();
   $(focus)?.focus();
 }
-const choosePosition = (position) => turn('merge', { position }, `auto-merge-${position}`);
+
+/** Opens the panel of one switch and brings it in sight: the column heads stay at the top and would lie over it. */
+function show(which) {
+  Object.assign(switching, shut, { open: which, was: state.data.auto.fix.on });
+  render();
+  const panel = $('switch-panel');
+  panel?.focus({ preventScroll: true });
+  const heads = $('view').querySelector?.('.heads');
+  if (!panel?.scrollIntoView) return;
+  const top = heads && getComputedStyle(heads).position === 'sticky' ? heads.offsetHeight : 0;
+  panel.style.scrollMarginTop = `${top}px`;
+  // One that doesn't fit is shown from its start: "nearest" would show its buttons and not the question.
+  panel.scrollIntoView({ block: panel.offsetHeight > innerHeight - top ? 'start' : 'nearest' });
+}
+
+/** Closes the panel; the keyboard goes back to its switch. */
+function close() {
+  const { open } = switching;
+  Object.assign(switching, shut);
+  render();
+  $(`auto-${open}`)?.focus();
+}
+
+const choosePosition = (position) => turn('merge', { position }, `auto-merge-${position}`, true);
 
 $('view').addEventListener('click', (e) => {
-  const button = e.target.closest('[data-auto], [data-auto-yes], [data-auto-no], [data-auto-ok], [data-merge], [data-merge-yes], [data-merge-no]');
+  const button = e.target.closest('[data-switch], [data-switch-close], [data-auto-yes], [data-auto-no], [data-auto-off], [data-auto-ok], [data-merge], [data-merge-yes], [data-merge-no]');
   if (!button || switching.busy) return;
-  const { auto, autoYes, autoNo, autoOk, merge, mergeYes, mergeNo } = button.dataset;
-  // The focus on the question can move the page, so that "OK" comes under the pointer: a double click answers nothing.
-  if ((autoYes || mergeYes) && e.detail > 1) return;
-  if (autoYes) return turn(autoYes, { on: true });
+  const { switch: which, switchClose, autoYes, autoNo, autoOff, autoOk, merge, mergeYes, mergeNo } = button.dataset;
+  // The focus on the panel can move the page, so that a button comes under the pointer: a double click answers nothing.
+  if ((which || autoYes || autoOff || merge || mergeYes) && e.detail > 1) return;
+  if (which) return openSwitch(state.data, switching) === which ? close() : show(which);
+  if (switchClose !== undefined || autoNo) return close();
+  if (autoYes) return turn(autoYes, { on: true }, `auto-${autoYes}`);
+  if (autoOff) return turn(autoOff, { on: false }, `auto-${autoOff}`);
+  if (autoOk) return turn(autoOk, { on: false }, `auto-${autoOk}`, true);
   if (mergeYes) return choosePosition(mergeYes);
-  if (autoOk) return turn(autoOk, { on: false }, autoOk === 'merge' ? 'auto-merge-off' : `auto-${autoOk}`);
   if (mergeNo !== undefined) return ask(null, `auto-merge-${switching.asking}`);
   if (merge) {
     const at = positionOf(state.data.auto.merge);
@@ -109,18 +141,16 @@ $('view').addEventListener('click', (e) => {
     if (merge === at) return ask(null, `auto-merge-${merge}`);
     return widens(at, merge) ? ask(merge, 'auto-merge-ask') : choosePosition(merge);
   }
-  if (auto && state.data.auto[auto].on) return turn(auto, { on: false });
-  ask(auto ?? null, auto ? 'auto-ask' : `auto-${autoNo}`);
 });
 
-// Escape in the Board is "Cancel" while a question is open. It is used up, so it clears no filter too.
+// Escape in the Board is "Cancel" while a question of auto-merge is open, and else closes the panel. It is used up, so it
+// clears no filter too.
 $('view').addEventListener('keydown', (e) => {
-  const which = switching.asking;
-  if (e.key !== 'Escape' || !which || switching.busy) return;
-  // A switch that was turned on from outside has no question any more.
-  if (which === 'fix' ? state.data.auto.fix.on : !widens(positionOf(state.data.auto.merge), which)) return;
+  if (e.key !== 'Escape' || switching.busy || !state.data?.auto || !openSwitch(state.data, switching)) return;
   e.preventDefault();
-  ask(null, which === 'fix' ? 'auto-fix' : `auto-merge-${which}`);
+  const to = switching.open === 'merge' && askedMerge(state.data, switching.asking);
+  if (to) ask(null, `auto-merge-${to}`);
+  else close();
 });
 
 // A lane folded while a filter is on stays folded at the next redraw. "toggle" doesn't bubble, so it is caught on the way down.

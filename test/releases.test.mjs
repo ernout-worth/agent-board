@@ -135,9 +135,9 @@ test('without docs/releases.md there is no document and no tab', () => {
   const found = releasesDocOf({ defaultBranchRef: { name: 'main' }, releases: blob(doc('None.')) }, 'o/r');
   assert.equal(found.url, 'https://github.com/o/r/blob/main/docs/releases.md');
   state.data = { id: 'p', docs: [], releases: null };
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team', 'plans']);
   state.data = { id: 'p', docs: [{ id: 'security', name: 'Security' }], releases: { doc: {}, environments: [] } };
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'board', 'stories', 'releases', 'team']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'board', 'stories', 'releases', 'team', 'plans']);
 });
 
 const ui = { ago: () => 'just now' };
@@ -357,7 +357,7 @@ test('the demo: a build with more than a hundred pull requests reads in one scre
   const gh = demo.github();
   const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, sessions: [], reports: {}, security: {}, briefs: [], fixes: {}, reviewAnswers: {}, external: {} });
   const rel = withTickets(gh.releases, { cards: board.cards, epics: board.epics, prs: gh.prs });
-  assert.deepEqual(rel.environments.map((e) => [e.name, e.kind]), [['speeltuin', 'sandbox'], ['proefdraai', null], ['winkel', 'production']]);
+  assert.deepEqual(rel.environments.map((e) => [e.name, e.kind]), [['speeltuin', 'sandbox'], ['proefdraai', 'test'], ['winkel', 'production']]);
   const [speeltuin, proefdraai, winkel] = rel.environments;
   assert.equal(winkel.rows[0].kind, 'build');
   const big = speeltuin.rows.find((r) => r.kind === 'build' && r.prs.length === 2);
@@ -441,4 +441,18 @@ test('Home line in the demo: the shop has one, a project with no environment has
   const rel = withTickets(gh.releases, { cards: board.cards, epics: board.epics, prs: gh.prs });
   assert.match(text(line(rel)), /^Latest build on speeltuin: merged ago\(.+\), 4\d tickets?$/);
   assert.equal(line(withTickets(demo.quiet.github().releases, { cards: [], epics: [], prs: [] })), '');
+});
+
+test('the lines "reports" and "takes": capitals, backticks, before and after the path, twice and in a piece of code (AB-312)', () => {
+  const of = (...lines) => {
+    const [env] = environmentsOf(doc(`- \`a\`: x\n${lines.map((l) => `  ${l}`).join('\n')}`));
+    return [env.reports, env.takes, env.takesNamed];
+  };
+  assert.deepEqual(of('- reports: deployments', '- takes: 45 minutes', '- path: `p`'), [true, 45, true]);
+  assert.deepEqual(of('- path: `p`', '- `Reports`: `Deployments`', '- `TAKES`: `5 Minutes`'), [true, 5, true]);
+  assert.deepEqual(of('- reports: deployments', '- reports: deployments'), [true, 30, false]);
+  assert.deepEqual(of('- takes: 10 minutes', '- takes: 20 minutes'), [false, 30, false]);
+  for (const value of ['0 minutes', '721 minutes', 'half an hour', '']) assert.deepEqual(of(`- takes: ${value}`), [false, 30, false], value);
+  // Without a line that counts, the environment is as it was: in code, commented out, or none at all.
+  for (const lines of [['- path: p'], ['```', '- reports: deployments', '```'], ['<!--', '- reports: deployments', '-->']]) assert.deepEqual(of(...lines), [undefined, undefined, undefined], lines.join(' '));
 });

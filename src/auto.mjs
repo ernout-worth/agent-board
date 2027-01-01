@@ -4,11 +4,13 @@
 // Only this module writes there, through src/store.mjs. Only a click of the user on the page sets a switch: there is no
 // command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
 // whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
-// joins later, and one that leaves the board has both off.
+// joins later, and one that leaves the board has both off. At the start an "on" counts only when the board's own record
+// (src/own-record.mjs) holds exactly what the file holds (AB-330).
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { namesMergingRules } from './actions.mjs';
 import { writeFix } from './fixes.mjs';
+import { ownRecord } from './own-record.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, readJsonDir, readJsonFile, saveJson } from './store.mjs';
 
@@ -27,6 +29,11 @@ const rankOf = ({ on, all }) => (on ? (all ? 2 : 1) : 0);
 
 const TURN_ON = ' Turn them on here if you want them.';
 export const CHANGED_OUTSIDE = `Auto-fix and auto-merge were turned off: their file was changed outside the board.${TURN_ON}`;
+export const CANT_TELL = `Auto-fix and auto-merge are off: the board can’t tell that you set them.${TURN_ON}`;
+/** The kind of record of the switches. */
+export const RECORD = 'switches';
+const textOf = (state) => JSON.stringify(state, null, 2);
+const anyOn = (state) => KEYS.some((key) => state[key].on);
 const cantRead = (id) => `The board could not read data/${id}/auto-merge/switch.json, so auto-fix and auto-merge are off.`;
 
 const dirOf = (root, id) => join(root, 'data', id, 'auto-merge');
@@ -61,6 +68,8 @@ function parse(text) {
     // The widest position counts only when it is exactly true and auto-merge is on.
     if (typeof changedAt === 'string' && !Number.isNaN(Date.parse(changedAt))) state[key] = { on: on === true, changedAt, ...(key === 'merge' && on === true && all === true && { all: true }) };
   }
+  // The board turned both off because it could not tell, and no click came since: it still says so.
+  if (value.asks === true && !anyOn(state)) state.asks = true;
   return { state, broken: false };
 }
 
@@ -76,11 +85,25 @@ const viewOf = (state, built, notice) => ({
   notice: KEYS.some((key) => built[key]) ? notice : notice?.replace(TURN_ON, '') ?? null,
 });
 
-/** The switches of a project as its file has them, for a command that only shows them. It writes nothing. */
-export async function readSwitches(root, id, built = BUILT) {
-  const file = await readText(fileOf(root, id));
+/** Whether the file says on for something this board would not have saved. `known`: the project was there at the start. */
+const fromOutside = (state, open, known) => KEYS.some((key) => state[key].on && !(known && open[key])) || Boolean(state.merge.all && !open.mergeAll);
+
+/**
+ * The first look at a file of switches: what it holds, and `off` with the sentence when what it says is on can't count.
+ * `record` is null in the demo.
+ */
+async function firstLook(file, id, { open, known, record }) {
   const { state, broken } = parse(file.text);
-  return viewOf(state, built, file.unread || broken ? cantRead(id) : null);
+  if (file.unread || broken) return { state, notice: cantRead(id) };
+  if (fromOutside(state, open, known)) return { state, off: CHANGED_OUTSIDE };
+  if (record && anyOn(state) && !(await record.holds(id, RECORD, file.text))) return { state, off: CANT_TELL };
+  return { state, notice: state.asks ? CANT_TELL : null };
+}
+
+/** The switches of a project as the board would take them at a start, for a command that only shows them. It writes nothing. */
+export async function readSwitches(root, id, built = BUILT) {
+  const seen = await firstLook(await readText(fileOf(root, id)), id, { open: built, known: true, record: ownRecord(root) });
+  return viewOf(seen.off ? off() : seen.state, built, seen.off ?? seen.notice);
 }
 
 /** A line per project: what is done with `inLine(id, work)` for one id goes one after the other, also after one that threw. */
@@ -104,28 +127,46 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
   const believed = new Set(atStart);
   const projects = new Map(); // id -> { state, seen, notice, unsaved } (unsaved: an "off" the file doesn't have yet)
   const inLine = lineUp();
+  const record = demo ? null : ownRecord(root);
+  const tolerate = (e) => {
+    if (!e.code) throw e;
+    return e;
+  };
 
-  /** Saves the state and remembers what the file holds then, so nothing is owed to it any more. */
-  async function save(id, entry, state) {
+  /**
+   * Saves the state, the file first and then the record, and remembers what the file holds then. `narrower`: the record
+   * goes first, so that whatever fails after it, no record of an "on" is left and off is what remains.
+   */
+  async function save(id, entry, state, { narrower = false } = {}) {
     if (!demo) {
+      entry.forgot = narrower && (await record.forget(id, RECORD).then(() => true, (e) => !tolerate(e)));
       await mkdir(dirOf(root, id), { recursive: true });
       await saveJson(fileOf(root, id), state);
     }
     // As saveJson writes it. Reading the file back could take over a change that came in between.
-    entry.seen = { text: demo ? null : JSON.stringify(state, null, 2) };
+    entry.seen = { text: demo ? null : textOf(state) };
+    await record?.keep(id, RECORD, textOf(state));
     entry.unsaved = false;
+    entry.stale = false;
   }
 
-  async function turnOff(id, entry) {
-    entry.state = off(now().toISOString());
-    entry.notice = CHANGED_OUTSIDE;
+  /** Takes away the record of an "on" that no longer stands. What fails is tried again at a later look. */
+  async function forgetStale(id, entry) {
+    entry.stale = true;
+    await record.forget(id, RECORD).then(() => { entry.stale = false; }, tolerate);
+  }
+
+  async function turnOff(id, entry, says = CHANGED_OUTSIDE) {
+    entry.state = { ...off(now().toISOString()), ...(says === CANT_TELL && { asks: true }) };
+    entry.notice = says;
     try {
-      await save(id, entry, entry.state);
+      await save(id, entry, entry.state, { narrower: true });
     } catch (e) {
-      if (!e.code) throw e;
-      // Not remembered as seen, so the next look tries to save it again.
+      tolerate(e);
+      // Not remembered as seen, so the next look tries to save it again, and says the same.
       entry.seen = null;
-      entry.notice = `${CHANGED_OUTSIDE} The board could not save that (${e.code}).`;
+      entry.again = says;
+      entry.notice = `${says} The board could not save that (${e.code}).`;
     }
   }
 
@@ -133,9 +174,9 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
   async function saveOff(id, entry) {
     entry.unsaved = true;
     try {
-      await save(id, entry, entry.state);
+      await save(id, entry, entry.state, { narrower: true });
     } catch (e) {
-      if (!e.code) throw e;
+      tolerate(e);
     }
   }
 
@@ -144,24 +185,22 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     const file = demo ? { text: null } : await readText(fileOf(root, id));
     let entry = projects.get(id);
     if (!entry) {
-      const { state, broken } = parse(file.text);
-      entry = { state, seen: file, notice: file.unread || broken ? cantRead(id) : null };
-      projects.set(id, entry);
       // The board saves a switch on only for a project it has, and only when it is built: any other "on" came from outside.
-      if (fromOutside(id, state)) {
-        await turnOff(id, entry);
-        return { entry, changed: true };
-      }
-      return { entry, changed: false };
+      const first = await firstLook(file, id, { open, known: believed.has(id), record });
+      entry = { state: first.state, seen: file, notice: first.notice ?? null };
+      projects.set(id, entry);
+      if (first.off) await turnOff(id, entry, first.off);
+      // Both off without a save, as with a file that is gone or broken: the record goes, so an earlier file that comes back
+      // doesn't count.
+      else if (record && !anyOn(first.state)) await forgetStale(id, entry);
+      return { entry, changed: Boolean(first.off) };
     }
     const changed = !demo && (!entry.seen || entry.seen.text !== file.text || entry.seen.unread !== file.unread);
-    if (changed) await turnOff(id, entry);
+    if (changed) await turnOff(id, entry, entry.seen ? CHANGED_OUTSIDE : entry.again);
     else if (entry.unsaved) await saveOff(id, entry);
+    else if (entry.stale) await forgetStale(id, entry);
     return { entry, changed };
   }
-
-  /** Whether the file says on for something this board would not have saved. */
-  const fromOutside = (id, state) => KEYS.some((key) => state[key].on && !(believed.has(id) && open[key])) || Boolean(state.merge.all && !open.mergeAll);
 
   /**
    * One click: puts `which` to `to` ({ on, all }). Narrower counts at once, also when it can't be saved, and is saved at a
@@ -174,18 +213,26 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     if (to.all && !open.mergeAll) throw new Refused('Auto-merge for almost all tickets is coming later: the board can’t do this yet.');
     const was = entry.state[which];
     const same = was.on === to.on && Boolean(was.all) === Boolean(to.all);
-    const next = { ...entry.state, [which]: { on: to.on, changedAt: same && was.changedAt ? was.changedAt : now().toISOString(), ...(to.all && { all: true }) } };
+    const { asks, ...before } = entry.state;
+    const next = { ...before, [which]: { on: to.on, changedAt: same && was.changedAt ? was.changedAt : now().toISOString(), ...(to.all && { all: true }) } };
     const narrower = !to.on || rankOf(to) < rankOf(was);
     try {
-      await save(id, entry, next);
+      await save(id, entry, next, { narrower });
     } catch (e) {
-      if (!e.code) throw e;
+      tolerate(e);
       if (narrower) {
         entry.state = next;
         entry.unsaved = true;
+      } else if (entry.seen?.text === textOf(next)) {
+        // The file has the new choice and the record has not: the file goes back, so "on" stays off.
+        await save(id, entry, entry.state).catch((again) => {
+          tolerate(again);
+          entry.unsaved = entry.seen.text === textOf(next);
+        });
       }
+      const after = entry.forgot ? 'After a restart both may be off.' : 'It may be as before after a restart.';
       const stays = rankOf(was) ? `${name} stays as it was` : `${name} stays off`;
-      throw new Refused(narrower ? `${says.replace(/\.$/, '')} now, but that could not be saved (${e.code}). It may be as before after a restart.` : `${stays}: it could not be saved (${e.code}).`);
+      throw new Refused(narrower ? `${says.replace(/\.$/, '')} now, but that could not be saved (${e.code}). ${after}` : `${stays}: it could not be saved (${e.code}).`);
     }
     entry.state = next;
     // A click that found the file changed leaves that sentence: the user has not read it yet.
@@ -208,10 +255,16 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       const still = which !== 'merge' || position === 'ordinary' || (position === 'all' && open.mergeAll && entry.state.merge.all);
       return open[which] && entry.state[which].on && still ? { value: await work() } : { held: true };
     }),
+    /**
+     * At the start: `ids` are the projects on the list. The record of any other goes, so one that was taken off the list by
+     * hand starts with both off when it comes back.
+     */
+    forgetOthers: async (ids) => record?.keepOnly(ids, RECORD),
+
     /** The project is no longer on the board. One that comes back under this id starts with both off. */
     leave: (id) => inLine(id, async () => {
       const { entry } = await check(id);
-      if (KEYS.some((key) => entry.state[key].on)) {
+      if (anyOn(entry.state) || entry.state.asks) {
         entry.state = off(now().toISOString());
         await saveOff(id, entry);
       }

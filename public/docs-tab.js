@@ -1,6 +1,8 @@
 // The tabs with documents: Specs, ADR, Design system and Security. What each draws is in specs.js and docs.js.
 import { docsHtml } from './docs.js';
 import { keepScroll } from './place.js';
+import { releaseLines } from './release-block.js';
+import { releaseSwitchClick, releaseSwitchInput, releaseSwitchKey } from './release-switch.js';
 import { releasesHtml } from './releases.js';
 import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
@@ -13,7 +15,18 @@ import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from 
 /** What the page lends to the Specs tab. */
 export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { recent: recentOn(r), ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
 /** What the page lends to the tab Releases. */
-export const drawReleases = (d) => releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project) });
+export const drawReleases = (d) => (sayReleases(d), releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project) }));
+// What the project reported as it was last drawn: a new state is said quietly, and nothing on the first look (AB-312).
+const releaseSaid = new Map();
+function sayReleases(d) {
+  const lines = releaseLines(d.releases?.environments);
+  const before = releaseSaid.get(d.id);
+  // Merged over what was known: a reading without releases does not make every state new again.
+  releaseSaid.set(d.id, new Map([...(before ?? []), ...lines]));
+  if (!before?.size) return;
+  const news = [...lines].filter(([name, line]) => before.get(name)?.key !== line.key).map(([, line]) => line.text);
+  if (news.length) $('said').textContent = news.join(' ');
+}
 // Whose rows Releases shows, per project, as long as the page is.
 const releasesEnv = new Map();
 /** A click on Releases: the rows of an environment, the steps of a build, or the document. */
@@ -197,6 +210,9 @@ $('view').addEventListener('change', (e) => {
   if (e.target.id === 'specs-view') go({ view: e.target.value }, 'specs-view');
 });
 $('view').addEventListener('click', releasesClick);
+$('view').addEventListener('click', releaseSwitchClick);
+$('view').addEventListener('input', releaseSwitchInput);
+$('view').addEventListener('keydown', releaseSwitchKey);
 $('view').addEventListener('click', (e) => {
   // Before the part filter: one button can set both, and choosing the part draws the page.
   const show = e.target.closest('[data-security-show]');

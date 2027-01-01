@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { verdictHtml } from '../public/decision.js';
-import { WINDOW } from '../src/review-stats.mjs';
 import { demoProject } from './demo.mjs';
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -36,7 +35,7 @@ globalThis.matchMedia = () => ({ matches: true });
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.addEventListener = () => {};
 
-const PROJECTS = ['demo', 'greenhouse', 'orchard', 'library', 'planner'];
+const PROJECTS = ['demo', 'greenhouse', 'orchard', 'library', 'planner', 'lantern'];
 const answers = {}; // project id -> what the server answers for it
 const pages = {}; // project id -> { home, specs, …, bar, tabs, problems, sync, tickets: { card id -> panel } }
 let overview;
@@ -48,7 +47,7 @@ let said = '';
 before(async () => {
   copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
   const here = fileURLToPath(new URL('..', import.meta.url));
-  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs'), join('test', 'demo-prototype.mjs'), join('team', 'settings.json')]) await cp(join(here, f), join(copy, f), { recursive: true });
+  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs'), join('test', 'demo-prototype.mjs'), join('test', 'demo-team.mjs'), join('team', 'settings.json')]) await cp(join(here, f), join(copy, f), { recursive: true });
   const started = await startServer({ shared: true, args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
   server = started.server;
   const { port } = started;
@@ -134,12 +133,12 @@ const PARTS = {
   mapUnread: ['library', (d, p) => has(p.specs, 'Can’t show the map') && has(p.problems, escaped(d.mapUnread))],
   briefs: ['demo', (d, p) => has(p.home, 'Brief: Returns')],
   plans: ['demo', (d, p) => has(p.home, 'Plan: Returns', 'the form, the label, the refund')],
-  reviewStats: ['demo', (d, p) => has(p.home, '<ol class="stats">', 'comes back')],
+  numbers: ['demo', (d, p) => has(p.team, 'The last 14 days', 'What goes wrong', 'Repair rounds', 'Findings in reviews')],
   requests: ['demo', (d, p) => has(p.specs, 'May someone order without giving a phone number?', 'You chose “Yes, the number is optional.”', 'It goes along with the next pull request that changes the specs.', 'It goes along with ticket <a href="#/demo/board/7">DEMO-7 · Audit log</a>.')],
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
   noneSays: ['greenhouse', (d, p) => has(p.board, `None of the ${d.noneSays} open tickets says whether it is sensitive`)],
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
-  auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `data-merge="off" aria-pressed="true">Off</button>`)],
+  auto: ['demo', (d, p) => has(p.board, `aria-label="Auto-fix: off"`, `aria-label="Auto-merge: off"`)],
   // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
   pause: ['demo', (d, p) => has(p.pauseSlot, 'data-pause="demo"', '>Pause<') && has(p.bar, 'title="Playing, auto-fix and auto-merge are off. 4 at work."')],
   atWork: ['greenhouse', (d, p) => has(p.bar, 'title="Auto-fix is on. 1 at work."', 'title="On pause.')],
@@ -232,6 +231,7 @@ const PLAN_PARTS = {
   outcomes: ['demo', (p) => has(p.home, 'class="plain outcomes"')],
   lookback: ['demo', (p) => has(p.home, 'Demo look-back.')],
   keys: null,
+  lookbackAt: null, // says which look-back session wrote it, and is not shown
 };
 const BRIEF_PARTS = {
   slug: ['demo', (p) => has(p.home, 'data-fold-id="home/brief-returns"')],
@@ -258,7 +258,8 @@ const unknown = (given, list, what) => assert.deepEqual(given.filter((k) => !(k 
 test('the server gives no part that this test does not know', () => {
   const all = Object.values(answers);
   unknown(keysOf(all), PARTS, 'parts');
-  unknown(keysOf(all.flatMap((d) => d.cards)), CARD_PARTS, 'parts of a ticket');
+  // `reportProof` and `securityProof` are empty when all is well, and only auto-merge reads them: test/report-proof.test.mjs.
+  unknown(keysOf(all.flatMap((d) => d.cards)).filter((k) => !['reportProof', 'securityProof'].includes(k)), CARD_PARTS, 'parts of a ticket');
   unknown(keysOf(all.flatMap((d) => d.plans)), PLAN_PARTS, 'parts of a plan');
   unknown(keysOf(all.flatMap((d) => d.briefs)), BRIEF_PARTS, 'parts of a brief');
 });
@@ -334,18 +335,31 @@ test('the project that cannot be read opens with what could not be read, and no 
   assert.equal(said, '');
 });
 
-test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first', () => {
-  const { reviewStats, cards } = answers.demo;
-  // The cards of a bundle share one pull request.
-  const own = [...new Set(cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number))];
-  for (const pr of own) assert.match(pages.demo.home, new RegExp(`PR #${pr}</a><span class="bar"`));
-  const at = reviewStats.prs.map((p) => Date.parse(p.at));
-  assert.deepEqual(at, [...at].sort((a, b) => b - a));
-  // The table per kind counts the last ten of this list, and compares them with the ten before.
-  assert.deepEqual(reviewStats.prs.slice(0, own.length).map((p) => p.pr).sort(), [...own].sort());
-  assert.ok(own.length <= WINDOW * 2);
-  const shown = [...pages.demo.home.matchAll(/PR #(\d+)<\/a><span class="bar"/g)].map((m) => Number(m[1]));
-  assert.deepEqual(shown, reviewStats.prs.slice(0, shown.length).map((p) => p.pr));
+test('the project with many finished tickets shows the last 14 days, and Home has no reviews', () => {
+  assert.match(pages.lantern.team, /21 finished tickets <span class="muted">· next to [^<]*19 finished tickets/);
+  assert.match(pages.lantern.team, /3 tickets went back to the coder after a review\./);
+  assert.match(pages.lantern.team, /Before: 10 of 19\./);
+  assert.match(pages.lantern.team, /1 ticket had no report and is not counted/);
+  assert.match(pages.lantern.team, /Comes back the most: <strong>/);
+  assert.match(pages.lantern.team, /3 found after merging\. Before: 1\./);
+  assert.match(pages.lantern.team, /At least 10 tickets had one\. Before: at least 2 of 19\./);
+  assert.match(pages.lantern.team, /Waiting<\/span> <span class="tm-verdict is-worse">.*Merge conflicts<\/span> <span class="tm-verdict is-worse">.*Repair rounds<\/span> <span class="tm-verdict is-better">.*Findings in reviews<\/span> <span class="tm-verdict"><span aria-hidden="true">=<\/span>.*Bugs found<\/span> <span class="tm-verdict">Too few to compare/s);
+  assert.match(pages.demo.team, /Too few to compare/);
+  assert.match(pages.lantern.home, /<p class="tm-worse">Work waits longer than before and more tickets had a merge conflict\. <a /);
+  assert.doesNotMatch(pages.demo.home, /tm-worse/);
+  assert.match(pages.lantern.home, /Which agents are working right now stands on/);
+  // Per plan (AB-134): the finished plan with the newest merge first, with its look-back and its tickets.
+  assert.match(pages.lantern.plans, /<h2 id="plan-name" tabindex="-1">Order mails<\/h2>.*What the architect learned.*Built twice.*The 8 tickets/s);
+  assert.match(pages.lantern.plans, /id="pp-pick-delivery-choices".*5 of 6 done/s);
+  assert.match(pages.lantern.plans, /id="pp-pick-shop-on-a-phone"/);
+  // Home links to each plan of "Per plan" in place of its look-back (AB-336).
+  assert.match(pages.lantern.home, /<summary id="home-plan-order-mails">Plan: Order mails/);
+  assert.match(pages.lantern.home, /href="#\/lantern\/plans\?plan=order-mails" data-want-spot="plan-name">Numbers and look-back</);
+  // The server hands the times and the tokens to the numbers of the plans.
+  assert.match(pages.lantern.plans, /Most on you: \d+ days of the.*Only here: 1.*[0-9.]+ M new\./s);
+  assert.match(pages.lantern.team, /16 of 21 tickets waited more than a day\. .{0,60}Before: 6 of 19\./);
+  assert.match(pages.demo.team, /Merge conflicts<\/span> <span class="tm-says">None seen\./);
+  for (const page of [pages.demo, pages.lantern]) assert.doesNotMatch(page.home, /home\/reviews|class="stats"/);
 });
 
 /* ---------- what the demo serves and keeps ---------- */

@@ -124,10 +124,10 @@ test('status shows "Ideas to sort" only when there are some', () => {
   assert.match(statusText({ ...base, ideas: ['#11 "Idea 11": u'] }), /## Ideas to sort\n- #11 "Idea 11": u/);
 });
 
-test("the lead's role file has the part Ideas with the user's words, and never a new epic or a ticket", async () => {
+test("the lead's role file has the part Ideas with both ways to get one, and never a new epic or a ticket", async () => {
   const lead = await readFile(new URL('../team/roles/lead.md', import.meta.url), 'utf8');
   const part = lead.split(/^## /m).find((p) => p.startsWith('Ideas'));
   assert.ok(part);
-  for (const needle of ['Ja, beide', 'Ja, de lead', 'never a new epic', 'never a ticket', 'add-idea', 'sort-idea']) assert.ok(part.includes(needle), needle);
+  for (const needle of ['told in the chat or typed on the board', 'you sort it under an epic', 'never a new epic', 'never a ticket', 'add-idea', 'sort-idea']) assert.ok(part.includes(needle), needle);
   assert.match(lead, /from an idea \(`IDEA-<number>`\)/);
 });

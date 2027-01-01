@@ -16,7 +16,7 @@ const HEADS = {
   team: {
     title: 'Team',
     text: (name) => `Which agents work on ${name} now, in which role and on what. It says how the work runs, and is no score for a person or an agent.`,
-    source: 'Source: the names, branches and times of the sessions of Claude on this computer.',
+    source: 'Source: the names, branches and times of the sessions of Claude and the test runs on this computer, and for the last 14 days the merged pull requests on GitHub and the review reports.',
   },
   // The screen Input keeps the id and the address of the tab Feedback.
   feedback: {
@@ -39,6 +39,11 @@ const HEADS = {
     title: 'Designs',
     text: () => 'Each design is the series of screens drawn for one subject, with one status. You look at the series as a whole, not at one screen on its own.',
     source: 'Source: the folders with sketches on this computer.',
+  },
+  plans: {
+    title: 'Team',
+    text: () => 'One plan at a time: its numbers, next to what the architect learned from it. Plans differ in size, so the board does not compare them.',
+    source: 'Source: the plans and look-backs on this computer.',
   },
   // No source line here: the card "These stories" on the screen says where they come from.
   prototype: {

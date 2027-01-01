@@ -1,5 +1,5 @@
 // The screen Security in the demo: what only a browser shows, the clicks and where the keyboard stays.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 /** The next look at the data gets another name for the project, so the page is drawn again. */
 async function drawAgain(page) {
@@ -88,4 +88,27 @@ test('the baseline of 168 items reads closed and open with the keyboard alone, a
   await expect(group.locator('.sub .sub .r > li').filter({ visible: true }).first()).toContainText('Checked 28 Aug 2026');
   expect(await fits()).toBe(true);
   await expect(page.locator('.gaps > li').last()).toContainText('For the organisation, not for the software');
+});
+
+test('what changed since the comparison before reads beside a baseline and opens with the keyboard alone', async ({ page }) => {
+  const fits = () => page.evaluate(() => {
+    const block = document.querySelector('#security-baselines');
+    return document.documentElement.scrollWidth <= window.innerWidth && [...block.querySelectorAll('*')].every((e) => e.closest('.visually-hidden') || e.getBoundingClientRect().right <= window.innerWidth + 1);
+  });
+  await page.goto('/#/demo/security');
+  const long = page.locator('[data-fold-id="security:baseline-4"]');
+  const line = long.locator('> summary');
+  await expect(line.locator('.tr')).toContainText('Since 4 May 2026');
+  await expect(line.locator('.tr')).toContainText('went forward');
+  await expect(page.locator('[data-fold-id="security:baseline-1"] > summary .tr')).toContainText('No trend yet');
+  expect(await fits()).toBe(true);
+  await line.press('Enter');
+  const changed = long.locator('[data-fold-id="security:baseline-4:changed"]');
+  await changed.locator('> summary').press('Enter');
+  await expect(changed.locator('h4').first()).toContainText('Went back');
+  await expect(changed.locator('.before > li').last()).toContainText('The first comparison');
+  await saved(page, 'security:baseline-4:changed');
+  await drawAgain(page);
+  await expect(changed).toHaveAttribute('open', '');
+  expect(await fits()).toBe(true);
 });

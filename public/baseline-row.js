@@ -36,6 +36,9 @@ export const outcomesHtml = (ui) => `<details class="words"${foldOf('security:ba
 
 export const foldOf = (id, ui) => ` data-fold-id="${id}"${ui.folds?.[id] ? ' open' : ''}`;
 
+/** The fold of the baseline at this place, and the start of the folds inside it. */
+export const baselineId = (i) => `security:baseline-${i}`;
+
 /** A link to an attack of the list above; a number that is not there stays text. */
 export function riskLink(b, n, text = `Risk ${n}`) {
   return b.risks.some((r) => r.number === n) ? `<button type="button" class="link-like" data-open-attack="risk-${n}">${esc(text)}</button>` : esc(text);
@@ -146,8 +149,8 @@ function closedMark(b, l) {
 export const isUnclear = (l) => l.unread > 0 || l.items.some((x) => x.outcome === null);
 
 /** A baseline that the specialist looked at, or has items of: the row, and behind it everything in it. */
-function compared(d, b, l, i, ui) {
-  const id = `security:baseline-${i}`;
+function compared(d, b, l, i, ui, trend) {
+  const id = baselineId(i);
   const counts = countsOf(l.items);
   const looked = l.state === 'compared';
   const by = b.by ? '' : l.by ? ` by ${esc(plain(l.by))}` : '; the file does not say by whom';
@@ -167,7 +170,7 @@ function compared(d, b, l, i, ui) {
   const inside = [
     l.closed ? `<p class="muted">Its last comparison. It does not count any more, not at the top of this screen and not among the gaps.</p>` : '',
     l.reason === null ? '' : `<p class="muted">The file also says this list is not compared: ${esc(plain(l.reason))}</p>`,
-    nothingOpen, l.closed ? '' : sinceHtml(d, l.compared), itemsHtml(d, b, loose, id, ui),
+    nothingOpen, l.closed ? '' : sinceHtml(d, l.compared), trend.fold, itemsHtml(d, b, loose, id, ui),
     groups.length ? `<h3>${many(groups.length, 'group')} <span class="muted">What is open stands first in each.</span></h3><div class="gs">${groups.map((g) => {
       const own = countsOf(g.items);
       return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own)} ${countsHtml(own)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
@@ -175,12 +178,15 @@ function compared(d, b, l, i, ui) {
     https(l.url) ? `<p class="muted">${out(l.url, 'Open the list')}</p>` : '',
   ].join('');
   // The links stand inside: one in the line that opens the baseline could not be told from opening it.
-  return `<details class="b-card${l.closed ? ' b-old' : ''}"${foldOf(id, ui)}><summary><span class="b-main"><span class="b-name"><strong>${esc(l.name)}</strong> <span class="muted">${[esc(editionOf(l)), many(l.items.length, 'item')].filter(Boolean).join(' · ')}</span></span> ${squaresHtml(counts)} ${countsHtml(counts)} <span class="b-foot">${foot}</span></span></summary><div class="b-in">${inside}</div></details>`;
+  return `<details class="b-card${l.closed ? ' b-old' : ''}"${foldOf(id, ui)}><summary><span class="b-main"><span class="b-name"><strong>${esc(l.name)}</strong> <span class="muted">${[esc(editionOf(l)), many(l.items.length, 'item')].filter(Boolean).join(' · ')}</span></span> ${squaresHtml(counts)} ${countsHtml(counts)} <span class="b-foot">${foot}</span></span>${trend.side}</summary><div class="b-in">${inside}</div></details>`;
 }
 
-/** One baseline, whatever its state. `i` is its place in the file. */
-export function baselineHtml(d, b, l, i, ui) {
-  if (l.items.length) return compared(d, b, l, i, ui);
+/**
+ * One baseline, whatever its state. `i` is its place in the file. `trend` is what changed since the comparison before,
+ * drawn already (public/baselines-trend.js): beside the row and as a fold inside.
+ */
+export function baselineHtml(d, b, l, i, ui, trend = { side: '', fold: '' }) {
+  if (l.items.length) return compared(d, b, l, i, ui, trend);
   const name = `<strong>${out(l.url, esc(l.name))}</strong> <span class="muted">${esc(editionOf(l))}</span>`;
   if (l.closed) return `<div class="b-empty"><p class="b-name">${name} ${closedMark(b, l)}</p><p>It was never compared.</p></div>`;
   if (l.state === 'not used') return `<div class="b-empty"><p class="b-name">${name} ${markHtml('later', 'Not used')}</p><p>${esc(plain(l.reason) || 'The file does not say why.')}</p></div>`;

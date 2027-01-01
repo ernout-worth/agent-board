@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { SHA, report, running, until } from './auto-merge-board.mjs';
-import { later } from './board-on-fake.mjs';
+import { SHA, report, rounds, running, until } from './auto-merge-board.mjs';
+import { click, later } from './board-on-fake.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 /** A board whose report was taken from the folder of session `rev`; after that the session has another title. */
@@ -27,7 +27,7 @@ async function taken(t, { security = false, ...more } = {}) {
   return { ...b, write, title, from, name, folder: folder(b), note: join(b.data, 'reviews', 'found', name), own: join(b.data, 'reviews', name) };
 }
 const textsOf = async (b) => (await b.card()).autoMerge.blocks.map((x) => x.text);
-const NOBODY = { false: "The board can't tell that a reviewer wrote this report.", true: "The board can't tell that the security specialist wrote the security report." };
+const NOBODY = { false: "The board didn't take this report from a reviewer itself, so you decide.", true: "The board didn't take this report from the security specialist itself, so you decide." };
 
 for (const security of [false, true]) {
   const who = security ? 'security specialist' : 'reviewer';
@@ -106,6 +106,81 @@ for (const security of [false, true]) {
     assert.equal(JSON.parse(await readFile(b.note, 'utf8')).session, 'local_rev');
   });
 }
+
+const titled = (kind) => `The session this report came from is no ${kind} by its title, so you decide.`;
+
+// Each on a report the board really took and that still lies there: one thing changed, and it is held.
+for (const security of [false, true]) {
+  const who = security ? 'security specialist' : 'reviewer';
+  const own = security ? 'Security review of PR #5' : 'Review of PR #5';
+  test(`a report the board took from the ${who} is held as soon as that session would not pass the checks of a new one`, async (t) => {
+    const b = await taken(t, { security });
+    const report = await readFile(b.own, 'utf8');
+    const holds = async (text, what) => assert.ok((await textsOf(b)).includes(text), `${what}: ${JSON.stringify(await textsOf(b))}`);
+    const goes = async (what) => assert.deepEqual(await textsOf(b), [], what);
+    const refused = (why) => `The board can't go by the report of the ${who}: ${why}.`;
+
+    // It may go on with another pull request, stand by for the next ticket, or for the specialist do another job.
+    for (const next of security ? ['Security review of PR #9', 'Security: Invented'] : ['Review of PR #9', 'Reviewer standing by (ticket 2)']) {
+      await b.title(next);
+      await goes(next);
+    }
+    await b.title('Something else');
+    await holds(titled(who), 'another title');
+    await b.title(security ? 'Review of PR #9' : 'Security review of PR #9');
+    await holds(titled(who), 'the other kind');
+    await b.title(own, { branch: 'work-5' });
+    await holds(refused('its session worked on the branch of this pull request'), 'on the branch');
+    await b.session('coder', 'T-1 · Invented');
+    await b.title(own, { spawnedFrom: { sessionId: 'local_coder' } });
+    await holds(refused('its session was started by the one that builds this pull request'), 'started by the builder');
+    await b.title(own);
+    await goes('as it was');
+    await b.session('else', 'Invented', { cwd: b.folder, originCwd: b.data });
+    await holds(refused('another session works in the same folder'), 'a shared folder');
+    await rm(join(b.dir, 'sessions', 'local_else.json'));
+    await b.title(own, { cwd: b.data });
+    await holds(refused('its session has no folder of its own'), 'no folder of its own');
+    // The same report in the folder of a session of another project.
+    const elsewhere = join(b.dir, 'other', 'rev');
+    const there = join(elsewhere, 'data', 'p', 'reviews', b.name);
+    await mkdir(dirname(there), { recursive: true });
+    await writeFile(there, report);
+    await utimes(there, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    await b.title(own, { cwd: elsewhere, originCwd: join(b.dir, 'other') });
+    await holds('The session this report came from is not of this project, so you decide.', 'another project');
+    await b.title(own);
+    await goes('back again');
+    await rm(join(b.folder, 'data', 'p', 'reviews', b.name));
+    await holds(`The report is no longer in the folder of the ${who}.`, 'gone from the folder');
+    await b.write(JSON.parse(report));
+    await goes('there again');
+    // No note of the board at all.
+    await rm(b.note);
+    await holds(NOBODY[security], 'no note');
+  });
+}
+
+test('the timer leaves a report alone that the board did not take, and merges once it has taken one', async (t) => {
+  const b = await running(t, { reviewers: [] });
+  await b.session('rev', 'Review of PR #5', { cwd: join(b.data, 'worktrees', 'rev'), originCwd: b.data });
+  await rounds(b);
+  assert.deepEqual(await b.merges(), []);
+  assert.deepEqual(await textsOf(b), [NOBODY.false]);
+  const file = join(b.data, 'worktrees', 'rev', 'data', 'p', 'reviews', '5.json');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(report(5, { createdAt: later(20), summary: 'Newer.' })));
+  await utimes(file, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  await until(async () => (await b.tried())?.result === 'merged', 'a merge');
+});
+
+test('the button merges a pull request whose report the board did not take', async (t) => {
+  const b = await running(t, { reviewers: [], auto: {} });
+  const card = await b.card();
+  assert.deepEqual(await textsOf(b), [NOBODY.false]);
+  assert.equal((await b.post('prs/5/merge', click(card))).status, 200);
+  assert.equal((await b.merges()).length, 1);
+});
 
 test('a reviewer at work on this pull request still holds it, next to a note', async (t) => {
   const b = await taken(t);

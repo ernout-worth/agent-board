@@ -12,7 +12,7 @@ import { itemsOf, placeCards, readOrders, saveOrders, withOrder } from '../src/m
 import { setAutoMerge } from '../src/project.mjs';
 import { statusText } from '../src/team.mjs';
 import { advicePairs, dependsPairs, holdWaits, waitFor } from '../src/waits.mjs';
-import { issue, pull, session } from './demo.mjs';
+import { demoProject, issue, pull, session } from './demo.mjs';
 import { ready, running, rounds, until, issue as ghIssue, SHA } from './auto-merge-board.mjs';
 import { sleep } from './board-on-fake.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -31,13 +31,17 @@ const ticket = (n, over = {}) => issue(n, `AB-${n} · Thing ${n}`, { body: '**Se
 const quiet = (s) => ({ work: { turnEdgeAt: s.lastActivityAt, userAt: s.lastActivityAt - 5000 }, ...s });
 /** The main branch, with its one check passed. */
 const MAIN = { name: 'main', at: '2026-05-01T10:00:00Z', last: null, checks: [{ name: 'test', source: '/', result: 'SUCCESS', url: null }], came: true, usual: [], complete: true };
+const { prove } = demoProject();
 /** Pull request 50 + n of ticket n, each with its report and reviewer. `more` adds tickets. */
 function build({ numbers = [1, 2, 3], more = [] } = {}) {
   const prs = numbers.map((n) => pull(50 + n, `AB-${n} · Thing ${n}`, { closes: [n], headSha: HEAD }));
-  return buildBoard({
+  const board = buildBoard({
     repo: 'example/demo', issues: [...numbers.map((n) => ticket(n)), ...more], prs, sessions: numbers.map((n) => quiet(session(`r${n}`, `Review of PR #${50 + n}`))),
     reports: Object.fromEntries(numbers.map((n) => [50 + n, report(50 + n)])), securityRole: false,
   });
+  // As in the demo: the board took the report of each reviewer itself.
+  prove(board.cards);
+  return board;
 }
 const order = (prs, reason = 'Same file') => ({ prs, reason, at: '2030-01-01T00:00:00.000Z' });
 const of = (board, n) => board.cards.find((c) => c.number === n);

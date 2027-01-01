@@ -448,8 +448,8 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
     <span class="actions">${chat}${go}</span>` : ''}</li>`;
 }
 
-/** Notices about files that hold no work for the user, by how they begin: the outcomes of a look-back, a copy the board only keeps for later, the times of tickets, the sketches of a design, the planned bundles, and advice to wait (a pull request then asks as usual). */
-const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /, /^The bundles in the plan /, /^The advice to wait in /, /^The advice to wait goes round/, /^The order of merging in /];
+/** Notices about files that hold no work for the user, by how they begin: the outcomes of a look-back, a copy the board only keeps for later (also when it can't be read), the times of tickets, the tokens, the sketches of a design, the planned bundles, and advice to wait (a pull request then asks as usual). */
+const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The board can’t read an earlier review round/, /^The board can’t read the kept review rounds/, /^The board can’t read the tokens it counted/, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /, /^The bundles in the plan /, /^The advice to wait in /, /^The advice to wait goes round/, /^The order of merging in /];
 
 /**
  * The first thing the board could not read of a project that could hold work for the user, or null. `d` is the project as the server gives it.

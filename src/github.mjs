@@ -2,9 +2,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
-import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { MAX_BYTES, BASELINES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
+import { deploymentsOf, releaseReportsQuery } from './release-reports.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
@@ -525,6 +526,45 @@ export async function readReleases(repo, account) {
   }
   // `incomplete`: a compare failed, so this is asked again although nothing changed.
   return { ...attachCompares(rel, got), ...(incomplete && { incomplete }) };
+}
+
+/**
+ * What the project reported of its releases to these environments, as `afterAsking` wants it: { environments }, or
+ * { error } when GitHub could not be asked, so the rest of the reading goes on (AB-312). One question for all of them.
+ */
+export async function readReleaseReports(repo, account, environments) {
+  const [owner, name] = repo.split('/');
+  const query = releaseReportsQuery(environments);
+  let repository;
+  try {
+    ({ repository } = await graphql(query, { owner, name }, account));
+  } catch (e) {
+    return { error: e.message };
+  }
+  return { environments: deploymentsOf(repository, environments) };
+}
+
+/**
+ * The blob id of docs/security-baselines.md in each commit of the default branch that changed it, newest first and at
+ * most 50, null where the commit took it away; `more` says there are older ones (AB-308). One question.
+ */
+export async function readBaselineVersions(repo, account) {
+  const [owner, name] = repo.split('/');
+  const path = JSON.stringify(BASELINES);
+  const data = await graphql(`query($owner:String!,$name:String!){${RATE} repository(owner:$owner,name:$name){defaultBranchRef{target{... on Commit{history(first:50,path:${path}){pageInfo{hasNextPage} nodes{oid file(path:${path}){oid}}}}}}}}`, { owner, name }, account);
+  noteRate(account, data.rateLimit);
+  const { pageInfo, nodes } = data.repository.defaultBranchRef.target.history;
+  return { versions: nodes.map((n) => n.file?.oid ?? null), more: pageInfo.hasNextPage };
+}
+
+/** The blobs with these ids, in one question: [{ oid, byteSize, isBinary, isTruncated, text }]. One that is not there is left out. */
+export async function readBaselineTexts(repo, blobs, account) {
+  const [owner, name] = repo.split('/');
+  const declared = blobs.map((_, i) => `,$b${i}:GitObjectID!`).join('');
+  const asked = blobs.map((_, i) => `b${i}:object(oid:$b${i}){... on Blob{oid byteSize isBinary isTruncated text}}`).join(' ');
+  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} repository(owner:$owner,name:$name){${asked}}}`, { owner, name, ...Object.fromEntries(blobs.map((b, i) => [`b${i}`, b])) }, account);
+  noteRate(account, data.rateLimit);
+  return Object.values(data.repository).filter((found) => found?.oid);
 }
 
 /** The full messages of a PR's commits, oldest first. */

@@ -1,8 +1,8 @@
 // The first test through the screens: the demo project opens, and each of its tabs and screens.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 // The eight tabs of the demo shop, each with the screens of its second row.
-const TABS = [['Home'], ['Context', ['Specs', 'ADR', 'Design system', 'Security']], ['Board', ['Tickets', 'Stories']], ['Input'], ['Designs'], ['Prototype'], ['Tests & releases', ['Tests', 'Releases']], ['Team']];
+const TABS = [['Home'], ['Context', ['Specs', 'ADR', 'Design system', 'Security']], ['Board', ['Tickets', 'Stories']], ['Input'], ['Designs'], ['Prototype'], ['Tests & releases', ['Tests', 'Releases']], ['Team', ['How it goes', 'Per plan']]];
 
 // Both sizes of playwright.config.mjs run this: wide and 390 wide.
 test('every tab and screen of the demo project opens without an error and without scrolling sideways', async ({ page }) => {

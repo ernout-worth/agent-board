@@ -34,7 +34,7 @@ import { placeCards, readOrders } from './merge-order.mjs';
 import { pageQueue } from './test-runs.mjs';
 import { createMemory } from './github-memory.mjs';
 
-const readSettings = async (root) => JSON.parse(await readFile(join(root, 'team', 'settings.json'), 'utf8'));
+export const readSettings = async (root) => JSON.parse(await readFile(join(root, 'team', 'settings.json'), 'utf8'));
 
 /** A project that has no repository yet works from its own folder in data/. */
 export const dirOf = (project, root) => project.dir ?? join(root, 'data', project.id);
@@ -240,7 +240,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks };
 }
 
 /**
@@ -281,6 +281,8 @@ export async function readProject(project, root, { setup = false, projects } = {
   gh.prs = rememberChecks(gh.prs, (await createMemory({ root }).last(project))?.data.prs);
   const remembered = await readRemembered(root, project.id, gh.issues);
   const board = await buildWithReports({ project, root, gh, local, memory: remembered.tickets });
+  // For the job of the baselines: the file as the default branch has it.
+  Object.assign(board, { baselinesFile: { text: gh.baselines?.text ?? null, there: Boolean(gh.baselines), unread: gh.docsUnread ?? null } });
   const blocked = local.problems.length > 0 || !local.found;
   const main = withLastMerge(gh.main, gh.prs);
   const { fixing, circles, merging, briefs } = await applyRules({ project, root, board, local, auto, pause, blocked, remembered, releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, main });
@@ -354,7 +356,7 @@ async function askingOf({ project, root, gh, briefs, board }) {
   const designs = await findsDesigns(project, root);
   const { points, count, answers, broken, reached } = await setupFrom({ project, root, gh, githubUnread: null, briefs, designs, board });
   const hasTickets = board.cards.some((c) => c.number != null);
-  return { count, ask: toAsk({ points, answers, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed'), broken: Object.values(broken) };
+  return { count, ask: toAsk({ points, answers, broken, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed'), broken: Object.values(broken) };
 }
 
 /** The setup of a project from what was read. `board` is null when GitHub did not say. */
@@ -381,6 +383,8 @@ async function setupFrom({ project, root, gh, githubUnread, briefs, designs, boa
     designs,
     conventions,
     releases: releasesUnread ? { unread: releasesUnread } : releases,
+    // As the releases document: there and without a text is not "no document".
+    baselines: docsUnread ? { unread: docsUnread } : gh.baselines && gh.baselines.text == null ? { unread: 'docs/security-baselines.md is too large, or is not text, to read.' } : gh.baselines?.text ?? null,
     githubUnread,
   };
   // What GitHub did not say counts as not reached: a repository is there all the same.

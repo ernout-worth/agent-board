@@ -30,7 +30,7 @@ export function renderPanel(d, r) {
     panelHtml = '';
     if (panel.open) {
       panel.close();
-      focusRow(href({ project: r.project, view: r.view, item: openedOn }), openedBy);
+      focusRow(href({ project: r.project, view: r.view, item: openedOn, query: r.query }), openedBy);
     }
     return;
   }
@@ -56,8 +56,9 @@ export function renderPanel(d, r) {
   // The sentence about a merge lasts until the next ticket is opened.
   if (card && (!panel.open || openedOn !== r.item)) forgetMerged();
   if (!panel.open) {
-    under = { project: r.project, view: r.view, place: placeOf($('view')) };
-    openedBy = focusedId($('view'));
+    under = { project: r.project, view: r.view, query: r.query, place: placeOf($('view')) };
+    // With nothing on the keyboard, as after a reload, "Per plan" takes the row of the ticket, not the first link to it.
+    openedBy = focusedId($('view')) || (r.view === 'plans' ? `plan-row-${r.item}` : '');
     panel.showModal();
     openedOn = r.item;
   }
@@ -82,7 +83,9 @@ const closePanel = () => {
   const r = route();
   // On Designs the design stays the one that was open.
   const item = r.view === 'designs' && state.data?.id === r.project ? closesTo(state.data, r.item) : null;
-  if (r.item) history.pushState(null, '', href({ project: r.project, view: r.view, item }));
+  // The screen under the panel stays as it was chosen (AB-336), also after a link in the panel to an address without it.
+  const query = r.query ?? (under?.project === r.project && under.view === r.view ? under.query : undefined);
+  if (r.item) history.pushState(null, '', href({ project: r.project, view: r.view, item, query }));
   render();
 };
 

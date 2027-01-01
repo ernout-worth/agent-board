@@ -9,7 +9,7 @@ import { isLoneFeedback } from './feedback.mjs';
 import { readMap, readRepo } from './github.mjs';
 import { mapFile, mapOf } from './project.mjs';
 import { isLoneIdea } from './ideas.mjs';
-import { lastCommitOf, lookInGit } from './prototype-git.mjs';
+import { lastCommitOf, lookInGit, touchedBy } from './prototype-git.mjs';
 
 export const storiesDir = (root, id) => join(root, 'data', id, 'prototype', 'stories');
 const VERSION = /^([1-9]\d*)\.json$/;
@@ -398,6 +398,21 @@ export async function readPrototype(root, project) {
   return { folder: project.prototype, dir: project.dir ?? null, there, read, since: read?.stories ? await goneSince(root, project.id, read) : {} };
 }
 
+/** How many changed files the page names. */
+const FILES_SHOWN = 200;
+
+/**
+ * What the page gets of a change of the prototype since its stories (AB-117): `found` is what `compareWithStories` gave,
+ * null when nothing was compared. `stories` are the ids that may no longer fit; nothing changed when `files` is empty.
+ */
+export function changeOf(stories, found) {
+  if (!found) return null;
+  if (!found.compared) return { compared: false, why: found.why, commit: stories.commit };
+  const { branch, from, to, dirty } = found;
+  const touched = touchedBy(stories, found.changed);
+  return { compared: true, branch, from, to, dirty, stories: touched.stories, shared: touched.shared.length, added: touched.unknown.length, files: touched.files.slice(0, FILES_SHOWN), more: Math.max(0, touched.files.length - FILES_SHOWN) };
+}
+
 /**
  * What the page gets for the tab: what `readPrototype` found, with how far each story is. With `unread` GitHub could
  * not be read: nothing is said about what is built, and nothing is counted. `asOf` is when the tickets were read, given
@@ -406,7 +421,7 @@ export async function readPrototype(root, project) {
 export function prototypeView(found, { issues = [], stillWork = [], unread = false, asOf = null } = {}) {
   const working = new Set(stillWork);
   if (!found) return null;
-  const { read, since = {}, ...rest } = found;
+  const { read, since = {}, compared = null, ...rest } = found;
   const stories = read?.stories;
   const view = { ...rest, unread, asOf, version: read?.n ?? null, note: read?.note ?? null, epics: null, gone: [], built: null, total: null };
   if (!stories) return view;
@@ -423,6 +438,7 @@ export function prototypeView(found, { issues = [], stillWork = [], unread = fal
   const all = epics.flatMap((e) => e.stories);
   return {
     ...view,
+    change: changeOf(stories, compared),
     commit: stories.commit,
     createdAt: stories.createdAt,
     start: stories.start,

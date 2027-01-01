@@ -1,5 +1,5 @@
 // The tab Prototype (AB-112) in the demo project: what you open stays open, and the filter buttons choose the stories.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 test('a story you opened is still open after a reload, and a filter button shows only its stories', async ({ page }) => {
   await page.goto('/#/demo/prototype');

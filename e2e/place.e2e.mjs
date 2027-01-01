@@ -1,6 +1,6 @@
 // You stay where you are when the page is drawn again (AB-251). The screens come from the table of tabs, so a new
 // screen is walked by itself. Both widths: playwright.config.mjs runs this file wide and at 390.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import { TABS } from '../public/tabs.js';
 
 const SCREENS = TABS.flatMap((tab) => tab.screens);

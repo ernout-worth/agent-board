@@ -1,5 +1,5 @@
 // Designs through the screens of the demo: choose a design, look at its screens large, and come back. Wide and 390 wide.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 /** Wide, a design is chosen from the list; at 390 from the one list above the open design. */
 const choose = async (page, title, id) => {

@@ -125,7 +125,9 @@ const writer = (m) => /^\s*by\s+(.*?)\.?\s*$/i.exec(m[2] ?? '')?.[1] ?? null;
 
 const isLooked = (x) => x.outcome !== null && x.outcome !== 'not looked at';
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-const fullName = (l) => (l.edition ? `${l.name}, ${l.label} ${l.edition}` : l.name);
+export const fullName = (l) => (l.edition ? `${l.name}, ${l.label} ${l.edition}` : l.name);
+/** The baselines a project uses: none that was replaced or dropped, and none that does not fit. */
+export const inUse = (model) => model.lists.filter((l) => !l.closed && l.state !== 'not used');
 
 /** An end or a term that was meant and not read, in the text of a place. The date of a source can be in it, next to an end or a term. */
 const endInPlace = (where, ended) => new RegExp(`\\bcheck again\\b|\\b(?:until|checked)\\W+(?:on\\s+)?(?:${DATE}|\\d{4}\\b|${MONTH})`, 'i').test(where) || (!ended && /\b\d{4}-\d{2}-\d{2}\b/.test(where));

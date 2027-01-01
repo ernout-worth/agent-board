@@ -1,5 +1,5 @@
-// Auto-merge as one choice of three (AB-258): the buttons in the head of "Your review", the line under them and the question
-// before a wider position. Only text in, text out; where it stands and what a click does is the board's (board-view.js, board.js).
+// Auto-merge as one choice of three (AB-258): the three buttons, the sentence that goes with them and the question before a
+// wider position. Only text in, text out; where it stands and what a click does is the board's (board-view.js, board.js).
 import { esc } from './markdown.js';
 import { sinceText } from './shared.js';
 
