@@ -40,8 +40,7 @@ test('an answer is typed, kept while the page is read again, saved and changed; 
   await expect(first.locator('summary')).toContainText('Not sent yet');
   await expect(first.locator('summary')).toContainText('Stays on this computer');
   await expect(block.getByRole('heading', { name: 'Questions for you 3' })).toBeVisible();
-  // Drawn again right after saving: the keyboard stays on the next question.
-  // A read that brings something else, so the part really is drawn again.
+  // Drawn again right after saving, by a read that brings something else: the keyboard stays on the next question.
   await page.route('**/api/projects/demo?refresh', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
