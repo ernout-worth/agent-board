@@ -1,6 +1,7 @@
 // The clicks on the questions about a baseline (AB-348): what is being typed, the click on a button and where the keyboard
 // goes after it. What is drawn is in baseline-questions.js and baseline-questions-tab.js.
 import { $, foldsOf, keeps, load, render, state } from './shared.js';
+import { PUBLIC_NOW } from './request.js';
 
 // By project and question: { words, keep } as typed, and why a click was refused. Kept while the page is read again.
 const drafts = new Map();
@@ -10,13 +11,15 @@ const again = new Set();
 // By project: "This is what goes out" is open, and why the last click there was refused (AB-349).
 const preview = new Set();
 const refused = new Map();
+// Projects whose repository turned public, as a refused "Send" said: until the page is loaded again.
+const publicNow = new Set();
 let busy = false;
 keeps(() => busy || [...drafts.values()].some((d) => d.words.trim()));
 
 /** The part of the three maps that is of this project, by the key of the question, as `baselineQuestionsHtml` takes them. */
 export function answerUi(project) {
   const of = (map) => ({ get: (key) => map.get(`${project}|${key}`), has: (key) => map.has(`${project}|${key}`) });
-  return { drafts: of(drafts), errors: of(errors), editing: of(editing), again: of(again), preview: preview.has(project), error: refused.get(project), busy };
+  return { drafts: of(drafts), errors: of(errors), editing: of(editing), again: of(again), preview: preview.has(project), error: refused.get(project), publicNow: publicNow.has(project), busy };
 }
 
 const box = (el) => el.closest('[data-bq-q]');
@@ -131,9 +134,10 @@ const CLICKS = {
   async send() {
     const project = state.data.id;
     const sent = await post('baseline-send', { version: state.data.baselines.version, lines: state.data.baselineSend });
-    if (sent) preview.delete(project);
+    if (!sent && refused.get(project)?.includes(PUBLIC_NOW)) publicNow.add(project);
+    if (sent || publicNow.has(project)) preview.delete(project);
     render();
-    (sent ? $('baseline-questions') : $('baseline-send'))?.focus();
+    (sent ? $('baseline-questions') : ($('baseline-send') ?? $('baseline-questions')))?.focus();
   },
   edit(button) {
     const key = keyOf(button);

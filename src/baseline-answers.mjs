@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { answersOf, heldByFile, keepOf, keyOf, seenOf } from '../public/baseline-questions-tab.js';
 import { answerLine, inUse, parseBaselines, waitsFor } from '../public/baselines.js';
 import { localDay } from '../public/baselines-again.js';
-import { MAX_REQUEST, RUNNING } from '../public/request.js';
+import { MAX_REQUEST, PUBLIC_NOW, RUNNING } from '../public/request.js';
 import { privateOnly } from './private-only.mjs';
 import { looksSecret } from './post-check.mjs';
 import { plain } from './request-issue.mjs';
@@ -108,13 +108,13 @@ const SAID = { move: 'Answer saved.', put: 'It goes along with your next “I’
  * record's own, whatever an old window holds. `load` gives what the board last read; nothing is asked of GitHub.
  * Throws `Refused` with the reason, and then nothing is saved.
  */
-export async function answerClick({ root, project, body, securityRole, load, now = new Date(), store = onDisk(root, project.id) }) {
+export async function answerClick({ root, project, body, securityRole, load, list: requests = async () => [], now = new Date(), store = onDisk(root, project.id) }) {
   const no = (why) => new Refused(`Nothing was saved: ${why}`);
   if (!Object.hasOwn(SAID, body?.action)) throw no('that is not something you can do here.');
   if (!securityRole) throw no('the security specialist is not on for this project.');
   const entry = await load();
   if (entry.error) throw no(entry.error);
-  const { isPrivate, baselines = null } = entry.data ?? {};
+  const { isPrivate, baselines = null, prs = [] } = entry.data ?? {};
   if (isPrivate !== true) throw no('this is only done for a project with a private repository.');
   if (!baselines?.text || baselines.version !== body.version) throw no('the comparison changed since you opened it. Read it again.');
   const model = parseBaselines(baselines.text);
@@ -131,6 +131,8 @@ export async function answerClick({ root, project, body, securityRole, load, now
   try {
     return await inTurn(turn, async () => {
       if (sending.has(project.id)) throw no('your answers are being sent right now. Try again in a moment.');
+      // A window that was not drawn again since the send: what is on its way is not changed (AB-349).
+      if (linesOut(await requests(), prs, baselines.version).some((l) => keyOf(l) === key)) throw no('this answer was sent already and is on its way.');
       const records = await store.read();
       // Answered, and the words are not in the file: they can be put in it after all, or given again (AB-349).
       const unwritten = Boolean(item.answer) && item.answer.words === null && !waitsFor(item);
@@ -237,7 +239,7 @@ export async function sendClick({ root, project, body, securityRole, load, askPr
           if (record.keep === 'file' && !heldByFile(record, item)) await store.replace(record.n, withoutNumber({ ...record, keep: 'here' }));
         }
       });
-      throw no(`the repository of ${project.name} is public now, so everyone could read your answers. They stay on this computer.`);
+      throw no(`the repository of ${project.name} ${PUBLIC_NOW}, so everyone could read your answers. They stay on this computer.`);
     }
     if (privateOnly(isPrivate, 'request')) throw no('GitHub did not say whether the repository is private. Try again in a moment.');
 

@@ -67,8 +67,9 @@ test('the project whose repository became public sends nothing, and says why', a
   await block.getByRole('button', { name: 'I’m done' }).press('Enter');
   await block.getByRole('button', { name: 'Send this one' }).press('Enter');
   await expect(block.getByRole('alert')).toContainText('the repository of Bakery is public now');
-  // Every answer stays here now, and what would go says so.
-  await expect(block.locator('.bq-line')).toContainText('The answer is not in this file.');
+  // There is no button to send any more, and nothing was sent.
+  await expect(block.getByRole('button', { name: /^Send|I’m done/ })).toHaveCount(0);
+  await expect(block.getByText('Nothing can be sent while the repository is public.')).toBeVisible();
   await expect(block.locator('.bq-sent')).toHaveCount(0);
 });
 

@@ -215,7 +215,8 @@ test('where an answer is: not sent, in the file, and with one of another day in 
   const merged = (day) => file([ITEM('A1'), q('Who may join?'), a(day, 'The owner.'), ITEM('A2'), q('Who may leave?')]);
   assert.deepEqual(states(merged('2026-03-20'), [rec()]), [['A2', 'waits']]);
   assert.deepEqual(states(merged('2026-03-20'), [rec({ keep: 'here' })]), [['A2', 'waits']]);
-  assert.deepEqual(states(merged('2026-03-19'), [rec()]), [['A1', 'answered'], ['A2', 'waits']]);
+  // One of another day is not yours: still to send when you saved yours with it in front of you.
+  assert.deepEqual(states(merged('2026-03-19'), [rec({ saw: '2026-03-19 The owner.' })]), [['A1', 'answered'], ['A2', 'waits']]);
 });
 
 test('a question answered in the file by somebody else since yours was saved stands apart, and is not sent over theirs', () => {
@@ -724,4 +725,21 @@ test('each line carries the answer the file has under its question, so the comma
 test('a reading that failed refuses "Send" with its reason', async () => {
   const b = await answeredBoth();
   await assert.rejects(sendClick({ root: b.root, project, securityRole: true, load: async () => ({ error: 'GitHub gave no answer.' }), body: {} }), /^Error: Nothing was sent: GitHub gave no answer\./);
+});
+
+test('an answer somebody else gave with an earlier day, with words or without, is not replaced by yours', () => {
+  for (const words of ['A colleague.', null]) {
+    const text = file([ITEM('A1'), q('Who may join?'), a('2026-03-18', words)]);
+    assert.deepEqual(linesToSend(model(text), [rec()]), [], String(words));
+    assert.deepEqual(answersOf(model(text), [rec()]).stray.map((r) => r.words), ['The owner.']);
+  }
+});
+
+test('with the same code and question in two editions the command writes under the right one', () => {
+  const head = (edition, ...more) => [`## [One](https://example.test/x), edition ${edition}`, ...more, ITEM('A1'), q('Who may join?'), ''];
+  const text = ['# Security baselines', '', 'Compared: 2026-03-10, by the security specialist.', '', ...head('2021'), ...head('2025', 'Replaces: edition 2021.', 'Not compared yet.'), ''].join('\n');
+  const line = '<!-- Answered by the user, 2026-03-20: “Second.” -->';
+  const { written, gone, text: after } = withAnswers(text, [{ baseline: 'One', edition: '2025', code: 'A1', question: 'Who may join?', line, under: null }]);
+  assert.deepEqual([written, gone], [['A1'], []]);
+  assert.ok(after.indexOf(line) > after.indexOf('edition 2025'), after);
 });

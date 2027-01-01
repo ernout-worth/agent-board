@@ -1174,6 +1174,8 @@ const clickBaselineAnswer = (project, body) =>
     body,
     securityRole: roleOn(project, 'security'),
     load: async () => (demo ? fromGitHub(project) : lastReading(project)),
+    // The demo keeps the requests of its own project only.
+    list: async () => (demo ? (demo.other(project.id) ? [] : demo.requests()) : await readRequests(here, project.id)),
     ...(demo && { store: demo.baselineAnswers(project.id) }),
   });
 

@@ -138,12 +138,13 @@ test('the number in the bar is the number of rows Overview lists', async ({ page
   await page.goto('/#/overview');
   const demo = page.locator('#view h2', { hasText: /^Demo/ });
   await expect(demo).toContainText(/\d+ waiting/);
-  const rows = page.locator('#view section.t', { has: page.locator('h2', { hasText: /^Demo/ }) }).locator(':scope > ul.rows > li');
-  // The demo is the one project with something waiting. Read again when another test changed it in between.
+  const withWaiting = page.locator('#view section.t', { has: page.locator('h2', { hasText: /\d+ waiting/ }) });
+  // The bar counts every project. Read again when another test changed one in between.
   await expect(async () => {
     const [all] = /\d+/.exec(await page.locator('#projects a').first().innerText());
-    expect(await demo.innerText()).toContain(`${all} waiting`);
-    expect(await rows.count()).toBe(Number(all));
+    const counts = (await withWaiting.locator('h2').allInnerTexts()).map((t) => Number(/(\d+) waiting/.exec(t)[1]));
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(Number(all));
+    expect(await withWaiting.locator(':scope > ul.rows > li').count()).toBe(Number(all));
   }).toPass();
 });
 

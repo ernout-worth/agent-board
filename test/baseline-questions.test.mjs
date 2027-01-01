@@ -321,6 +321,28 @@ test('at the item, an answer kept here shows on this computer, with when it is a
   assert.match(block(data(text, { baselineAnswers: [{ ...own, day: '2026-03-11' }] })), /It is on the computer it was given on\./);
 });
 
+test('“Answers without a question” says that somebody else may have answered', () => {
+  const d = data(file(ITEM('A1', 'not looked at'), q('Who may join?'), a('A colleague.', '2026-03-18')), { baselineAnswers: [record(1, { question: 'Who may join?' })] });
+  assert.match(asks(d), /Their question changed, went away, or was answered by somebody else, so they are not sent\./);
+});
+
+test('the preview holds the whole line of a very long answer, sign for sign', () => {
+  const words = `${'long '.repeat(390)}end.`;
+  const line = `<!-- Answered by the user, 2026-03-20: “${words}” -->`;
+  const d = { ...answered(record(1, { words })), baselineSend: [{ baseline: 'Invented List', edition: '2025', code: 'A1', question: 'Question number 1?', line }] };
+  const html = securityHtml(d, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, now: Date.parse('2026-03-20T12:00:00'), href: () => '#', bq: { preview: true } });
+  assert.ok(html.includes(`<p class="bq-line">Answered by the user, 2026-03-20: “${words}”</p>`));
+});
+
+test('an answer on its way counts as answered in its row, and Home does not ask to send it, also just after the merge', () => {
+  const sent = { baseline: 'Invented List', edition: '2025', code: 'A1', question: 'Question number 1?', line: '<!-- Answered by the user, 2026-03-20: “Words of 1.” -->' };
+  const d = { ...answered(record(1)), baselineOut: [sent] };
+  assert.deepEqual(countsIn(block(d)), countsIn(block(answered(record(1)))));
+  // Merged, and the file was not read again yet: the page has no request any more, only what is on its way.
+  assert.doesNotMatch(homeRow(d), /answered, not sent yet/);
+  assert.match(homeRow(answered(record(1))), /1 answered, not sent yet/);
+});
+
 test('“This is what goes out” shows the server’s lines, and the keyboard is never on the button that sends by itself', () => {
   const records = [record(1, { words: 'Quibble <b>x</b>.' }), record(2, { keep: 'here', words: 'Zanzibar.' })];
   const line = (n, words) => ({ baseline: 'Invented List', edition: '2025', code: `A${n}`, question: `Question number ${n}?`, line: `<!-- Answered by the user, 2026-03-20${words ? `: “${words}”` : '. The answer is not in this file.'} -->` });

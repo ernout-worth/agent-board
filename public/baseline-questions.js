@@ -25,7 +25,7 @@ export function baselineQuestionsHtml(b, ui, project) {
   // A click that was refused is said here, so the part stands then too.
   if (!entries.length && !again.length && !stray.length && !sentLineHtml(sent) && !bq.error) return '';
   const running = RUNNING.includes(sent?.state);
-  if (bq.preview && b.send?.length && !running) {
+  if (bq.preview && b.send?.length && !running && !bq.publicNow) {
     return sendPreviewHtml({ lines: b.send, entries, open: b.questions.length }, { name: project, version: b.doc.version, error: bq.error, busy: bq.busy });
   }
   const shown = [...entries.filter((e) => e.state !== 'aside' && e.state !== 'sent'), ...again];
@@ -47,7 +47,7 @@ export function baselineQuestionsHtml(b, ui, project) {
   const waiting = b.questions.length + again.length;
   return `<section class="bq m-open tone" id="${QUESTIONS_ID}" tabindex="-1" data-bq-version="${esc(b.doc.version)}"><h3>Questions for you${waiting ? ` <span class="count">${waiting}</span>` : ''}</h3>
     ${sentLineHtml(sent)}${bq.error ? `<p class="notice" role="alert">${esc(bq.error)}</p>` : ''}<p>The code and the documents don’t say this, and you may know. Your answer is kept with the item. It is no proof, so it never makes an item “Covered”.</p>
-    ${rows ? `<ul class="bq-list">${rows}</ul>` : ''}${asideHtml(entries, { open: ui.folds?.['security:questions-aside'], busy: bq.busy })}${strayAnswersHtml(stray, { open: ui.folds?.['security:answers-apart'] })}${answeredLineHtml(b.answers, { running, busy: bq.busy })}</section>`;
+    ${rows ? `<ul class="bq-list">${rows}</ul>` : ''}${asideHtml(entries, { open: ui.folds?.['security:questions-aside'], busy: bq.busy })}${strayAnswersHtml(stray, { open: ui.folds?.['security:answers-apart'] })}${answeredLineHtml(b.answers, { running, busy: bq.busy, publicNow: bq.publicNow })}</section>`;
 }
 
 /** The words of the box in the row of counts: [head, text before the link]. Null without a question that waits. */

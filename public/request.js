@@ -40,6 +40,8 @@ export const ASKS = {
   // The user's answers to the questions about a baseline, sent with "I'm done" (public/baseline-questions.js).
   'baseline-answers': { button: 'Send your answers', verb: 'send answers about', label: null, empty: null },
 };
+/** In the refusal of "Send" when the repository turned public: the page then offers no button to send any more (AB-349). */
+export const PUBLIC_NOW = 'is public now';
 /** What can be asked on a tab: an ADR or a decision in the specs is changed or withdrawn, a design rule is changed or deleted. */
 export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'], specs: ['change', 'withdraw'] };
 

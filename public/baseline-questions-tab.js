@@ -70,7 +70,7 @@ export function answersOf(model, records = [], out = []) {
       entry.earlier = { day: item.answer.day, months: item.term?.months ?? null, words: item.answer.words ?? own?.words ?? '', ...(item.answer.words === null && own && { keep: own.keep }) };
     }
     // Answered in the file by somebody else since this one was saved: it is not put over theirs.
-    const over = live?.kind === 'answer' && !waits && item.answer && item.answer.day >= live.day && live.saw !== seenOf(item.answer);
+    const over = live?.kind === 'answer' && !waits && item.answer && live.saw !== seenOf(item.answer);
     if (live && (waits || (live.kind === 'answer' && !over))) used.add(key);
     if (live?.kind === 'answer' && !over) entries.push({ ...entry, state: isOut(live, out) ? 'sent' : 'answered', answer: live });
     else if (waits && live?.kind === 'aside' && stillAside(live, list)) entries.push({ ...entry, state: 'aside', aside: live });
@@ -157,7 +157,7 @@ export function asideHtml(entries, { open = false, busy = false } = {}) {
 /** Answers whose question changed or went away: they stand apart and are not sent. */
 export function strayAnswersHtml(stray, { open = false } = {}) {
   if (!stray.length) return '';
-  return `<details class="bq-aside" data-fold-id="security:answers-apart"${open ? ' open' : ''}><summary>Answers without a question <span class="count">${stray.length}</span></summary><p>Their question changed or went away, so they are not sent.</p><ul class="bq-list">${stray.map((r) => `<li><strong>${esc(r.question)}</strong> <span class="bq-of">${esc(r.code)} · ${esc(r.baseline)}</span><br>${r.kind === 'answer' ? `You answered on ${esc(day(r.day))}` : 'You wrote'}: “${esc(r.words)}” <span class="bq-of">${KEEPS[keepOf(r.keep)][2]}</span></li>`).join('')}</ul></details>`;
+  return `<details class="bq-aside" data-fold-id="security:answers-apart"${open ? ' open' : ''}><summary>Answers without a question <span class="count">${stray.length}</span></summary><p>Their question changed, went away, or was answered by somebody else, so they are not sent.</p><ul class="bq-list">${stray.map((r) => `<li><strong>${esc(r.question)}</strong> <span class="bq-of">${esc(r.code)} · ${esc(r.baseline)}</span><br>${r.kind === 'answer' ? `You answered on ${esc(day(r.day))}` : 'You wrote'}: “${esc(r.words)}” <span class="bq-of">${KEEPS[keepOf(r.keep)][2]}</span></li>`).join('')}</ul></details>`;
 }
 
 /**
@@ -210,10 +210,11 @@ export function sentLineHtml(request) {
 }
 
 /** The line under the questions, which gets the keyboard when no open question is left. Empty before the first answer. */
-export function answeredLineHtml(state, { running = false, busy = false } = {}) {
+export function answeredLineHtml(state, { running = false, busy = false, publicNow = false } = {}) {
   const { waiting, unsent, all } = tallyOf(state);
   if (!unsent) return '';
   const foot = (said, more) => `<div class="bq-foot"><p class="hint" id="baseline-answered" tabindex="-1">${said}</p>${more}</div>`;
   if (running) return foot(`${unsent} of ${all} answered, and not sent yet. Your earlier answers are still on their way: these can be sent after that pull request.`, '');
+  if (publicNow) return foot(`${unsent} of ${all} answered, and on this computer only. Nothing can be sent while the repository is public.`, '');
   return foot(`${unsent} of ${all} answered. Nothing has left this computer yet.`, `<p class="hint">${waiting ? `You don’t have to answer the other ${waiting === 1 ? 'one' : 'ones'} first: ${waiting === 1 ? 'it keeps' : 'they keep'} waiting here. ` : ''}After your click you first see exactly what goes into the file.</p><button type="button" id="bq-done" data-bq="done"${busy ? ' disabled' : ''}>I’m done</button>`);
 }
