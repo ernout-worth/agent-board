@@ -95,7 +95,7 @@ function askedTicketsHtml(tickets, state, ticketLink, fold) {
 }
 
 /** An ask the project said nothing about (yet): asked, not begun, merged without reports, or withdrawn. */
-function askHtml({ record, progress, reports }, { now, ticketLink, fold }) {
+function askHtml({ record, progress, reports }, { report, notRead, now, ticketLink, fold }) {
   const { stage } = progress;
   const who = `${askedWords(record, now)}`;
   let kind = ['turn', 'Asked'];
@@ -113,12 +113,18 @@ function askHtml({ record, progress, reports }, { now, ticketLink, fold }) {
     when = who;
   } else if (stage === 'withdrawn') {
     kind = ['later', 'Withdrawn'];
-    text = 'You turned the switch off before it began, so the ask was withdrawn.';
+    text = 'The switch was turned off before it began, so the ask was withdrawn.';
     when = who;
+  }
+  // Not read: that the project said nothing is then not known either.
+  if (report?.error && (stage === 'asked' || stage === 'not-begun')) {
+    kind = ['later', 'Asked'];
+    text = `${esc(who)}.${record.note ? leadSays(record.note) : ''}`;
+    when = 'Whether it has begun, the board does not know';
   }
   const tickets = stage === 'withdrawn' ? '' : askedTicketsHtml(record.tickets, stage === 'merged' ? 'done' : 'going', ticketLink, fold);
   const title = stage === 'merged' || stage === 'withdrawn' ? 'The last release' : 'This release';
-  return cell(title, `<p>${markHtml(...kind)}</p><p>${text}</p><p class="muted">${esc(when)}</p>${tickets}`);
+  return cell(title, `${notRead}<p>${markHtml(...kind)}</p><p>${text}</p><p class="muted">${esc(when)}</p>${tickets}`);
 }
 
 /** The first tickets by name, and the rest in a fold, as for what is in no build. */
@@ -140,10 +146,10 @@ const cell = (title, html) => `<div class="env-cell release"><h3>${title}</h3>${
  */
 export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releases/release', open: false }, ask = null }) {
   // `ask`, where the board asks releases (AB-314): { record, progress, reports }, of `standingOf`.
-  if (ask?.record && ['asked', 'not-begun', 'merged', 'withdrawn'].includes(ask.progress.stage)) return askHtml(ask, { now, ticketLink, fold });
-  if (!report) return '';
-  const { release, readAt, error } = report;
+  const { release, readAt, error } = report ?? {};
   const notRead = error ? `<p class="notice">${readAt ? `GitHub could not say how the release is now. What stands here was read ${esc(timeWords(readAt, now))}.` : 'How the release went could not be read, so it is not known.'}</p>` : '';
+  if (ask?.record && ['asked', 'not-begun', 'merged', 'withdrawn'].includes(ask.progress.stage)) return askHtml(ask, { report, notRead, now, ticketLink, fold });
+  if (!report) return '';
   if (!release) return cell('The last release', notRead || '<p class="muted">The project has reported no release here yet.</p>');
   const going = (release.state === 'going' || release.state === 'waiting') && !release.quiet;
   const wrote = release.description ? `<p class="muted">The project wrote: “${esc(release.description)}”</p>` : '';

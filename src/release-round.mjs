@@ -11,7 +11,7 @@ export const PATIENCE = 2 * 60 * 60_000;
 /** A first look this long after the moment: the board was not running at the time. */
 export const LATE = 5 * 60_000;
 /** A time this far ahead of the clock was written when the clock stood wrong. */
-const FAR_AHEAD = 24 * 60 * 60_000;
+export const FAR_AHEAD = 24 * 60 * 60_000;
 /** The reasons that can pass by themselves, so a daily moment waits for them. */
 const PASSING = ['running', 'tests-unknown', 'news-unknown'];
 

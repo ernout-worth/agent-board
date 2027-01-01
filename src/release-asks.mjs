@@ -6,7 +6,7 @@
 import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { lineUp } from './auto.mjs';
-import { dueMoment, holdOf, makeAsk, outcomeOf, progressOf, standingOf, tendedAsk } from './release-round.mjs';
+import { dueMoment, FAR_AHEAD, holdOf, makeAsk, outcomeOf, progressOf, standingOf, tendedAsk } from './release-round.mjs';
 import { ownRecord } from './own-record.mjs';
 import { saveJson } from './store.mjs';
 
@@ -69,6 +69,8 @@ export function createReleaseAsks({ root, demo = false, now = () => new Date() }
     } else if (file.why || file.text !== entry.seen) {
       return { notice: `${pathOf(id)} was changed outside the board, so it asks no release until it starts again.` };
     }
+    // Written while the clock stood far ahead, it would hold the daily moment for as long.
+    if (Date.parse(entry.state.unprovenBefore ?? '') - now() > FAR_AHEAD) entry.state = { ...entry.state, unprovenBefore: now().toISOString() };
     return entry;
   }
 
@@ -129,14 +131,14 @@ export async function askRelease({ pauses, switches, asks, id, environment, by, 
     }
     // What was never read, or not just now, is not known: it holds.
     const unread = facts.unread || !facts.environments || !(facts.reports ? facts.deployments : facts.rows);
-    const seen = { ...facts, news: unread ? null : facts.news };
-    const hold = holdOf({ ...seen, on: true, paused: false, standing: standingOf({ ...seen, ask: one.ask, now }) }, by);
+    // Then nothing else of it counts either: a release that seems to go on may be done long ago.
+    const hold = unread ? 'news-unknown' : holdOf({ ...facts, on: true, paused: false, standing: standingOf({ ...facts, ask: one.ask, now }) }, by);
     let moment = due && outcomeOf(due, hold, now);
     // The file can't say whether a moment from before the start was asked already.
     if (moment && !due.reset && about.unprovenBefore !== null && Date.parse(due.moment) <= about.unprovenBefore) moment = { moment: due.moment, first: due.first, late: due.late, result: 'held', why: 'no-record' };
     const goes = moment ? moment.result === 'asked' : !hold;
     if (!goes) return { one: moment ? { ...one, moment } : one, value: { held: moment?.why ?? hold } };
-    const ask = makeAsk({ ...seen, n, by, now, reason, ...(due && { moment: due.moment, late: due.late }) });
+    const ask = makeAsk({ ...facts, n, by, now, reason, ...(due && { moment: due.moment, late: due.late }) });
     return { one: { ...one, ask, ...(moment && { moment }) }, value: { asked: ask } };
   })));
   if (paused.held) return { held: 'paused' };

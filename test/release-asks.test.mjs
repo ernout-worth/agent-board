@@ -140,6 +140,19 @@ test('the environment must still be one that may release, by the document as jus
   }
 });
 
+test('a daily moment waits for GitHub: what was read before settles nothing', async (t) => {
+  const b = await board(t);
+  assert.deepEqual(await b.ask('daily', at(3, 7), { unread: true, checks: 'fail' }), { held: 'news-unknown' });
+  assert.equal((await b.asks.look('p')).environments.sandbox.moment.result, 'waiting');
+  assert.equal((await b.ask('daily', at(3, 7, 5))).asked.by, 'daily');
+});
+
+test('a time written while the clock stood far ahead does not hold the daily moment that long', async (t) => {
+  const b = await board(t);
+  await b.click({ on: true }, at(3, 6), b.restart(at(400, 9)));
+  assert.equal((await b.ask('daily', at(3, 7), {}, b.restart(at(3, 6, 40)))).asked?.by, 'daily');
+});
+
 test('Play that was pressed after the facts were read still counts', async (t) => {
   const b = await board(t);
   b.set(at(3, 7, 1));

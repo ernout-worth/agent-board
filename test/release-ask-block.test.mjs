@@ -26,10 +26,17 @@ test('asked and not begun: with the lead’s reason, without one, and without re
   assert.match(text(block('not-begun', early, { reports: false })), /2 hours ago, and no build was merged since\. This project does not report how far a release is/);
 });
 
+test('asked and GitHub not read: the card says so, and not that the project said nothing', () => {
+  const report = { release: null, readAt: at(3, 14), error: 'no answer' };
+  for (const stage of ['asked', 'not-begun']) {
+    assert.equal(text(block(stage, {}, { report })), 'This release GitHub could not say how the release is now. What stands here was read today at 14:00. Asked Asked at 14:20 by you. Whether it has begun, the board does not know 1 ticket goes along. LS-80 Hide what is sold out', stage);
+  }
+});
+
 test('merged without reports, and withdrawn', () => {
   const merged = text(block('merged', { by: 'daily', at: at(3, 7) }, { reports: false, row: { at: at(3, 7, 2) } }));
   assert.match(merged, /^The last release ✓ Merged Today at 07:02\. Whether it is there, the board does not know: this project does not report that\. Asked at 07:00 by the daily moment 1 ticket went along\./);
-  assert.match(text(block('withdrawn')), /^The last release Withdrawn You turned the switch off before it began, so the ask was withdrawn\./);
+  assert.match(text(block('withdrawn')), /^The last release Withdrawn The switch was turned off before it began, so the ask was withdrawn\./);
 });
 
 test('begun: what the project reports, with who asked, or that the board did not', () => {
