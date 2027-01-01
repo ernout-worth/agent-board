@@ -170,6 +170,16 @@ test('a look-back names the reports, the pull requests, the titles, the counts, 
   assert.equal(handoffName({ role: 'architect', lookbackJob: true }), 'lookback');
 });
 
+test('a look-back start points to the rule about Sensitive and names no reason of its own (AB-341)', () => {
+  for (const roles of [[], ['security']]) {
+    const text = textOf(start({ project: { id: 'demo', name: 'Demo', repo: 'example/demo', roles } }));
+    const line = /^Put under \*\*Depends on:\*\*.*$/m.exec(text)?.[0] ?? '';
+    assert.match(line, /when "Two lines in every ticket" in your role file says the ticket is sensitive, otherwise/);
+    assert.doesNotMatch(line, /login|rights|\bdata\b|integrations|rules for merging|someone else/i);
+    assert.doesNotMatch(text, /never merges by itself/);
+  }
+});
+
 test('a security point is named by its security file, and a project with a security specialist says what a draft needs', () => {
   const w = wait({ plans: [], security: { 5: report([finding('Secure point', { severity: 'important' })]) } });
   const text = textOf(start({ waiting: w, project: { id: 'demo', name: 'Demo', repo: 'example/demo', roles: ['security'] } }));
@@ -177,7 +187,7 @@ test('a security point is named by its security file, and a project with a secur
   // The sentence itself: the general lines about every draft hold `**Sensitive:** yes` too.
   assert.match(text, /a draft for a point of a security report gets `\*\*Sensitive:\*\* yes/);
   // AB-80: a draft of a look-back gets both lines in every project.
-  assert.match(textOf(start()), /every ticket draft[\s\S]+\*\*Sensitive:\*\*[\s\S]+never merges by itself[\s\S]+\*\*Touches:\*\*/);
+  assert.match(textOf(start()), /every ticket draft[\s\S]+\*\*Sensitive:\*\*[\s\S]+waits for the user's own click[\s\S]+\*\*Touches:\*\*/);
   assert.doesNotMatch(textOf(start()), /security specialist/);
 });
 

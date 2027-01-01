@@ -132,3 +132,10 @@ test('a name with a space ties the reason to the button', () => {
   assert.match(html, /<p id="rs-my%20sandbox-why">/);
   assert.match(html, /id="rs-my%20sandbox-release".* aria-describedby="rs-my%20sandbox-why"/);
 });
+
+test('an ask that could not be written down is said on the card, and the button stays', () => {
+  const html = now7({ unwritten: 'The board could not write it down (EACCES), so nothing was asked.' });
+  assert.match(html, /role="alert">The board could not write it down \(EACCES\)/);
+  assert.match(html, /data-env="sandbox">Release now/);
+  assert.doesNotMatch(now7(), /role="alert"/);
+});
