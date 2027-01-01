@@ -289,7 +289,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.main.checks[].result .main.checks[].since .main.checks[].source .main.checks[].startedAt .main.checks[].url .main.complete .main.last .main.name .main.usual .main.usual[].name',
     '.main.usual[].result .main.usual[].since .main.usual[].source .main.usual[].startedAt .main.usual[].url .map .map.folder .map.text .map.url .map.version .mapUnread .prs .prs[].additions',
     '.prs[].author .prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].since .prs[].checks[].source',
-    '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].committedAt .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved .prs[].fromFork .prs[].headOwner',
+    '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].committedAt .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved .prs[].filesWithoutLines .prs[].fromFork .prs[].headOwner',
     '.prs[].headSha .prs[].intoMain .prs[].isDraft .prs[].mergeCommit .prs[].mergeQueue .prs[].mergeable .prs[].mergedAt .prs[].number .prs[].restComplete .prs[].state',
     '.prs[].title .prs[].updatedAt .prs[].url .readme .readme.body .readme.path .readme.url',
     '.releaseReports .releaseReports.asked .releaseReports.asked.test .releaseReports.askedAt .releaseReports.compares .releaseReports.compares.test',

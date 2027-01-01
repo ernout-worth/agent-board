@@ -525,13 +525,13 @@ const mine = async (b) => (await b.get()).cards.find((c) => c.pr?.number === 5);
 const one = (more = {}) => ({ issues: [ghIssue(1)], prs: [ghPull(5, { commits: checks('SUCCESS'), closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] }, ...more })] });
 
 test('the board asks the paths along with the pull requests, and knows when it did not get them all', async (t) => {
-  const nodes = [{ path: 'src/a.js', changeType: 'MODIFIED' }, { path: 'b.js', changeType: 'ADDED' }];
+  const nodes = [{ path: 'src/a.js', changeType: 'MODIFIED', additions: 1, deletions: 0 }, { path: 'b.js', changeType: 'ADDED', additions: 1, deletions: 0 }];
   const b = await server(t, { start: one({ files: { pageInfo: { hasNextPage: false }, nodes }, changedFiles: 2 }) });
   await saveReport(b.dir);
   const all = await mine(b);
-  assert.deepEqual([all.pr.files, all.pr.filesComplete, all.pr.filesMoved], [['src/a.js', 'b.js'], true, false]);
+  assert.deepEqual([all.pr.files, all.pr.filesComplete, all.pr.filesMoved, all.pr.filesWithoutLines], [['src/a.js', 'b.js'], true, false, false]);
   const asked = (await b.fake.calls()).map((c) => c.a.join(' ')).filter((q) => /files\(/.test(q));
-  assert.ok(asked.length && asked.every((q) => /pullRequests\(/.test(q) && /files\(first:100\)\{pageInfo\{hasNextPage\} nodes\{path changeType\}\}/.test(q)));
+  assert.ok(asked.length && asked.every((q) => /pullRequests\(/.test(q) && /files\(first:100\)\{pageInfo\{hasNextPage\} nodes\{path changeType additions deletions\}\}/.test(q)));
   // GitHub says there is no more, but counts more files than it gave.
   await b.fake.set({ prs: [{ ...b.fake.state.prs[0], changedFiles: 3 }] });
   await b.post('prs/5/fix', click(all));
@@ -545,6 +545,11 @@ test('the board asks the paths along with the pull requests, and knows when it d
   await b.fake.set({ prs: [{ ...b.fake.state.prs[0], files: { pageInfo: { hasNextPage: true }, nodes }, changedFiles: 101 }] });
   await b.post('prs/5/fix', click(all));
   assert.equal((await mine(b)).pr.filesComplete, false);
+  // A picture has no lines: one such file is enough.
+  await b.post('prs/5/withdraw', {});
+  await b.fake.set({ prs: [{ ...b.fake.state.prs[0], files: { pageInfo: { hasNextPage: false }, nodes: [nodes[0], { ...nodes[1], additions: 0, deletions: 0 }] }, changedFiles: 2 }] });
+  await b.post('prs/5/fix', click(all));
+  assert.equal((await mine(b)).pr.filesWithoutLines, true);
 });
 
 test('more checks or tickets than GitHub gives at once hold it, and so does broken advice to wait', async (t) => {
@@ -569,7 +574,7 @@ test('more checks or tickets than GitHub gives at once hold it, and so does brok
 });
 
 test('the server says it on the card, off on a real board, and refuses a merge while a fix is asked', async (t) => {
-  const b = await server(t, { start: one({ files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'b.yml', changeType: 'RENAMED' }] } }) });
+  const b = await server(t, { start: one({ files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'b.yml', changeType: 'RENAMED', additions: 1, deletions: 0 }] } }) });
   await saveReport(b.dir);
   await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
   const card = await mine(b);
