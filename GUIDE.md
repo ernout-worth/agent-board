@@ -288,7 +288,7 @@ Under **Still open** you can answer an open question. When the lead or the archi
 
 No map yet? The screen has a line to copy that lets the architect make one.
 
-Every project has a screen **Tests**, under **Tests & releases**. It shows what the tester saw the last time: what didn't work, what did and what was not tested, with the older reports folded and `docs/testing.md` under them. Open a point for its steps and its screenshot. The board only reads; it starts no test.
+Every project has a screen **Tests**, under **Tests & releases**, or as a tab of its own without **Releases**. It shows what the tester saw the last time: what didn't work, what did and what was not tested, with the older reports folded and `docs/testing.md` under them. Open a point for its steps and its screenshot. The board only reads; it starts no test.
 
 The two screens link through the commit. On Releases, "Was it tested?" says which tickets of a build were in the code the tester walked through and which were merged after it; the date takes you to the report. On Tests, "In a build?" takes you back to the build. The board does not say that one ticket was tested.
 

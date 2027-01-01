@@ -163,6 +163,7 @@ test('only a clear "None." takes Releases away; without the document there is no
   assert.equal(has(asSent('# Releases\n\nNone.\n')), true, 'no heading');
   assert.equal(has(asSent('## Environments\nNone.\n\n## Environments\n- `shop`: x\n')), true, 'an environment under a second heading');
   assert.equal(has(asSent('```\n## Environments\nNone.\n```\n\n## Environments\nWe copy it by hand.\n')), true, 'an example in a code block says nothing');
+  assert.equal(has(asSent('```\n## Environments\nNone.\n')), true, 'a code block that is never closed');
   const doc = { path: 'docs/releases.md', url: null };
   assert.equal(has(withNone({ doc: { ...doc, text: null }, environments: [] })), true, 'too large, or not text');
   assert.equal(has(withNone({ doc: null, environments: [], error: 'GitHub gave no answer.' })), true);
