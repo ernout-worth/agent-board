@@ -191,3 +191,35 @@ test('after a merged check the comparison keeps its date, and the trend counts t
   assert.equal(trend.since, '2026-05-04');
   assert.deepEqual([trend.state, trend.counts.back, trend.counts.forward], ['changed', 1, 0]);
 });
+
+test('a term without a day of its own is only said', () => {
+  const html = draw(page([], `${FILE}\n${line('5.25.01', 'not looked at. Check again: every 12 months, new staff.')}`));
+  assert.match(html, /<span>Check again every 12 months: new staff\.<\/span>/);
+});
+
+test('the click is sent with the codes; a refused one is said without reading the page again', async () => {
+  const listeners = [];
+  const focused = [];
+  const element = (id) => ({ addEventListener: (type, f) => id === 'view' && type === 'click' && listeners.push(f), focus: () => focused.push(id), querySelectorAll: () => [], querySelector: () => null, textContent: '' });
+  const elements = new Map();
+  globalThis.document = { getElementById: (id) => elements.get(id) ?? elements.set(id, element(id)).get(id), addEventListener() {}, activeElement: null };
+  const { requestDraft } = await import('../public/request-tab.js');
+  const { hooks, state } = await import('../public/shared.js');
+  let read = 0;
+  hooks.load = async () => read++;
+  state.data = { id: 'shop' };
+  const button = { dataset: { req: 'check', baseline: 'List', edition: '1.3', codes: '5.01.01,5.01.02', version: 'b1', focus: 'again-0' } };
+  const sent = [];
+  const press = async (answer) => {
+    sent.length = 0;
+    globalThis.fetch = async (url, options) => (sent.push([url, options?.body && JSON.parse(options.body)]), answer);
+    listeners.forEach((f) => f({ target: { closest: (s) => (s === '[data-req]' ? button : null) } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  await press({ ok: false, text: async () => 'Nothing was asked: the comparison changed.' });
+  assert.deepEqual(sent, [['/api/projects/shop/requests', { kind: 'check', tab: 'security', baseline: 'List', edition: '1.3', codes: ['5.01.01', '5.01.02'], version: 'b1', text: '' }]]);
+  assert.deepEqual([requestDraft().error, requestDraft().project, focused.at(-1)], ['Nothing was asked: the comparison changed.', 'shop', 'again-0']);
+  assert.equal(read, 0);
+  await press({ ok: true, json: async () => ({ message: 'Asked.' }) });
+  assert.deepEqual([read, requestDraft()], [1, null]);
+});
