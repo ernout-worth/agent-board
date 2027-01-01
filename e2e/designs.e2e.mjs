@@ -67,7 +67,7 @@ test('the Board of a finished design says which epic it shows, and gives the way
     await expect(page.getByText(/This filter hides \d+ tickets? that waits? for you/)).toBeVisible();
     await page.reload();
   }
-  await list.selectOption({ label: 'all epics' });
+  await list.selectOption({ label: 'active epics' });
   await expect(page.getByText(/This filter hides/)).toBeHidden();
 });
 

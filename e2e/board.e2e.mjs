@@ -183,37 +183,39 @@ test('long names of parts end in three dots on a line, and how many more there a
   expect(measured).toEqual({ moreInSight: true, inside: true, cutWithDots: true });
 });
 
-test('a finished epic is off the board until "Show finished epics" is ticked, which is kept for that project only', async ({ page }) => {
+test('a finished epic is off the board until "all epics" is chosen with the keyboard, which is kept for that project only, also on Stories', async ({ page }) => {
   await page.goto('/#/demo/board');
   const lane = page.locator('.lane').filter({ has: page.getByRole('heading', { name: 'Invoices' }) });
-  const box = page.getByRole('checkbox', { name: /^Show finished epics \(\d+\)$/ });
-  await expect(box).not.toBeChecked();
+  const list = page.locator('.tools').getByRole('combobox', { name: 'Show' });
+  const chosen = list.locator('option:checked');
+  await expect(chosen).toHaveText('active epics');
   await expect(lane).toHaveCount(0);
-  await expect(page.locator('.tools').getByRole('checkbox', { name: /^Show finished epics/ })).toBeVisible();
-  await box.focus();
-  await page.keyboard.press('Space');
-  await expect(box).toBeChecked();
-  await expect(box).toBeFocused();
+  await list.focus();
+  // One letter: it goes to the next choice that starts with it, here from "active epics" to "all epics".
+  await page.keyboard.press('a');
+  await expect(chosen).toHaveText(/^all epics \(\d+ finished\)$/);
+  await expect(list).toBeFocused();
   await expect(lane).toHaveCount(1);
   await expect(lane.locator(':scope > details')).not.toHaveAttribute('open');
   await fits(page);
   await page.reload();
-  await expect(box).toBeChecked();
+  await expect(chosen).toHaveText(/^all epics \(\d+ finished\)$/);
   await expect(lane).toHaveCount(1);
   // The same choice on Stories, where it can be taken away again.
   await page.goto('/#/demo/stories');
   const heading = page.getByRole('heading', { name: 'Invoices' });
-  await expect(box).toBeChecked();
+  await expect(chosen).toHaveText(/^all epics \(\d+ finished\)$/);
+  await expect(list.locator('option')).toHaveCount(2);
   await expect(heading).toBeVisible();
   await fits(page);
-  await box.focus();
-  await page.keyboard.press('Space');
-  await expect(box).not.toBeChecked();
-  await expect(box).toBeFocused();
+  await list.focus();
+  await page.keyboard.press('a');
+  await expect(chosen).toHaveText('active epics');
+  await expect(list).toBeFocused();
   await expect(heading).toHaveCount(0);
-  await page.keyboard.press('Space');
+  // The other project gets a finished epic of its own here: its list still starts at "active epics".
+  await page.keyboard.press('a');
   await expect(heading).toBeVisible();
-  // The other project gets a finished epic of its own here: its box is still off.
   await page.route(/\/api\/projects\/greenhouse(\?|$)/, async (route) => {
     const response = await route.fetch();
     const d = await response.json();
@@ -221,6 +223,6 @@ test('a finished epic is off the board until "Show finished epics" is ticked, wh
     await route.fulfill({ response, json: d });
   });
   await page.goto('/#/greenhouse/board');
-  await expect(box).not.toBeChecked();
+  await expect(chosen).toHaveText('active epics');
   await expect(page.locator('.lane').filter({ has: page.getByRole('heading', { name: 'Stocktaking' }) })).toHaveCount(0);
 });

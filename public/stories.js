@@ -1,5 +1,5 @@
 // The tab Stories: the epics with their tickets.
-import { finishedEpics, needsOf } from './board-view.js';
+import { epicChoiceHtml, leftOutEpics, needsOf } from './board-view.js';
 import { esc } from './markdown.js';
 import { partFilterOf, partTagsHtml } from './parts.js';
 import { href, link, spot } from './shared.js';
@@ -16,19 +16,6 @@ function askedSpot() {
   if (spot.id?.startsWith('epic-') && spot.address === globalThis.location?.hash) wanted = { id: spot.id, address: spot.address };
   return wanted && wanted.address === globalThis.location?.hash ? wanted.id : null;
 }
-
-/**
- * The finished epics that "active epics" leaves out. With no epic under way there is nothing to leave them out for:
- * then they show, also next to tickets in no epic.
- */
-function leftOut(d, now) {
-  const finished = finishedEpics(d, now);
-  const underWay = d.epics.some((e) => !finished.has(e.number) && d.cards.some((c) => c.epic === e.number));
-  return underWay ? finished : new Set();
-}
-
-/** The list of Board with only its two choices, there when the choice hides something. */
-const epicChoiceHtml = (n, all) => (n ? `<p class="filter"><label>Show <select id="epic"><option value=""${all ? '' : ' selected'}>active epics</option><option value="all"${all ? ' selected' : ''}>all epics (${n} finished)</option></select></label></p>` : '');
 
 /** `part` is the choice of the filter Part, the same one as on every screen. `now` decides which epics are finished. */
 export function storiesHtml(d, r, part = globalThis.localStorage?.getItem(`part:${d.id}`) ?? '', now = Date.now()) {
@@ -48,7 +35,7 @@ export function storiesHtml(d, r, part = globalThis.localStorage?.getItem(`part:
   const shows = (card) => !on || (card && byPart.keeps(card));
   // One choice with Board, per project: '' or an epic picked there is "active epics" here.
   const all = globalThis.localStorage?.getItem(`epic:${d.id}`) === 'all';
-  const finished = leftOut(d, now);
+  const finished = leftOutEpics(d, now);
   // With a part chosen you asked for what is shown, so no epic is hidden.
   const unseen = all || on ? new Set() : finished;
   const epics = d.epics.map((e) => {
