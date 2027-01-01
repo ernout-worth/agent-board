@@ -83,6 +83,8 @@ export function requestsOnPage(requests, prs = [], repo = null, cards = []) {
   return requests.flatMap((r) => {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
+    // Of the answers that were sent only the latest request speaks: an older one that was closed is history.
+    if (r.kind === 'baseline-answers' && requests.some((x) => x.kind === r.kind && x.n > r.n)) return [];
     const codes = r.kind === 'check' && !r.lists ? codesLeft(r) : null;
     if (codes && !codes.length) return [];
     // One that still runs keeps its word: it can be about other baselines than the later one.

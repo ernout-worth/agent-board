@@ -175,7 +175,10 @@ export async function answer(stateFile, logFile) {
   const a = process.argv.slice(2);
   // A name of its own for each call: two that save at the same moment would take each other's file away.
   const save = () => (writeFileSync(`${stateFile}.${process.pid}.tmp`, JSON.stringify(s)), renameSync(`${stateFile}.${process.pid}.tmp`, stateFile));
-  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now(), as: process.env.GH_TOKEN })}\n`);
+  // What a call gets on its input is logged too, so a test also sees a text that goes that way.
+  const fed = a.some((x, i) => (a[i - 1] === '--input' || a[i - 1] === '--body-file') && x === '-') || a.some((x) => /=@-$/.test(x));
+  const input = fed ? readFileSync(0, 'utf8') : undefined;
+  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, ...(input !== undefined && { input }), counts, at: Date.now(), as: process.env.GH_TOKEN })}\n`);
   const out = (value) => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
   const fail = (why, code = 1) => (console.error(why), (process.exitCode = code));
   if (a[0] === 'auth') return out(a.includes('--user') ? `invented-${a[a.indexOf('--user') + 1]}\n` : 'invented\n');
