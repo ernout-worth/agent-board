@@ -1,7 +1,8 @@
 // The user's answers to the questions about a baseline (AB-348): one file each in data/<project>/baseline-answers/, on this
 // computer only. This is the only code that knows that folder, and only the board's server may use it: nothing for the team
 // reads it. An answer is { kind: 'answer', baseline, edition, code, question, words, day, keep }; "I don't know" is
-// { kind: 'unknown', …, day } and "Not now" { kind: 'aside', …, day, compared }. Where an answer is, is worked out
+// { kind: 'unknown', …, day } and "Not now" { kind: 'aside', …, day, compared }. Either keeps the `words` and `keep` of an
+// answer that was not sent, and after "Put back" such a record is { kind: 'kept' }. Where an answer is, is worked out
 // (public/baseline-questions-tab.js) and never saved.
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -16,20 +17,23 @@ import { readJsonDir, saveJson, saveNext } from './store.mjs';
 const folder = (root, id) => join(root, 'data', id, 'baseline-answers');
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const KINDS = ['answer', 'unknown', 'aside'];
+const KINDS = ['answer', 'unknown', 'aside', 'kept'];
 const text = (x) => typeof x === 'string' && x.length > 0;
 
 function wrong(r) {
   const right = KINDS.includes(r?.kind) && text(r.baseline) && (r.edition === null || text(r.edition)) && text(r.code) && text(r.question) && DAY.test(r.day ?? '')
-    && (r.kind !== 'answer' || text(r.words)) && (r.kind !== 'aside' || r.compared === '' || DAY.test(r.compared ?? ''));
+    && (['answer', 'kept'].includes(r.kind) ? text(r.words) : r.words === undefined || text(r.words)) && (r.kind !== 'aside' || r.compared === '' || DAY.test(r.compared ?? ''));
   return right ? null : 'is not in this form';
 }
 
+/** A line about a file only names it: what Node says of broken JSON quotes the file, and that holds the user's words (AB-348). */
+const named = (why) => why.replace(/^(is not valid JSON)[\s\S]*$/, '$1');
+
 /** Every record of a project, each with the number of its file. A file that can't be read gets a line, and its question waits again. */
 export async function readBaselineAnswers(root, id, unread = []) {
-  const found = await readJsonDir(folder(root, id), { check: wrong, line: (name, why) => `data/${id}/baseline-answers/${name} ${why}, so that answer is not shown and its question waits again.`, unread });
+  const found = await readJsonDir(folder(root, id), { check: wrong, line: (name, why) => `data/${id}/baseline-answers/${name} ${named(why)}, so that answer is not shown and its question waits again.`, unread });
   // Anything else than exactly `file` is for this computer only, also in a file somebody wrote by hand.
-  return found.map(({ name, value }) => ({ ...value, ...(value.kind === 'answer' && { keep: keepOf(value.keep) }), n: Number.parseInt(name, 10) })).sort((x, y) => x.n - y.n);
+  return found.map(({ name, value }) => ({ ...value, ...(value.words !== undefined && { keep: keepOf(value.keep) }), n: Number.parseInt(name, 10) })).sort((x, y) => x.n - y.n);
 }
 
 /** Line ends, and signs that can't be seen, as one space or nothing: what is saved is what is shown. */
@@ -84,13 +88,18 @@ export async function answerClick({ root, project, body, securityRole, load, now
     const fileOf = (r) => join(dir, `${r.n}.json`);
     if (body.action === 'back') {
       if (replaced?.kind !== 'aside') throw no('that question was not put aside.');
-      await rm(fileOf(replaced), { force: true });
+      // The words written before stay, for the field.
+      const { n: _, compared: __, ...rest } = replaced;
+      if (rest.words) await saveJson(fileOf(replaced), { ...rest, kind: 'kept' });
+      else await rm(fileOf(replaced), { force: true });
       return { message: SAID.back };
     }
     const record = {
       kind: body.action === 'save' ? 'answer' : body.action,
       baseline: list.name, edition, code: item.code, question: item.question.text, day: localDay(now),
       ...(body.action === 'save' && { words: cleanAnswer(body.words, body.keep), keep: keepOf(body.keep) }),
+      // "I don't know" and "Not now" never throw away what was written and not sent.
+      ...(body.action !== 'save' && replaced?.words && { words: replaced.words, keep: replaced.keep }),
       ...(body.action === 'aside' && { compared: list.compared ?? '' }),
     };
     await mkdir(dir, { recursive: true });

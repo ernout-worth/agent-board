@@ -22,9 +22,10 @@ export const stillAside = (record, list) => (list.compared ?? '') <= record.comp
 /**
  * What stands where, for the read file (`model`) and the records on this computer, each with its number `n`.
  * `entries`: every question that waits or has an answer that was not sent, in the order of the file, as { list, item, state }.
- *   'waits' (with `unknown`, the record of "I don't know"), 'answered' (with `answer`) or 'aside' (with `aside`).
+ *   'waits' (with `unknown`, the record of "I don't know", and `kept`, one with words written before), 'answered' (with
+ *   `answer`) or 'aside' (with `aside`).
  *   `earlier`: a question asked again, with { day, months, words } of the answer before.
- * `stray`: answers that were not sent and whose question changed or went away.
+ * `stray`: words that were not sent and whose question changed, went away or was answered by somebody else.
  */
 export function answersOf(model, records = []) {
   const places = model ? inUse(model).flatMap((list) => list.items.map((item) => ({ list, item }))) : [];
@@ -39,18 +40,18 @@ export function answersOf(model, records = []) {
     const record = latest.get(key);
     const waits = waitsFor(item);
     const live = record && !inTheFile(record, item) ? record : null;
-    if (live) used.add(key);
     const entry = { list, item, key };
     if (waits && item.answer) {
       // The words come from the file, or from this computer when they were kept here.
       const own = records.findLast((r) => placeOf(r)?.item === item && inTheFile(r, item));
       entry.earlier = { day: item.answer.day, months: item.term?.months ?? null, words: item.answer.words ?? own?.words ?? '' };
     }
+    if (live && (waits || live.kind === 'answer')) used.add(key);
     if (live?.kind === 'answer') entries.push({ ...entry, state: 'answered', answer: live });
     else if (waits && live?.kind === 'aside' && stillAside(live, list)) entries.push({ ...entry, state: 'aside', aside: live });
-    else if (waits) entries.push({ ...entry, state: 'waits', unknown: live?.kind === 'unknown' ? live : null });
+    else if (waits) entries.push({ ...entry, state: 'waits', unknown: live?.kind === 'unknown' ? live : null, kept: live?.words ? live : null });
   }
-  const stray = [...latest].filter(([key, r]) => r.kind === 'answer' && !used.has(key) && !inTheFile(r, placeOf(r)?.item)).map(([, r]) => r);
+  const stray = [...latest].filter(([key, r]) => r.words && !used.has(key) && !inTheFile(r, placeOf(r)?.item)).map(([, r]) => r);
   return { entries, stray };
 }
 
@@ -72,8 +73,9 @@ const KEEPS = {
  * `error` is why a click was refused, `busy` that a click is on its way.
  */
 export function answerFormHtml(entry, { id, name, draft = null, error = '', busy = false }) {
-  const words = draft?.words ?? entry.answer?.words ?? entry.earlier?.words ?? '';
-  const keep = draft?.keep ?? entry.answer?.keep ?? 'file';
+  const own = entry.answer ?? entry.kept;
+  const words = draft?.words ?? own?.words ?? entry.earlier?.words ?? '';
+  const keep = draft?.keep ?? own?.keep ?? 'file';
   const e = entry.earlier;
   const earlier = e ? `<p class="bq-earlier">You answered this on ${esc(day(e.day))}${e.months ? `, for ${e.months === 1 ? '1 month' : `${e.months} months`}` : ''}. ${e.words ? 'Your answer of then is filled in below. Save it again if it is still right.' : 'The words of then are not here.'}</p>` : '';
   const option = (value) => `<label class="bq-keep-opt${keep === value ? ' on' : ''}"><input type="radio" id="${esc(id)}-keep-${value}" name="${esc(id)}-keep" value="${value}"${keep === value ? ' checked' : ''}><span><strong>${KEEPS[value][0]}</strong>${value === 'file' ? ' <span class="tag">Standard here</span>' : ''}<small>${KEEPS[value][1]}</small></span></label>`;
@@ -107,7 +109,7 @@ export function asideHtml(entries, { open = false, busy = false } = {}) {
 /** Answers whose question changed or went away: they stand apart and are not sent. */
 export function strayAnswersHtml(stray, { open = false } = {}) {
   if (!stray.length) return '';
-  return `<details class="bq-aside" data-fold-id="security:answers-apart"${open ? ' open' : ''}><summary>Answers without a question <span class="count">${stray.length}</span></summary><p>Their question changed or went away, so they are not sent.</p><ul class="bq-list">${stray.map((r) => `<li><strong>${esc(r.question)}</strong> <span class="bq-of">${esc(r.code)} · ${esc(r.baseline)}</span><br>You answered on ${esc(day(r.day))}: “${esc(r.words)}” <span class="bq-of">${KEEPS[keepOf(r.keep)][2]}</span></li>`).join('')}</ul></details>`;
+  return `<details class="bq-aside" data-fold-id="security:answers-apart"${open ? ' open' : ''}><summary>Answers without a question <span class="count">${stray.length}</span></summary><p>Their question changed or went away, so they are not sent.</p><ul class="bq-list">${stray.map((r) => `<li><strong>${esc(r.question)}</strong> <span class="bq-of">${esc(r.code)} · ${esc(r.baseline)}</span><br>${r.kind === 'answer' ? `You answered on ${esc(day(r.day))}` : 'You wrote'}: “${esc(r.words)}” <span class="bq-of">${KEEPS[keepOf(r.keep)][2]}</span></li>`).join('')}</ul></details>`;
 }
 
 /** The line under the questions, which gets the keyboard when no open question is left. Empty before the first answer. */

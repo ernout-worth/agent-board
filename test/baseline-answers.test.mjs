@@ -137,6 +137,48 @@ test('a file that can’t be read gets a line, and its question waits again', as
   assert.equal(await readFile(join(dir, '1.json'), 'utf8'), '{');
 });
 
+test('what is wrong with a file is said without anything that is in it', async (t) => {
+  const b = await board();
+  const dir = join(b.root, 'data', 'shop', 'baseline-answers');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, '1.json'), '{"words": "Zebrapassword" oops');
+  await writeFile(join(dir, '2.json'), 'Quokkasecret is not JSON');
+  const said = [];
+  const unread = [];
+  for (const key of ['log', 'warn', 'error']) t.mock.method(console, key, (...x) => said.push(x.join(' ')));
+  await readBaselineAnswers(b.root, 'shop', unread);
+  await b.click();
+  assert.deepEqual(unread, [1, 2].map((n) => `data/shop/baseline-answers/${n}.json is not valid JSON, so that answer is not shown and its question waits again.`));
+  assert.doesNotMatch(said.join('\n'), /Zebrapassword|Quokkasecret/);
+});
+
+test('"I don’t know" and "Not now" keep the words that were not sent, and "Put back" or "Change" puts them in the field', async () => {
+  const b = await board();
+  const field = async () => answerFormHtml(answersOf(model(b.gh.text), await b.kept()).entries[0], { id: 'bq-1', name: 'Shop' });
+  const filled = async () => {
+    const html = await field();
+    assert.match(html, />The owner\.<\/textarea>/);
+    assert.match(html, /value="here" checked/);
+  };
+  await b.click({ keep: 'here' });
+  await b.click({ action: 'unknown', words: '' });
+  await filled();
+  assert.deepEqual(tallyOf(answersOf(model(b.gh.text), await b.kept())), { waiting: 2, unsent: 0, all: 2 });
+  await b.click({ action: 'aside', words: '' });
+  assert.deepEqual([(await b.kept())[0].kind, (await b.kept())[0].words], ['aside', 'The owner.']);
+  await b.click({ action: 'back' });
+  assert.equal((await b.kept())[0].kind, 'kept');
+  await filled();
+  assert.doesNotMatch(answerStandHtml(answersOf(model(b.gh.text), await b.kept()).entries[0]).side, /didn’t know/);
+  // With the question changed or answered by somebody else, the words still show, apart.
+  for (const text of [file([ITEM('A1'), q('Who may stay?')]), file([ITEM('A1'), q('Who may join?'), a('2026-03-25', 'A colleague.')])]) {
+    const { stray } = answersOf(model(text), await b.kept());
+    assert.match(strayAnswersHtml(stray), /You wrote: “The owner\.”/);
+  }
+  await b.click({ words: 'A new one.' });
+  assert.deepEqual([(await b.kept()).length, (await b.kept())[0].kind], [1, 'answer']);
+});
+
 test('a click is refused without the specialist, for a public repository, an old version or another question, and saves nothing', async () => {
   const refused = async (over, body, said) => {
     const b = await board(TWO, over);
@@ -199,8 +241,8 @@ test('an answer whose question changed or went away stands apart and is put with
     assert.deepEqual(state.stray.map((r) => r.words), ['The owner.'], items.join());
     assert.ok(state.entries.every((e) => e.state === 'waits'));
   }
-  // "I don't know" and "Not now" are no answers: with their question gone they are just gone.
-  assert.deepEqual(answersOf(model(file([ITEM('A1'), q('Who may stay?')])), [rec({ kind: 'unknown' })]).stray, []);
+  // "I don't know" and "Not now" with nothing written are no answers: with their question gone they are just gone.
+  assert.deepEqual(answersOf(model(file([ITEM('A1'), q('Who may stay?')])), [rec({ kind: 'unknown', words: undefined })]).stray, []);
   // One that reached the file is not apart, also when the question is another one by now.
   assert.deepEqual(answersOf(model(file([ITEM('A1'), a('2026-03-20', 'The owner.'), q('Who may stay?')])), [rec()]).stray, []);
 });
