@@ -6,6 +6,9 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseMap } from '../public/map.js';
 import { parseSecurity } from '../public/security.js';
+import { fullName, parseBaselines } from '../public/baselines.js';
+import { counts, dueOf, localDay } from '../public/baselines-again.js';
+import { plain } from './request-issue.mjs';
 import { readJsonDir, saveJson, saveNext } from './store.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ASKS, isWithdrawn, linkedAdr, MAX_REQUEST, RUNNING, TAB_KINDS } from '../public/request.js';
@@ -75,7 +78,7 @@ export function requestsOnPage(requests, prs = [], repo = null, cards = []) {
     const card = state === 'taken' ? carrierOf(r, cards) : null;
     // A pull request that did not carry the answer to a merge is not shown with it.
     const linked = state !== 'taken' && r.pr;
-    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, ...(r.kind === 'check' && { baseline: r.baseline, edition: r.edition, codes: r.codes }), advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 
@@ -117,9 +120,6 @@ function answerFrom({ map, requests, running, body, now }) {
   return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'answer', tab: 'specs', path: asked.file ?? MAP_FILE, ...(map.folder && { folder: true }), version: map.version ?? null, question: asked.item, title, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own, text: picked?.text ?? own, at: now.toISOString(), issue: null, pr: null, status: 'new' };
 }
 
-/** The text of a file of the project, made safe to put in an issue or a message: no HTML, no code marks, and no name that is told. */
-const plain = (s) => String(s).replace(/[<>`]/g, '').replace(/@(?=\w)/g, '@\u200b').replace(/\s+/g, ' ').trim();
-
 const SECURITY_FILE = 'docs/security.md';
 
 /** A click on "Make ticket": the measure is in the threat model as the page showed it, has no ticket, and nobody asked for one already. */
@@ -136,6 +136,37 @@ function ticketFrom({ docs, requests, running, body, now }) {
   const title = `Risk ${risk.number}: ${plain(measure.text)}`.slice(0, 200);
   const text = `Write a ticket for this measure against risk ${risk.number} (“${plain(risk.title)}”): ${plain(measure.text)}`;
   return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'ticket', tab: 'security', path: SECURITY_FILE, version: doc.version, risk: risk.number, measure: measure.text, title, text, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+}
+
+const BASELINES_FILE = 'docs/security-baselines.md';
+
+/**
+ * A click on "Ask to check again": the file is as the page showed it, the baseline counts, and every code is an item of it
+ * that is past its date and that nobody is at. One that isn't, and nothing is asked.
+ */
+function checkFrom({ baselines, requests, running, body, now }) {
+  const no = (why) => new Error(`Nothing was asked: ${why}`);
+  const { version, baseline, edition = null, codes } = body;
+  if (!baselines?.text) throw no('the comparison is not there any more, or could not be read. Read the page again.');
+  if (baselines.version !== version) throw no('the comparison changed since you opened it. Read it again.');
+  const named = parseBaselines(baselines.text).lists.filter((l) => l.name === baseline && l.edition === edition);
+  if (!named.length) throw no('this baseline is not in the comparison any more. Read the page again.');
+  const lists = named.filter(counts);
+  if (lists.length !== 1) throw no(lists.length ? 'this baseline is in the comparison twice. Fix docs/security-baselines.md first.' : 'this baseline does not count, so none of it is checked again.');
+  const [list] = lists;
+  if (!Array.isArray(codes) || !codes.length || new Set(codes).size !== codes.length) throw no('the click named no item. Read the page again.');
+  const today = localDay(now);
+  const asked = new Set(requests.filter((r) => r.kind === 'check' && r.baseline === list.name && r.edition === list.edition && running(r)).flatMap((r) => r.codes));
+  const items = codes.map((code) => {
+    const found = list.items.filter((x) => x.code === code);
+    if (!found.length) throw no(`${code} is not in this baseline any more. Read the page again.`);
+    if (found.length > 1) throw no(`${code} is in this baseline twice. Fix docs/security-baselines.md first.`);
+    if (!dueOf(found[0], today)?.past) throw no(`${code} is not past its date. Read the page again.`);
+    if (asked.has(code)) throw no(`${code} is asked already. Wait until that pull request is merged or closed.`);
+    return { code, name: plain(found[0].name) };
+  });
+  const title = `${plain(fullName(list))}: ${codes.join(', ')}`.slice(0, 200);
+  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'check', tab: 'security', path: BASELINES_FILE, version, baseline: list.name, edition: list.edition, codes, items, title, text: `Check again: ${items.map((x) => `${x.code} ${x.name}`).join('; ')}`, at: now.toISOString(), issue: null, pr: null, status: 'new' };
 }
 
 /** A click on "Ask for a short version": the document is as the page showed it, has none, and nobody is at it already. */
@@ -156,13 +187,15 @@ function shortFrom({ docs, requests, running, body, now }) {
  * `docs` are the tabs of the project as GitHub has them now; `map` is its docs/map.md; `requests` the ones on disk; `prs` the pull requests.
  * A click on a decision in the specs is `{ kind, tab: 'specs', decision, line, text }`; on a document `{ kind, tab, path, version, text }`;
  * an answer to an open question in the specs `{ kind: 'answer', tab: 'specs', question, choice, own }`; a ticket for a measure
- * `{ kind: 'ticket', tab: 'security', risk, measure, version }`.
+ * `{ kind: 'ticket', tab: 'security', risk, measure, version }`; items of a baseline to check again
+ * `{ kind: 'check', tab: 'security', baseline, edition, codes, version }`, with `baselines` the file as GitHub has it now.
  */
-export function requestFrom({ docs = [], map = null, requests = [], prs = [], body = {}, now = new Date() }) {
+export function requestFrom({ docs = [], map = null, baselines = null, requests = [], prs = [], body = {}, now = new Date() }) {
   const { kind, tab, path, version } = body;
   const running = (r) => RUNNING.includes(requestState(r, prs));
   if (kind === 'answer') return answerFrom({ map, requests, running, body, now });
   if (kind === 'ticket') return ticketFrom({ docs, requests, running, body, now });
+  if (kind === 'check') return checkFrom({ baselines, requests, running, body, now });
   if (kind === 'short') return shortFrom({ docs, requests, running, body, now });
   if (!TAB_KINDS[tab]) throw new Error('Open a document on the ADR or Design system tab, or a decision on the Specs tab, first.');
   if (kind === 'withdraw' && tab === 'design') throw new Error('A design rule can be changed or deleted, not withdrawn.');
@@ -228,6 +261,20 @@ export function requestInstructions({ project, request, boardDir }) {
         `File: \`${request.path}\`${link(request.path)}.`,
         ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
         `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. Write the ticket and show it to the user before you place it. This is not the go to place it, and not a go to merge.`,
+      ].join('\n'),
+      after: `node team.mjs request-taken ${project.id} ${request.n}`,
+    };
+  }
+  if (request.kind === 'check') {
+    return {
+      kind: 'request',
+      project: project.id,
+      n: request.n,
+      message: [
+        `The user asked on the agent board to check items of a baseline again. Baseline: ${plain(request.baseline)}${request.edition ? `, ${plain(request.edition)}` : ''}. Items: ${request.codes.join(', ')}.`,
+        `File: \`${request.path}\`${link(request.path)}.`,
+        ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
+        `Start the security specialist for it: \`node team.mjs start security ${project.id} request ${request.n}\`. Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that does exactly this, and for nothing else.`,
       ].join('\n'),
       after: `node team.mjs request-taken ${project.id} ${request.n}`,
     };
@@ -358,18 +405,21 @@ export async function askAbout({ project, body, load, list, save, create, securi
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
   const entry = await load();
   if (entry.error) throw new Refused(entry.error);
-  const { docs = [], prs = [], isPrivate, map = null, mapUnread = null } = entry.data ?? {};
+  const { docs = [], prs = [], isPrivate, map = null, mapUnread = null, baselines = null } = entry.data ?? {};
   // Both kinds of click on the Specs tab are checked against the map: unread is not the same as not there.
   if (body.tab === 'specs' && mapUnread) throw new Refused(mapUnread);
   if (body.kind === 'ticket' && !(securityRole && isPrivate === true)) throw new Refused('A ticket for a measure is only asked for a project with a private repository and the security specialist on.');
+  if (body.kind === 'check' && !securityRole) throw new Refused('Nothing was asked: the security specialist is not on for this project. Switch the role on in the project’s settings, then ask again.');
+  if (body.kind === 'check' && isPrivate !== true) throw new Refused('Nothing was asked: items are only checked again from the board for a project with a private repository.');
   // A decision and the ADR it links to hold each other, so a click on either waits for the other one that is being saved.
-  const key = `${project.id}/${body.tab === 'specs' ? 'adr' : body.tab}/${body.tab === 'adr' || body.tab === 'specs' ? '' : body.path}`;
+  // One check at a time per project, whatever else the click says.
+  const key = body.kind === 'check' ? `${project.id}/check` : `${project.id}/${body.tab === 'specs' ? 'adr' : body.tab}/${body.tab === 'adr' || body.tab === 'specs' ? '' : body.path}`;
   if (asking.has(key)) throw new Refused('Your other request is still being saved. Try again in a moment.');
   asking.add(key);
   try {
     let request;
     try {
-      request = requestFrom({ docs, map, requests: await list(), prs, body });
+      request = requestFrom({ docs, map, baselines, requests: await list(), prs, body });
     } catch (e) {
       throw new Refused(e.message);
     }

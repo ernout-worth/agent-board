@@ -4,6 +4,7 @@
 import { baselineHtml, baselineId, day, editionOf, foldOf, isUnclear, listed, many, markOf, out, outcomesHtml, plain, riskLink, ticketLink } from './baseline-row.js';
 import { trendFoldHtml, trendSideHtml } from './baselines-trend.js';
 import { parseBaselines } from './baselines.js';
+import { againOf, localDay } from './baselines-again.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { measureState } from './security.js';
@@ -13,7 +14,7 @@ import { measureState } from './security.js';
  * for a public repository. `risks` are the attacks of docs/security.md, or null when that file could not be read.
  * `used` are the baselines that count, `items` theirs, and `gaps` every missing thing once, those for the organisation last.
  */
-export function baselinesOf(d, risks) {
+export function baselinesOf(d, risks, now = Date.now()) {
   if (!(d.securityRole && d.privateRepo)) return null;
   const doc = d.baselines ?? null;
   const numbers = risks && risks.map((r) => r.number).filter((n) => n !== null);
@@ -28,7 +29,7 @@ export function baselinesOf(d, risks) {
   const writers = new Set(model?.lists.filter((l) => l.state === 'compared').map((l) => l.by));
   // Only those of the text that is shown: the places in the file would not be the same in another one.
   const trends = doc?.trends && doc.trends.version === doc.version ? doc.trends.lists : [];
-  return { doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks };
+  return { doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks, today: localDay(now) };
 }
 
 /** What is not compared yet, in a sentence for each newer edition and one for the rest. */
@@ -48,6 +49,8 @@ export function baselinesFact(b) {
   const fact = (cls, head, text) => `<li${cls ? ` class="${cls}"` : ''}><b>${head}</b><span>${text} <button type="button" class="link-like" data-goto="security-baselines">Below the attacks</button></span></li>`;
   if (b.doc && !b.model) return fact('unknown', 'Baselines not read', 'The comparison could not be read.');
   if (b.model?.state === 'none' && !b.unreadLines && !b.gaps.length) return '';
+  const past = b.used.reduce((n, l) => n + againOf(l, b.today).past.length, 0);
+  const due = past ? `${past} to check again.` : '';
   const count = (outcome) => b.items.filter((x) => x.outcome === outcome).length;
   const unlooked = count('not looked at');
   const unknown = count(null);
@@ -55,7 +58,7 @@ export function baselinesFact(b) {
     unknown ? `${many(unknown, 'item')} without a readable outcome.` : '',
     b.unreadLines ? `${many(b.unreadLines, 'line')} of the comparison could not be read.` : '',
   ];
-  if (b.model?.state !== 'compared' && !b.gaps.length) return fact('unknown', 'Not compared', ['Not compared with a baseline.', b.model ? waitingText(b) : '', ...unread].filter(Boolean).join(' '));
+  if (b.model?.state !== 'compared' && !b.gaps.length) return fact('unknown', 'Not compared', ['Not compared with a baseline.', b.model ? waitingText(b) : '', ...unread, due].filter(Boolean).join(' '));
   const compared = b.used.filter((l) => l.state === 'compared');
   const dates = [...new Set(compared.map((l) => l.compared).filter(Boolean))].sort();
   const undated = compared.filter((l) => !l.compared).length;
@@ -67,7 +70,7 @@ export function baselinesFact(b) {
     organisation ? `${many(organisation, 'gap')} ${organisation === 1 ? 'is' : 'are'} for the organisation.` : '',
     !b.gaps.length && count('partly') ? `${count('partly')} partly.` : '',
     count('arranged elsewhere') ? `${count('arranged elsewhere')} arranged elsewhere.` : '',
-    waitingText(b), ...unread,
+    waitingText(b), ...unread, due,
   ];
   // Without a gap among what was read or looked at, a number would sound like there is none.
   const partRead = b.unreadLines || unknown;
