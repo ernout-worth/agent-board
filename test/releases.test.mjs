@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { compareArgs, compareReader, readQueryArgs } from '../src/github.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets } from '../src/releases.mjs';
-import { latestHtml, releasesHtml, rowHtml } from '../public/releases.js';
+import { latestHtml, releasesHtml, rowHtml, stuckReleaseHtml } from '../public/releases.js';
 import { autoMergeBlocks } from '../src/actions.mjs';
 import { state, viewsOf } from '../public/shared.js';
 import { demoProject } from './demo.mjs';
@@ -455,4 +455,55 @@ test('the lines "reports" and "takes": capitals, backticks, before and after the
   for (const value of ['0 minutes', '721 minutes', 'half an hour', '']) assert.deepEqual(of(`- takes: ${value}`), [false, 30, false], value);
   // Without a line that counts, the environment is as it was: in code, commented out, or none at all.
   for (const lines of [['- path: p'], ['```', '- reports: deployments', '```'], ['<!--', '- reports: deployments', '-->']]) assert.deepEqual(of(...lines), [undefined, undefined, undefined], lines.join(' '));
+});
+
+// The line about a release that failed or went quiet (AB-316).
+const NOW = new Date(2026, 2, 5, 12).getTime();
+const time = (day, h, m = 0) => new Date(2026, 2, day, h, m).toISOString();
+const reportedEnv = (name, release, { kind = 'sandbox', on = true, error = null, ask = null } = {}) => ({
+  name, kind, rows: [], auto: { on },
+  report: { release: { quiet: false, ...release }, readAt: Date.parse(time(5, 11, 30)), error },
+  ...(ask && { ask: { progress: { stage: ask } } }),
+});
+const failed = (at) => ({ state: 'failed', since: at, lastWord: at });
+const quiet = (at) => ({ state: 'going', since: time(1, 0), lastWord: at, quiet: true });
+const stuck = (...environments) => stuckReleaseHtml({ id: 'demo' }, { environments }, NOW);
+
+test('Home: a release that failed, with the environment, since when and that the project says it', () => {
+  const html = stuck(reportedEnv('sandbox', failed(time(5, 7, 4))));
+  assert.equal(text(html), '<x> Release failedThe release to sandbox failed today at 07:04, the project says. The daily moment stands still.'.replace('<x>', '✕'));
+  assert.match(html, /<span class="tag open">/);
+  assert.match(html, /<a href="#\/demo\/releases">The release to <code>sandbox<\/code><\/a>/);
+});
+
+test('Home: a release that went quiet says since when, dashed, and never that it is there', () => {
+  const html = stuck(reportedEnv('sandbox', quiet(time(5, 7, 1)), { kind: 'test' }));
+  assert.equal(text(html), 'No word since 07:01The release to sandbox: whether it is there is not known. The daily moment stands still.');
+  assert.match(html, /<span class="tag later">/);
+  assert.match(text(stuck(reportedEnv('sandbox', quiet(time(4, 7, 1))))), /^No word since yesterday at 07:01/);
+});
+
+test('Home: with more than one, the newest and how many more', () => {
+  const both = stuck(reportedEnv('a', failed(time(5, 8))), reportedEnv('b', quiet(time(5, 9))));
+  assert.match(text(both), /The release to b: .* And 1 more\.$/);
+  const three = stuck(reportedEnv('a', failed(time(5, 10))), reportedEnv('b', quiet(time(5, 9))), reportedEnv('c', failed(time(5, 8))));
+  assert.match(text(three), /The release to a failed .* And 2 more\.$/);
+});
+
+test('Home: no line when all is well, after one that is done, or once a new one is asked', () => {
+  for (const state of ['done', 'going', 'waiting', 'unknown']) assert.equal(stuck(reportedEnv('a', { state, since: time(5, 8), lastWord: time(5, 8) })), '', state);
+  assert.equal(stuck({ name: 'a', kind: 'sandbox', rows: [], report: { release: null } }, { name: 'b', kind: 'test', rows: [] }), '');
+  for (const ask of ['asked', 'not-begun']) assert.equal(stuck(reportedEnv('a', failed(time(5, 8)), { ask })), '', ask);
+  // A withdrawn ask is no new one.
+  assert.notEqual(stuck(reportedEnv('a', failed(time(5, 8)), { ask: 'withdrawn' })), '');
+  assert.equal(stuckReleaseHtml({ id: 'demo' }, null, NOW), '');
+});
+
+test('Home: with the switch off nothing is said of the daily moment, and production and an unnamed kind get no line', () => {
+  assert.doesNotMatch(stuck(reportedEnv('a', failed(time(5, 8)), { on: false })), /daily moment/);
+  for (const kind of ['production', null]) assert.equal(stuck(reportedEnv('a', failed(time(5, 8)), { kind })), '', String(kind));
+});
+
+test('Home: when the reports could not be read, the line says what was last known and of when', () => {
+  assert.match(text(stuck(reportedEnv('a', failed(time(5, 8)), { error: 'invented' }))), /GitHub could not be read now: this is what was known today at 11:30\./);
 });
