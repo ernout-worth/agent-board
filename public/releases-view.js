@@ -1,5 +1,6 @@
 // The card of one environment on Releases: the latest build that was merged, what is merged and in no build yet, and what you can click through.
 // Text in, text out. It says when something was merged, and never itself that it runs: that stands there only as what the project reports. An address is only a link you click.
+import { baselinesCellHtml } from './baselines-view.js';
 import { esc, safeUrl } from './markdown.js';
 import { markHtml } from './marks.js';
 import { href } from './shared.js';
@@ -124,7 +125,7 @@ function cardHtml(d, env, { branch, unread, folds, ui }) {
   else if (unread) cells = cell('Latest build', `<p>${markHtml('later', 'Not read')} What was merged under <code>${esc(env.path)}</code> is not known.</p>`);
   else if (!env.rows.length) cells = cell('Latest build', `<p class="big">No build yet</p><p>Nothing has been merged under <code>${esc(env.path)}</code> on <code>${esc(branch)}</code> yet.</p>`);
   else if (!newest) cells = cell('Latest build', `<p class="big">${env.more ? 'No build seen' : 'No build yet'}</p><p><button type="button" class="link-like" data-rel-env="${esc(env.name)}">${count(env.rows.length, 'change')} merged</button> under <code>${esc(env.path)}</code>, none of them a build.${env.more ? ' Older commits were not read.' : ''}</p>`);
-  else cells = `${latestCell(d, env, newest, folds, ui)}${pendingCell(d, env, folds)}${clickCell(env, newest)}`;
+  else cells = `${latestCell(d, env, newest, folds, ui)}${baselinesCellHtml(d, env, ui)}${pendingCell(d, env, folds)}${clickCell(env, newest)}`;
   // How far a release is, where the project reports it, above what was merged.
   const fold = `releases/${env.name}/release`;
   const release = releaseBlockHtml(env.report, { now, ticketLink: (t) => ticketLink(d, t), fold: { id: fold, open: Boolean(folds[fold]) } });

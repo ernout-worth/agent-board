@@ -4,6 +4,7 @@ import './no-github.mjs';
 import { adviceOf, productionBuilds } from '../public/baselines-advice.js';
 import { parseBaselines } from '../public/baselines.js';
 import { baselinesFact, baselinesHtml, baselinesOf } from '../public/baselines-view.js';
+import { envCardsHtml } from '../public/releases-view.js';
 import { waitingOf } from '../public/decision.js';
 import { countOf } from '../public/overview.js';
 import { requestBody, requestTitle } from '../src/request-issue.mjs';
@@ -215,4 +216,43 @@ test('the issue names the baselines only, and the lead is told that the click is
   assert.match(requestTitle(request), /^Board request: Ask to compare again · Alpha, version 1/);
   const told = requestInstructions({ project: { id: 'demo', repo: 'example/demo' }, request, boardDir: '/b' });
   assert.match(told.message, /compare with these baselines again: Alpha, version 1; Beta, version 1\.[\s\S]*node team\.mjs start security demo request 1`\. The click is their yes to this job, also when it runs on a stronger model: start it without asking again/);
+});
+
+const card = (over = {}, req = null, environments = null) => {
+  const row = (day) => ({ ...build(day), commit: 'c'.repeat(40), commitUrl: '', builtUrl: '', prs: [], first: true });
+  const envs = environments ?? [env([row('2026-12-28')], { path: 'deploy/production/', what: '', pending: null })];
+  const d = page({ id: 'shop', releases: releases(...envs), ...over });
+  return envCardsHtml(d, { environments: envs, branch: 'main', error: d.releases.error }, { ui: { ago: () => 'then', req, now: NOW } });
+};
+const part = (html) => /<div class="env-cell" id="advice"[\s\S]*?<\/div>/.exec(html)?.[0] ?? '';
+const twoButtons = /data-req="check" data-baselines="[^"]+" data-version="b1"[^>]*>Ask to compare again<\/button>[\s\S]*data-req="aside" data-version="b1"[^>]*>Put aside<\/button>/;
+
+test('Releases says the same on the card of production, quietly, with the same two buttons and a link to Security', () => {
+  const html = part(card({ baselinesJob: { strong: true } }));
+  assert.match(html, /<h3>Security baselines<\/h3><p>Last compared before this build was merged\. A good moment to compare again\. <a href="#\/shop\/security" data-want-spot="security-baselines">See where they stand<\/a>/);
+  assert.match(html, twoButtons);
+  assert.match(html, /It uses tokens and starts only after your click\. It runs on a stronger model and costs more\./);
+  assert.doesNotMatch(html, /released|deployed|\blive\b|running|class="tag waits/i);
+});
+
+test('asked on one screen, the card says so, also when the pull request waits, and it is never amber', () => {
+  for (const [state, words] of [['new', /Asked<\/span> You asked on 31 Dec 2026 to compare again\./], ['taken', /Being compared<\/span> The security specialist is at work\./], ['pr', /Comparison ready<\/span> The new comparison is in a pull request\./]]) {
+    const html = part(card({ requests: [asked(state)] }));
+    assert.match(html, words);
+    assert.doesNotMatch(html, /data-req|class="tag waits/);
+  }
+});
+
+test('compared after the build, put aside or not known: no part, and never on another environment', () => {
+  const row = (day) => ({ ...build(day), commit: 'c'.repeat(40), commitUrl: '', builtUrl: '', prs: [], first: true });
+  const other = (kind, name) => env([row('2026-12-30')], { kind, name, path: `deploy/${name}/`, what: '', pending: null });
+  assert.equal(part(card({}, null, [env([row('2026-08-01')], { path: 'd/', what: '', pending: null })])), '');
+  assert.equal(part(card({ baselinesAside: putAside })), '');
+  assert.equal(part(card({ securityRole: false })), '');
+  assert.equal(part(card({ privateRepo: false })), '');
+  assert.equal(part(card({}, null, [other(null, 'production'), other('test', 'test'), other('sandbox', 'sandbox')])), '');
+  // Two for production: the one with the newest build has it, and only that one.
+  const two = card({}, null, [other('production', 'shop'), env([row('2026-12-28')], { path: 'd/', what: '', pending: null })]);
+  assert.equal(two.split('<h3>Security baselines</h3>').length, 2);
+  assert.match(two, /<code>shop<\/code>[\s\S]*Security baselines[\s\S]*<code>production<\/code>/);
 });

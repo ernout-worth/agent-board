@@ -9,6 +9,7 @@ import { againOf, localDay } from './baselines-again.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { measureState } from './security.js';
+import { href } from './shared.js';
 
 /**
  * What the block and the row of counts are drawn from. Null where there is neither: without the security specialist, or
@@ -151,15 +152,52 @@ const ASKED = {
   pr: ['you', 'Waits for you', 'The new comparison is ready', (r) => `It is in ${r.pr ? (r.pr.url ? out(r.pr.url, `PR #${esc(r.pr.number)}`) : `PR #${esc(r.pr.number)}`) : 'a pull request'}. It counts once you merge it, and then the trend shows what changed.`],
 };
 
+const adviceButton = (version, ui, kind, words, lists, cls = '') => `<button type="button"${cls} data-req="${kind}"${lists ? ` data-baselines="${esc(JSON.stringify(lists.map((l) => ({ name: l.name, edition: l.edition }))))}"` : ''} data-version="${esc(version)}" data-focus="advice"${ui.req?.busy ? ' disabled' : ''}>${words}</button>`;
+
+/** Why the last click under the advice was refused, only in its own project. */
+function refusedHtml(d, ui) {
+  const mine = ['check', 'aside'].includes(ui.req?.kind) && ui.req.focus === 'advice' && (ui.req.project ?? d.id) === d.id;
+  return mine && ui.req.error ? `<span class="refused" role="alert">${esc(ui.req.error)}</span>` : '';
+}
+
+const costs = (d) => (d.baselinesJob?.strong ? ' It runs on a stronger model and costs more.' : '');
+
+/** What the card on Releases says of a running comparison: its mark and its words. Nothing on that screen is amber. */
+const ON_RELEASES = {
+  new: ['turn', 'Asked', (r) => `You asked on ${esc(day(localDay(r.at)))} to compare again.`],
+  taken: ['making', 'Being compared', () => 'The security specialist is at work.'],
+  pr: ['turn', 'Comparison ready', () => 'The new comparison is in a pull request.'],
+};
+
+/**
+ * The quiet part "Security baselines" on the card of the production environment with the newest build (AB-311): the same
+ * advice as on Security, with the same two buttons. Nothing when there is nothing to advise, and it holds no release up.
+ */
+export function baselinesCellHtml(d, env, ui) {
+  if (!d.securityRole || !d.privateRepo || env.kind !== 'production' || !d.baselines?.text) return '';
+  const a = adviceOf({ lists: parseBaselines(d.baselines.text).lists, releases: d.releases, requests: d.requests, putAside: d.baselinesAside });
+  if (a.builds?.on !== env.name) return '';
+  const refused = refusedHtml(d, ui);
+  if (!a.whole && !a.offer.length && !refused) return '';
+  const see = `<a href="${esc(href({ project: d.id, view: 'security' }))}" data-want-spot="security-baselines">See where they stand</a>`;
+  let body = '';
+  if (a.whole) {
+    const [icon, word, said] = ON_RELEASES[a.whole.state];
+    body = `<p>${markHtml(icon, word)} ${said(a.whole)} ${see}</p>`;
+  } else if (a.offer.length) {
+    body = `<p>Last compared before this build was merged. A good moment to compare again. ${see}</p><p class="advice-buttons">${adviceButton(d.baselines.version, ui, 'check', 'Ask to compare again', a.offer, ' class="quiet"')} ${adviceButton(d.baselines.version, ui, 'aside', 'Put aside', null, ' class="quiet"')}</p><p class="muted">It uses tokens and starts only after your click.${costs(d)}</p>`;
+  }
+  return `<div class="env-cell" id="advice" tabindex="-1"><h3>Security baselines</h3>${body}${refused}</div>`;
+}
+
 /**
  * Above the baselines, one advice at a time: a good moment to compare again, where your request stands, or that you put it
  * aside. Nothing starts by itself, and nothing here waits for you except a comparison that is ready.
  */
 function adviceHtml(d, b, ui) {
   const a = b.advice;
-  const button = (kind, words, lists, cls = '') => `<button type="button"${cls} data-req="${kind}"${lists ? ` data-baselines="${esc(JSON.stringify(lists.map((l) => ({ name: l.name, edition: l.edition }))))}"` : ''} data-version="${esc(b.doc.version)}" data-focus="advice"${ui.req?.busy ? ' disabled' : ''}>${words}</button>`;
-  const mine = ['check', 'aside'].includes(ui.req?.kind) && ui.req.focus === 'advice' && (ui.req.project ?? d.id) === d.id;
-  const refused = mine && ui.req.error ? `<span class="refused" role="alert">${esc(ui.req.error)}</span>` : '';
+  const button = (...of) => adviceButton(b.doc.version, ui, ...of);
+  const refused = refusedHtml(d, ui);
   const box = (head, mark, body) => `<div class="advice" id="advice" tabindex="-1"><h3>${head}${mark ? ` ${markHtml(...mark)}` : ''}</h3>${body}${refused}</div>`;
   if (a.whole) {
     const [icon, word, head, said] = ASKED[a.whole.state];
@@ -177,8 +215,7 @@ function adviceHtml(d, b, ui) {
   const along = past ? ` The ${many(past, 'item')} to check again ${past === 1 ? 'comes' : 'come'} along.` : '';
   const busy = a.busy.length ? `<p class="muted">${named(a.busy)} ${a.busy.length === 1 ? 'is' : 'are'} left out: ${a.busy.length === 1 ? 'it is' : 'they are'} in a request that still runs.</p>` : '';
   const closed = a.closed ? '<p class="muted">The pull request for your last request was closed without merging, so nothing changed.</p>' : '';
-  const cost = d.baselinesJob?.strong ? ' It runs on a stronger model and costs more.' : '';
-  return box('A good moment to compare again', null, `<p>A build for production was merged on ${esc(day(a.build))}, after the last comparison of ${of}.${along}</p>${closed}${busy}<p class="advice-buttons">${button('check', 'Ask to compare again', a.offer)} ${button('aside', 'Put aside', null, ' class="quiet"')}</p><p class="muted">A job for the security specialist. It uses tokens and starts only after your click.${cost}</p>`);
+  return box('A good moment to compare again', null, `<p>A build for production was merged on ${esc(day(a.build))}, after the last comparison of ${of}.${along}</p>${closed}${busy}<p class="advice-buttons">${button('check', 'Ask to compare again', a.offer)} ${button('aside', 'Put aside', null, ' class="quiet"')}</p><p class="muted">A job for the security specialist. It uses tokens and starts only after your click.${costs(d)}</p>`);
 }
 
 export function baselinesHtml(d, b, ui) {

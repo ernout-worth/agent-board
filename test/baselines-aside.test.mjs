@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import './no-github.mjs';
-import { asideFile, putAside, readAside } from '../src/baselines-aside.mjs';
+import { asideFile, baselinesJob, putAside, readAside } from '../src/baselines-aside.mjs';
 import { Refused } from '../src/requests.mjs';
+import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const TEXT = '## [Alpha](https://example.test/a), version 1\nCompared: 2026-08-28, by the security specialist.\n\n- A1 [Item](https://example.test/1): covered. Risk 1.\n\n## [Beta](https://example.test/b), version 1\nCompared: 2026-12-12, by the security specialist.\n\n- B1 [Item](https://example.test/2): covered. Risk 1.\n';
@@ -47,4 +49,59 @@ test('without the specialist, for a public repository or another comparison noth
     [{}, { baselines: { version: 'b1', text: '# Security baselines\n\nNone.\n' } }, /no baseline in it was compared/],
   ]) await assert.rejects(click(root, over, data), (e) => e instanceof Refused && words.test(e.message), `${words}`);
   assert.equal(await readAside(root, 'shop'), null);
+});
+
+test('the job of the baselines is stronger only when it has another model of its own', async (t) => {
+  const file = join(await folder(t), 'settings.json');
+  for (const [jobs, strong] of [[{ baselines: { model: 'big' } }, true], [{ baselines: { model: 'small' } }, false], [{}, false], [undefined, false]]) {
+    await writeFile(file, JSON.stringify({ roles: { security: { model: 'small', jobs } } }));
+    assert.deepEqual(await baselinesJob(file), { strong });
+  }
+  assert.deepEqual(await baselinesJob(join(dirname(file), 'none.json')), { strong: false });
+});
+
+test('the real server, with a stand-in gh: "Put aside" from another origin, without the specialist or in public is refused', async (t) => {
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  const root = await mkdtemp(join(tmpdir(), 'aside-server-'));
+  // The server goes before its folder: without the stand-in it would find the real gh.
+  let server;
+  t.after(async () => {
+    server?.kill();
+    await removeTempDir(root);
+  });
+  for (const n of ['server.mjs', 'src', 'public', 'team']) await cp(join(here, n), join(root, n), { recursive: true });
+  await writeFile(join(root, 'package.json'), '{"type":"module"}');
+  const project = (id, roles) => ({ id, name: id, code: `${id.toUpperCase()}X`.slice(0, 4), repo: `example/${id}`, roles });
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [project('shop', ['security']), project('bare', []), project('open', ['security'])] }));
+  await mkdir(join(root, 'bin'));
+  await writeFile(join(root, 'bin', 'gh'), `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const query = args.find((a) => a.startsWith('query=')) ?? '';
+if (args[0] !== 'api' || args[1] !== 'graphql') process.exit(1);
+const isPrivate = !args.join(' ').includes('=open');
+const page = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
+const baselines = { oid: 'b1', byteSize: ${Buffer.byteLength(TEXT)}, isBinary: false, isTruncated: false, text: ${JSON.stringify(TEXT)} };
+const repository = query.includes('pullRequests') ? { isPrivate, pullRequests: page } : query.includes('issues(') ? { isPrivate, issues: page } : { isPrivate, defaultBranchRef: { name: 'main' }, adr: null, design: null, security: null, baselines };
+console.log(JSON.stringify({ data: { repository } }));
+`);
+  await chmod(join(root, 'bin', 'gh'), 0o755);
+  const env = { ...process.env, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+  const started = await startServer({ cwd: root, env });
+  server = started.server;
+  const base = `http://localhost:${started.port}`;
+  const post = (id, headers = {}) => fetch(`${base}/api/projects/${id}/baselines-aside`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...headers }, body: JSON.stringify({ version: 'b1' }) });
+  assert.equal((await post('shop', { origin: 'http://evil.example' })).status, 403);
+  assert.equal((await post('shop', { 'content-type': 'text/plain' })).status, 403);
+  assert.equal(await readAside(root, 'shop'), null);
+  for (const [id, words] of [['bare', /specialist is not on/], ['open', /private repository/]]) {
+    const res = await post(id);
+    assert.equal(res.status, 409);
+    assert.match(await res.text(), words);
+    assert.equal(await readAside(root, id), null);
+  }
+  const res = await post('shop');
+  assert.equal(res.status, 200, await res.clone().text());
+  const page = await (await fetch(`${base}/api/projects/shop`)).json();
+  assert.equal(page.baselinesAside.compared, '2026-12-12');
+  assert.equal(page.baselinesJob.strong, true);
 });

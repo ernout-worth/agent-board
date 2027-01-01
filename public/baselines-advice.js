@@ -30,14 +30,16 @@ function standing(rows) {
 }
 
 /**
- * The days of the builds for production, of every environment with `kind: production`, newest first: { days, more }. `more`
+ * The days of the builds for production, of every environment with `kind: production`, newest first: { days, more, on }.
+ * `on` names the environment with the newest of them. `more`
  * says that GitHub has commits the board did not read. Null when the builds could not be read: then nothing is known.
  */
 export function productionBuilds(releases) {
   if (releases?.error) return null;
   const production = (releases?.environments ?? []).filter((e) => e.kind === 'production');
   if (production.some((e) => e.error)) return null;
-  return { days: production.flatMap((e) => standing(e.rows).map((r) => localDay(r.at))).sort().reverse(), more: production.some((e) => e.more) };
+  const built = production.flatMap((e) => standing(e.rows).map((r) => ({ day: localDay(r.at), on: e.name }))).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  return { days: built.map((x) => x.day), more: production.some((e) => e.more), on: built[0]?.on ?? null };
 }
 
 const covers = (request, list) => request.lists?.some((l) => l.name === list.name && l.edition === list.edition) ?? (request.baseline === list.name && request.edition === list.edition);

@@ -20,6 +20,9 @@ const close = () => {
 async function send({ tab, path, version, decision, line, risk, measure, baseline, edition, codes, baselines, focus }, text) {
   if (draft.busy) return;
   Object.assign(draft, { text, error: null, busy: true });
+  // On Releases the part under the advice can be gone after the click: the keyboard then goes to the card it was on.
+  const cards = () => [...$('view').querySelectorAll?.('.env') ?? []];
+  const onCard = focus === 'advice' ? cards().indexOf($(focus)?.closest?.('.env')) : -1;
   render();
   const said = decision != null ? `req-said-${decision}` : 'req-said';
   // A decision of the map is named by its number and its line; a document by its path and version; a measure by its attack and its words;
@@ -44,7 +47,11 @@ async function send({ tab, path, version, decision, line, risk, measure, baselin
   const card = () => [...$('view').querySelectorAll('.rule strong a')].find((a) => a.getAttribute('href').endsWith(`/${encodeURIComponent(path.split('/').pop())}`));
   // After Send the keyboard goes to the line that says what you asked.
   // Items of a baseline: the keyboard stays on their row, or on the heading above them.
-  if (measure != null || ofBaselines) $(focus)?.focus();
+  const heading = onCard >= 0 && !$(focus) ? cards()[onCard]?.querySelector('h2') : null;
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus();
+  } else if (measure != null || ofBaselines) $(focus)?.focus();
   else if (draft) ($('req-text') ?? $('view').querySelector?.(`[data-req="short"][data-path="${path}"]`))?.focus();
   else ($(said) ?? (path && card()))?.focus();
 }
