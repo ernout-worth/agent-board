@@ -17,7 +17,7 @@ const ALLOWED = [
   ['test/found-report.test.mjs', "rm(join(w.folder('rev'), 'data'), { recursive: true, force: true })", 1, 'the next case starts without the report of the one before'],
   ['test/found-report.test.mjs', 'rm(w.boards, { recursive: true, force: true })', 2, 'the test is about a board without this folder'],
   ['test/map-files.test.mjs', 'rm(folder, { recursive: true })', 1, 'the test is about a map folder that is gone'],
-  ['test/no-github.mjs', 'rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })', 1, 'runs while the process exits, where nothing can be awaited'],
+  ['test/no-github.mjs', 'rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })', 1, 'runs while the process exits, where nothing can be awaited'],
   ['test/own-tickets.test.mjs', "rm(join(b.dir, 'data', 'p', 'own-tickets'), { recursive: true })", 1, 'the test is about a project without this folder'],
   ['test/pause.test.mjs', "rm(join(b.dir, 'data', 'q'), { recursive: true })", 1, 'the next watch of that test must not hand out what the other project asked'],
   ['test/prototype-git.test.mjs', "rm(join(p.dir, 'proto/deeper'), { recursive: true })", 1, 'the test is about a folder removed since the stories'],
