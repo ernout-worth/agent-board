@@ -2,7 +2,7 @@
 // GitHub, and nothing about what is built when GitHub can't be read. Everything here is invented, gh is a stand-in.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFile, chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -44,7 +44,11 @@ async function board(t, { issues = [], prs = [], broken = false, saved = null, g
   const { server, port } = await startServer({ args, cwd: root, env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: join(root, 'no-sessions'), ...more } });
   t.after(() => server.kill());
   const read = async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
-  return Object.assign(read, { fail });
+  const post = async (id, what, body, headers = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/projects/${id}/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}`, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+    return [res.status, await res.text()];
+  };
+  return Object.assign(read, { fail, post, root });
 }
 
 test('the page gets the stories with how far each one is by the tickets, only for a project with a prototype', async (t) => {
@@ -126,4 +130,117 @@ test('the demo brings its own change and starts no Git for it (AB-117)', { skip:
   const { change } = (await read('demo')).prototypeView;
   assert.deepEqual([change.compared, change.branch], [true, 'main']);
   assert.equal(await readFile(join(root, 'git-calls'), 'utf8').then((x) => x.split('\n').filter((line) => /status|diff-tree|--show-prefix/.test(line)).length, () => 0), 0);
+});
+
+const asksIn = (root) => readdir(join(root, 'data', 'shop', 'prototype', 'asks')).catch(() => []);
+const storiesOf = async (read) => (await read('shop')).prototypeView.epics.flatMap((e) => e.stories);
+
+test('a click on "Make a plan" saves one choice, and the page then says "in a plan"', async (t) => {
+  const read = await board(t);
+  assert.deepEqual((await storiesOf(read)).map((s) => [s.id, s.state]), [['P1', 'todo'], ['P2', 'todo']]);
+  assert.deepEqual(await read.post('shop', 'prototype-plan', { stories: ['P2'], version: 1 }), [200, '{"message":"Asked."}']);
+  assert.deepEqual(await asksIn(read.root), ['1.json']);
+  const [, second] = await storiesOf(read);
+  assert.deepEqual([second.state, second.plan.n], ['plan', 1]);
+});
+
+test('a click that no longer holds is refused with a sentence, and saves nothing', async (t) => {
+  const read = await board(t, { issues: [issue(61, { body: '**Prototype:** P1' })] });
+  const no = async (id, body, sentence) => {
+    const [status, text] = await read.post(id, 'prototype-plan', body);
+    assert.equal(status, 409, text);
+    assert.match(text, sentence);
+  };
+  await no('shop', { stories: ['P2'], version: 7 }, /^There is a newer version of the stories\./);
+  await no('shop', { stories: ['P1'], version: 1 }, /^Story P1 is on the board already\.$/);
+  await no('shop', { stories: ['P9'], version: 1 }, /^There is no story P9\.$/);
+  await no('shop', { stories: [], version: 1 }, /^No story is chosen\.$/);
+  await no('shop', { stories: 'P2', version: 1 }, /^The request is not valid\./);
+  await no('shop', { stories: [['P2']], version: 1 }, /^The request is not valid\./);
+  await no('shop', { stories: ['P2'] }, /^The request is not valid\./);
+  await no('plain', { stories: ['P2'], version: 1 }, /^Plain has no prototype\.$/);
+  assert.equal((await read.post('nowhere', 'prototype-plan', { stories: ['P2'], version: 1 }))[0], 404);
+  assert.deepEqual(await asksIn(read.root), []);
+});
+
+test('both routes are for the page of the board only', async (t) => {
+  const read = await board(t);
+  for (const what of ['prototype-plan', 'prototype-left-out']) {
+    const body = { stories: ['P2'], story: 'P2', out: true, version: 1 };
+    assert.equal((await read.post('shop', what, body, { origin: 'http://elsewhere.test' }))[0], 403);
+    assert.equal((await read.post('shop', what, body, { 'content-type': 'text/plain' }))[0], 403);
+  }
+  assert.deepEqual(await readdir(join(read.root, 'data', 'shop', 'prototype')).then((x) => x.sort()), ['stories']);
+});
+
+test('a story is left out and brought back by a click, and the count goes along', async (t) => {
+  const read = await board(t);
+  assert.deepEqual(await read.post('shop', 'prototype-left-out', { story: 'P2', out: true, version: 7 }), [409, 'There is a newer version of the stories. Read them again and choose again.']);
+  assert.deepEqual(await read.post('shop', 'prototype-left-out', { story: 'P2', out: true, version: 1 }), [200, '{"message":"Story P2 is left out."}']);
+  let view = (await read('shop')).prototypeView;
+  assert.deepEqual([view.total, view.leftOut, view.epics.flatMap((e) => e.leftOut).map((s) => s.id)], [1, 1, ['P2']]);
+  // Only true and false: a word would count as true.
+  assert.match((await read.post('shop', 'prototype-left-out', { story: 'P1', out: 'false', version: 1 }))[1], /^The request is not valid\./);
+  assert.deepEqual(await read.post('plain', 'prototype-left-out', { story: 'P2', out: false }), [409, 'Plain has no prototype.']);
+  assert.deepEqual(await read.post('shop', 'prototype-left-out', { story: 'P2', out: false }), [200, '{"message":"Story P2 is back."}']);
+  view = (await read('shop')).prototypeView;
+  assert.deepEqual([view.total, view.leftOut], [2, 0]);
+});
+
+test('GitHub is read again for a click: a ticket made meanwhile refuses it, and GitHub failing saves nothing', async (t) => {
+  const read = await board(t);
+  await read('shop');
+  await read.fail();
+  for (const [what, body] of [['prototype-plan', { stories: ['P2'], version: 1 }], ['prototype-left-out', { story: 'P2', out: true, version: 1 }]]) {
+    const [status, text] = await read.post('shop', what, body);
+    assert.equal(status, 409);
+    assert.match(text, /^GitHub can't be read/);
+  }
+  assert.deepEqual(await readdir(join(read.root, 'data', 'shop', 'prototype')), ['stories']);
+});
+
+test('a ticket of someone else does not count, also not for a click', async (t) => {
+  const read = await board(t, { issues: [issue(61, { body: '**Prototype:** P1', author: { __typename: 'User', login: 'someone-else' } })] });
+  assert.equal((await storiesOf(read))[0].state, 'todo');
+  assert.equal((await read.post('shop', 'prototype-plan', { stories: ['P1'], version: 1 }))[0], 200);
+});
+
+test('a choice that can not be written is said in words of the board', async (t) => {
+  const read = await board(t);
+  await mkdir(join(read.root, 'data', 'shop', 'prototype'), { recursive: true });
+  // A file where the folder of the choices belongs.
+  await writeFile(join(read.root, 'data', 'shop', 'prototype', 'asks'), '');
+  assert.deepEqual(await read.post('shop', 'prototype-plan', { stories: ['P2'], version: 1 }), [409, 'The board could not save it on this computer.']);
+});
+
+test('a broken file of decisions is named, and not written over', async (t) => {
+  const read = await board(t);
+  await mkdir(join(read.root, 'data', 'shop', 'prototype'), { recursive: true });
+  const file = join(read.root, 'data', 'shop', 'prototype', 'decisions.json');
+  await writeFile(file, '{ broken');
+  const data = await read('shop');
+  assert.ok([...data.problems, ...data.notices ?? []].some((line) => /decisions\.json.*no story counts as left out/.test(line)), JSON.stringify(data));
+  assert.equal((await read.post('shop', 'prototype-left-out', { story: 'P2', out: true, version: 1 }))[0], 409);
+  assert.equal(await readFile(file, 'utf8'), '{ broken');
+});
+
+test('the demo takes the same clicks, keeps them in memory and writes nothing', async (t) => {
+  const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: here });
+  t.after(() => server.kill());
+  const url = `http://127.0.0.1:${port}/api/projects/demo`;
+  const view = async () => (await (await fetch(url)).json()).prototypeView;
+  const post = async (what, body) => (await fetch(`${url}/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}` }, body: JSON.stringify(body) })).status;
+  const todo = (await view()).epics.flatMap((e) => e.stories).filter((s) => s.state === 'todo').map((s) => s.id);
+  const [first, second] = todo;
+  const { version } = await view();
+  assert.equal(await post('prototype-plan', { stories: [first], version: version + 1 }), 409);
+  assert.equal(await post('prototype-plan', { stories: [first], version }), 200);
+  assert.equal(await post('prototype-plan', { stories: [first], version }), 409);
+  assert.equal(await post('prototype-left-out', { story: second, out: true, version }), 200);
+  const after = await view();
+  assert.equal(after.epics.flatMap((e) => e.stories).find((s) => s.id === first).state, 'plan');
+  assert.equal(after.leftOut, 1);
+  assert.equal(await post('prototype-left-out', { story: second, out: false }), 200);
+  assert.equal(await post('prototype-left-out', { story: second, out: false }), 409);
+  assert.equal((await view()).leftOut, 0);
 });

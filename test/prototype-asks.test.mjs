@@ -13,7 +13,8 @@ import './no-github.mjs';
 import { readBrief } from '../public/brief.js';
 import { markdown } from '../public/markdown.js';
 import { parseBrief } from '../src/board.mjs';
-import { askDone, askInstructions, askLines, asksDir, dropAsk, makeAsk, newAsks, openStories, readAsks, writeBrief } from '../src/prototype-asks.mjs';
+import { askCommand, askDone, askInstructions, askLines, asksDir, briefsOf, dropAsk, makeAsk, newAsks, openStories, readAsks, writeBrief } from '../src/prototype-asks.mjs';
+import { readBriefs } from '../src/local.mjs';
 import { storiesDir } from '../src/prototype.mjs';
 import { Refused } from '../src/requests.mjs';
 import { startInstructions } from '../src/team.mjs';
@@ -421,7 +422,7 @@ test('`status` and `open` name a choice that waits, `prototype-drop` gives it fr
   }
   await assert.rejects(w.team('prototype-drop', 'demo'), refusedWith(/Use: node team\.mjs prototype-drop <project> <n> \[P12/));
   await assert.rejects(w.team('prototype-brief', 'demo', '1', 'P1'), refusedWith(/Use: node team\.mjs prototype-brief <project> <n>\n/));
-  assert.match(await w.team('prototype-drop', 'demo', '1', 'P2'), /Choice 1 still has P1\./);
+  assert.match(await w.team('prototype-drop', 'demo', '1', 'P2'), /Choice 1 still has P1: /);
   assert.match(await w.team('prototype-drop', 'demo', '1'), /Choice 1 is dropped/);
   assert.doesNotMatch(await w.team('status', 'demo'), /Choice 1 from the prototype/);
 });
@@ -431,4 +432,73 @@ test('`prototype-brief` says when it found no non-negotiables', async (t) => {
   await w.team('prototype-build', 'demo', 'P1');
   assert.match(await w.team('prototype-brief', 'demo', '1'), /It has no non-negotiables: none were found/);
   assert.doesNotMatch(await w.team('prototype-brief', 'demo', '1'), /no non-negotiables/);
+});
+
+const briefsIn = (root) => readBriefs(join(root, 'data', 'demo', 'briefs'));
+const drop = (root, ids) => dropAsk(root, 'demo', 1, ids, { now: new Date('2026-02-01T00:00:00Z') });
+
+test('with every story given free the plan stops: the brief is gone for the board, and the choice says when', async () => {
+  const root = await board();
+  await choose(root, ['P1', 'P2']);
+  await writeBrief(root, project, 1);
+  assert.deepEqual((await briefsIn(root)).map((b) => b.slug), ['from-prototype-1']);
+
+  const ask = await drop(root);
+  assert.deepEqual([ask.status, ask.droppedAt], ['dropped', '2026-02-01T00:00:00.000Z']);
+  assert.deepEqual(await briefsIn(root), []);
+  assert.deepEqual(await briefsOf(root, 'demo'), []);
+  // The file stays, so its number is not given out again and the text can still be read.
+  assert.match(await brief(root, 1), /^Status: dropped$/m);
+  assert.equal((await choose(root, ['P1'])).n, 2);
+});
+
+test('with only some stories given free the brief stays, and says which to leave out', async () => {
+  const root = await board();
+  await choose(root, ['P1', 'P2']);
+  await writeBrief(root, project, 1);
+  await writeFile(join(root, 'data', 'demo', 'briefs', 'from-prototype-1.md'), `${await brief(root, 1)}\nA line of the user.\n`);
+
+  await drop(root, ['P2']);
+  const text = await brief(root, 1);
+  assert.match(text, /^Status: approved$/m);
+  assert.match(text, /A line of the user\.\n\n## Given free\n- Story P2 was given free: leave it out of the plan, also where this brief names it\.\n$/);
+  assert.deepEqual((await briefsIn(root)).map((b) => [b.slug, b.status]), [['from-prototype-1', 'approved']]);
+
+  await drop(root, ['P1']);
+  const after = await brief(root, 1);
+  assert.equal(after.match(/## Given free/g).length, 1);
+  assert.match(after, /A line of the user/);
+  assert.deepEqual(await briefsIn(root), []);
+});
+
+test('a brief with tickets already stays on the board as it is', async () => {
+  const root = await board();
+  await choose(root, ['P1']);
+  await writeBrief(root, project, 1);
+  const file = join(root, 'data', 'demo', 'briefs', 'from-prototype-1.md');
+  const withEpic = (await brief(root, 1)).replace('Epic:', 'Epic: #12');
+  await writeFile(file, withEpic);
+  await drop(root);
+  assert.equal(await brief(root, 1), withEpic);
+});
+
+test('a choice dropped while its brief is written gets no brief on the board', async () => {
+  const root = await board();
+  await choose(root, ['P1']);
+  const done = await writeBrief(root, project, 1, { stories: async () => (await drop(root), usual()) });
+  assert.equal(done.dropped, true);
+  assert.deepEqual(await briefsIn(root), []);
+});
+
+test('a brief of the user with a status "dropped" of their own is not taken off the board', async () => {
+  const root = await board();
+  await addBrief(root, 'own', 'dropped', []);
+  assert.deepEqual((await briefsIn(root)).map((b) => b.slug), ['own']);
+});
+
+test('the lead is told what to tell an architect that is at work', async () => {
+  const root = await board();
+  await choose(root, ['P1', 'P2']);
+  assert.match(await askCommand('prototype-drop', root, project, ['1', 'P2']), /still has P1: the plan goes on for that story\..*leave out P2\./);
+  assert.match(await askCommand('prototype-drop', root, project, ['1']), /no architect starts on it\..*Tell it to stop\./);
 });

@@ -350,3 +350,134 @@ test('what the board compared stays open when it was open, and a branch name is 
   const html = withChange({ ...two, branch: '<b>x' });
   assert.ok(html.includes('branch <code>&lt;b&gt;x</code>') && !html.includes('<b>x'));
 });
+
+const picked = (ids = [], more = {}) => ({ ticks: new Set(ids), asking: false, busy: false, asked: null, refused: null, failed: null, ...more });
+const planned = (more = {}) => story('P5', { state: 'plan', plan: { n: 2, at: '2026-03-04T10:00:00Z' }, ...more });
+const choosable = (more = {}) => view({
+  epics: [
+    epic('Orders', [story('P1', { state: 'built' }), story('P2', { state: 'board', tickets: [ticket(7)] }), story('P4'), story('P6'), planned()]),
+    epic('Stock', [story('P7', { state: null })]),
+  ],
+  gone: [story('P3')], built: 1, total: 6, ...more,
+});
+const ticksIn = (html) => [...html.matchAll(/data-pt-tick="(P\d+)"/g)].map((m) => m[1]);
+
+test('a tick box only where a story can go in a plan, and one for the epic that takes only those', () => {
+  const html = draw(choosable(), {}, { pick: picked() });
+  assert.deepEqual(ticksIn(html), ['P4', 'P6']);
+  assert.equal(html.match(/data-pt-tick-epic=/g).length, 1);
+  assert.match(html, /data-pt-tick-epic="P4 P6" aria-label="All 2 stories of Orders that are not brought over">/);
+  assert.match(html, /data-pt-tick="P4" aria-label="P4 Story P4">/);
+  // Without the tickets nobody knows what can be chosen.
+  assert.doesNotMatch(draw(choosable({ unread: true, built: null }), {}, { pick: picked(['P4']) }), /checkbox|pt-go|data-pt-leave/);
+});
+
+test('ticks are drawn, the epic says all or some of them, and the strip names how many', () => {
+  const some = draw(choosable(), {}, { pick: picked(['P4']) });
+  assert.match(some, /data-pt-tick="P4" aria-label="P4 Story P4" checked>/);
+  assert.match(some, /data-pt-tick-epic="P4 P6"[^>]*data-some class="some">/);
+  assert.match(some, /<strong>1 story ticked<\/strong>[^]*Make a plan for 1 story/);
+  const all = draw(choosable(), {}, { pick: picked(['P4', 'P6']) });
+  assert.match(all, /data-pt-tick-epic="P4 P6" aria-label="[^"]*" checked>/);
+  assert.match(all, /Make a plan for 2 stories/);
+  // A ticked story that meanwhile is on its way is not counted any more.
+  const stale = picked(['P2', 'P4', 'P5']);
+  draw(choosable(), {}, { pick: stale });
+  assert.deepEqual([...stale.ticks], ['P4']);
+  // While GitHub can't be read nothing is forgotten.
+  draw(choosable({ unread: true, built: null }), {}, { pick: stale });
+  assert.deepEqual([...stale.ticks], ['P4']);
+  assert.doesNotMatch(draw(choosable(), {}, { pick: picked(['P2', 'P5']) }), /pt-go/);
+});
+
+test('"In a plan" has its day, and its count in the line, at the epic and in the filter, only while there are such stories', () => {
+  const html = draw(choosable(), {}, { pick: picked() });
+  assert.match(html, /<span class="ref">4 Mar<\/span><span class="tag making">In a plan<\/span>/);
+  assert.match(html, /Nothing yet\. You asked for a plan on 4 Mar, and the architect is writing it\./);
+  assert.match(html, /1 on the board, 1 in a plan, 2 not brought over/);
+  assert.match(html, /1 of 5 built, 1 on the board, 1 in a plan/);
+  assert.match(html, /data-story-show="plan" aria-pressed="false">In a plan <span class="count">1<\/span>/);
+  // In the bar it is still not brought over.
+  assert.match(html, /<i class="b-done" style="flex:1"><\/i><i class="b-busy" style="flex:1"><\/i><i class="b-todo" style="flex:3"><\/i>/);
+  const only = draw(choosable(), {}, { pick: picked(), show: 'plan' });
+  assert.deepEqual([ticksIn(only), only.match(/class="pt-story"/g).length], [[], 1]);
+  // With none left the filter is gone and everything shows again.
+  const none = draw(view(), {}, { show: 'plan' });
+  assert.doesNotMatch(none, /In a plan/);
+  assert.match(none, /data-story-show="all" aria-pressed="true"/);
+});
+
+test('the question, what is said after the yes and after a refusal stand in the place of the strip', () => {
+  const asking = draw(choosable(), { pause: { paused: true } }, { pick: picked(['P4'], { asking: true }) });
+  assert.match(asking, /Make a plan for this story\?[^]*The project is on pause/);
+  assert.doesNotMatch(asking, /class="pt-go"/);
+  const asked = draw(choosable(), {}, { pick: picked([], { asked: 2 }) });
+  assert.match(asked, /Asked\. The architect writes a plan for 2 stories\.[^]*href="#\/shop\/board"/);
+  const refused = draw(choosable(), {}, { pick: picked(['P4', 'P2'], { refused: { reason: 'Story P2 is on the board already.', had: 2 } }) });
+  assert.match(refused, /No plan was asked\.<\/strong> Story P2 is on the board already\.<\/p><p>The other 1 story is still ticked\.<\/p>/);
+  assert.match(refused, /class="pt-go"/);
+});
+
+test('"Leave out" is in a story that is not brought over and nowhere else, and says when it did not work', () => {
+  const html = draw(choosable(), {}, { pick: picked([], { failed: { id: 'P6', text: 'Story P6 is built <already>.' } }) });
+  assert.deepEqual([...html.matchAll(/data-pt-leave="(P\d+)"/g)].map((m) => m[1]), ['P4', 'P6']);
+  assert.match(html, /<strong>Not left out\.<\/strong> Story P6 is built &lt;already&gt;\./);
+});
+
+const without = (more = {}) => {
+  const out = { ...story('P9', { title: 'A <b> thing' }), at: new Date().toISOString() };
+  return view({ epics: [{ ...epic('Orders', [story('P1', { state: 'built' })]), leftOut: [out] }, { ...epic('Stock', []), leftOut: [{ ...out, id: 'P10' }] }], gone: [], built: 1, total: 1, leftOut: 2, ...more });
+};
+
+test('what is left out stands folded under its epic with "Bring back", also when the epic has nothing else', () => {
+  const html = draw(without(), {}, { pick: picked() });
+  assert.match(html, /<summary>Left out 1 · it doesn’t count<\/summary><ul><li><span class="ref">P9<\/span><span>A &lt;b&gt; thing <span class="muted">· you left it out today<\/span><\/span><button [^>]*data-pt-back="P9" aria-label="Bring back P9 A &lt;b&gt; thing">Bring back<\/button>/);
+  assert.match(html, /<h2>Stock<\/h2>[^]*data-pt-back="P10"/);
+  assert.match(html, /0 not brought over, 2 left out/);
+  // An epic with everything left out says so, not "0 of 0 built".
+  assert.match(html, /<h2>Stock<\/h2>[^]*All left out: nothing to count/);
+  assert.doesNotMatch(html, /0 of 0 built/);
+  // Also without GitHub a "Bring back" that fails says why.
+  const failed = picked([], { failed: { id: 'P9', text: 'Not saved.' } });
+  assert.match(draw(without({ unread: true, built: null }), {}, { pick: failed }), /<strong>Not brought back\.<\/strong> Not saved\./);
+  // With a filter on a state they are not among the stories that are asked for.
+  assert.doesNotMatch(draw(without(), {}, { pick: picked(), show: 'built' }), /Left out|Stock/);
+});
+
+test('Home says how many are left out, and every story left out is said in those words', () => {
+  assert.match(prototypeLineHtml(project(without())), /<span class="muted">2 left out<\/span>/);
+  const none = without({ built: 0, total: 0, epics: [{ ...epic('Orders', []), leftOut: [{ ...story('P9'), at: 'x' }] }], leftOut: 1 });
+  assert.match(prototypeLineHtml(project(none)), /<span>Every story is left out<\/span><span class="muted">So there is nothing to count<\/span>/);
+  assert.match(draw(none, {}, { pick: picked() }), /Every story is left out[^]*Left out 1/);
+  assert.doesNotMatch(prototypeLineHtml(project(view())), /left out/);
+});
+
+test('it says that the stories of a plan that stopped are back', () => {
+  const html = draw(choosable({ back: [{ ids: ['P4', 'P6'], at: '2026-03-04T10:00:00Z' }] }), {}, { pick: picked() });
+  assert.match(html, /No plan is made for P4 and P6: they are back since 4 Mar\. You can choose them again\./);
+});
+
+test('why "Leave out" was refused stays with the story that moved on, also when a filter hides it', () => {
+  const failed = (id, back = false) => picked([], { failed: { id, back, text: 'It <moved> on.' } });
+  // P2 is on the board meanwhile and P5 in a plan: no button, and the reason in the story.
+  for (const id of ['P2', 'P5']) {
+    const html = draw(choosable(), {}, { pick: failed(id) });
+    assert.match(html, /<div class="wide"><p id="pt-failed" tabindex="-1" role="alert"><strong>Not left out\.<\/strong> It &lt;moved&gt; on\.<\/p><\/div>/);
+    assert.equal(html.match(/id="pt-failed"/g).length, 1);
+    assert.doesNotMatch(html, new RegExp(`data-pt-leave="${id}"`));
+  }
+  const hidden = draw(choosable(), {}, { pick: failed('P2'), show: 'todo' });
+  assert.match(hidden, /<div class="not-read" id="pt-failed"[^>]*><p><strong>P2 was not left out\.<\/strong> It &lt;moved&gt; on\./);
+  // Brought back elsewhere meanwhile: the row under "Left out" is gone.
+  assert.match(draw(choosable(), {}, { pick: failed('P4', true) }), /Not brought back\./);
+  // With the button still there it stands under it, once.
+  assert.equal(draw(choosable(), {}, { pick: failed('P4') }).match(/id="pt-failed"/g).length, 1);
+  assert.doesNotMatch(draw(choosable(), {}, { pick: picked() }), /pt-failed/);
+});
+
+test('a story with a piece built keeps saying what is missing while it is in a plan', () => {
+  const html = draw(view({ epics: [epic('Orders', [planned({ missing: 'It prints, but shows the prices.' })])], gone: [], built: 0, total: 1 }), {}, { pick: picked() });
+  assert.match(html, /The product has a piece of this already/);
+  assert.match(html, /Still missing: It prints, but shows the prices\.<\/p><p>You asked for a plan on 4 Mar, and the architect is writing it\./);
+  assert.doesNotMatch(html, /Nothing yet/);
+});

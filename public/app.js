@@ -14,6 +14,7 @@ import { pauseButtonHtml, pauseLineHtml, signHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
 import { keepStart, prototypeHtml, storyShown } from './prototype.js';
+import { pickChange, pickClick, pickKey, pickOf } from './prototype-act.js';
 import { storiesHtml } from './stories.js';
 import { drawTests } from './tests-tab.js';
 import { plansHtml } from './team-plans.js';
@@ -44,7 +45,7 @@ function renderSync() {
 }
 
 let viewHtml = '';
-const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: drawTests, board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }), plans: (d, r) => plansHtml(d, r, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
+const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: drawTests, board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id), pick: pickOf(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }), plans: (d, r) => plansHtml(d, r, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
 
 /** Scrolls the row, never the page, until the whole link is in view: a redraw while you read further down leaves you there. */
 function keepInView(row, link) {
@@ -139,6 +140,8 @@ function render() {
     const back = keepPlace($('view'));
     $('view').innerHTML = html;
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
+    // The tick of an epic with only some of its stories ticked: no attribute says that.
+    for (const x of $('view').querySelectorAll('input[data-some]')) x.indeterminate = true;
     back({ moved: navigating });
     design();
     start();
@@ -288,7 +291,10 @@ $('view').addEventListener('click', (e) => {
     $('pt-start')?.focus();
     $('pt-start')?.scrollIntoView();
   }
+  pickClick(e);
 });
+$('view').addEventListener('change', (e) => pickChange(e));
+$('view').addEventListener('keydown', (e) => pickKey(e));
 // A copied line (the commands under /team) is on Home, on Specs and under the tabs after Play.
 for (const id of ['view', 'paused']) {
   $(id).addEventListener('click', async (e) => {
