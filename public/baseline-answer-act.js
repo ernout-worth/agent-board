@@ -66,8 +66,8 @@ async function send(button) {
     if (action === 'save') drafts.delete(key);
     editing.delete(key);
   } catch (e) {
-    const lost = e instanceof TypeError;
-    errors.set(key, `${action === 'save' ? 'Your answer was not saved' : 'That did not work'}: ${lost ? 'the board’s server did not answer.' : e.message.replace(/^Nothing was saved: /, '')}${action === 'save' ? ' What you typed is still here.' : ''}`);
+    // The server says in its own words why nothing was saved.
+    errors.set(key, e instanceof TypeError ? `The board’s server did not answer.${draft ? ' What you typed is still here.' : ''} Try again.` : e.message);
   }
   await load();
   busy = false;
@@ -87,6 +87,8 @@ $('view').addEventListener('click', (e) => {
   if (button.dataset.bq !== 'change') return send(button);
   editing.add(keyOf(button));
   const id = button.id.replace(/-change$/, '-words');
+  // Open also in the page that is drawn now: the note that you opened the row can still be on its way.
+  fold(button.closest('.bq-row').dataset.foldId, true);
   render();
   $(id)?.focus();
 });
