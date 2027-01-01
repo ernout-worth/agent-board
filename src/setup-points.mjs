@@ -152,7 +152,7 @@ export const POINTS = [
     look({ conventions }) {
       if (conventions?.unread) return { unknown: conventions.unread };
       const { modules } = agreementsOf(conventions);
-      if (modules === 'None.') return { none: true };
+      if (modules === 'None.') return { none: true, note: 'docs/conventions.md says that this product has none.' };
       return modules ? { there: true } : {};
     },
   },
@@ -176,7 +176,7 @@ export const POINTS = [
         silent.length && `How a release went is not reported for: ${silent.join(', ')}. Once the project makes a deployment on GitHub for each release, add “- reports: deployments” under each.`,
       ].filter(Boolean).join(' ');
       if (environments.length) return { there: true, ...(note && { note }) };
-      return saysNone(releases) ? { none: true } : {};
+      return saysNone(releases) ? { none: true, note: 'docs/releases.md says that this project has none.' } : {};
     },
   },
 ];

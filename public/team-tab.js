@@ -25,10 +25,10 @@ const SHOWN = 3;
 
 const roleName = (role) => (Object.hasOwn(ROLES, role ?? '') ? ROLES[role] : 'Role not known');
 
-/** A ticket opens on top of Team, a brief on Home and a design on Designs. */
+/** A ticket and a brief open on top of Team, so closing one leaves you at its row (AB-356); a design opens on Designs. */
 const urlOf = (project, item) => {
   if (item.kind === 'design') return href({ project, view: 'designs', item: item.id });
-  return item.kind === 'brief' ? href({ project, view: 'home', item: `brief-${item.id}` }) : href({ project, view: 'team', item: item.id });
+  return href({ project, view: 'team', item: item.kind === 'brief' ? `brief-${item.id}` : item.id });
 };
 const LABELS = { brief: 'Brief', design: 'Design' };
 

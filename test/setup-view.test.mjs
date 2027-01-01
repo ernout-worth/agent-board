@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { waitingOf } from '../public/decision.js';
-import { STANDINGS } from '../src/setup-points.mjs';
+import { POINTS, standing, STANDINGS } from '../src/setup-points.mjs';
 import { waitingPart } from '../src/overview.mjs';
 import { board } from './board-on-fake.mjs';
 import { startServer } from './free-port.mjs';
@@ -260,4 +260,25 @@ test('a refusal stays at its row when a click on another row answers later', asy
   answers.language({ ok: true, json: async () => ({ message: 'Language: later.' }) });
   await new Promise((r) => setTimeout(r, 10));
   assert.match(homeHtml({ ...project([point('security', 'not-set-up')]), id: 'late' }, { project: 'late', view: 'home' }), /Invented refusal\./);
+});
+
+test('under "Not needed" a document that says there are none is named, and one that is not there says nothing', () => {
+  const at = (id, facts, answer) => {
+    const known = POINTS.find((p) => p.id === id);
+    return { id, name: `Name of ${id}`, ...standing({ point: known, real: known.look(facts), answer, reached: 'finished' }), ...(answer && { answer }) };
+  };
+  const li = (p) => setupHtml(project([p])).split(`<li id="setup-${p.id}"`)[1].split('</li>')[0];
+  const none = '# Releases\n\n## Environments\nNone.\n';
+  assert.match(li(at('environments', { releases: none })), /<span class="muted">docs\/releases\.md says that this project has none\.<\/span> <span class="muted">To change this, ask the lead\.<\/span>/);
+  assert.match(li(at('modules', { conventions: '# Conventions\n\n## This project\n- Modules: None.\n' })), /docs\/conventions\.md says that this product has none\.<\/span> <span class="muted">To change this, ask the lead\./);
+  // Without the document only your own "Not needed" stands there.
+  for (const id of ['environments', 'modules']) assert.doesNotMatch(li(at(id, {}, 'no')), /says that|ask the lead|docs\//);
+});
+
+test('a role that is off and "Not needed" says that "Put back" leaves it off, and another point says "Put back"', () => {
+  const html = setupHtml(project([point('tester', 'not-needed', { answer: 'no' }), point('security', 'later', { answer: 'later' }), point('language', 'not-needed', { answer: 'no' })]));
+  const back = (id) => /data-setup-do="open"[^>]*>([^<]*)<span class="visually-hidden">: ([^<]*)</.exec(html.split(`<li id="setup-${id}"`)[1].split('</li>')[0]).slice(1);
+  assert.deepEqual(back('tester'), ['Put back, still off', 'Name of tester']);
+  assert.deepEqual(back('security'), ['Put back', 'Name of security']);
+  assert.deepEqual(back('language'), ['Put back', 'Name of language']);
 });
