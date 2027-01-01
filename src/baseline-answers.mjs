@@ -126,7 +126,7 @@ export async function answerClick({ root, project, body, securityRole, load, now
       return { message: SAID.put };
     }
     // It waits, or it has an answer that was not sent and can still be changed.
-    if (!unwritten && !answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
+    if (!(unwritten && body.action === 'save') && !answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
     const latest = records.filter((r) => keyOf(r) === key).at(-1);
     // One that is in the file stays; the new one comes next to it.
     const replaced = latest && !heldByFile(latest, item) ? latest : null;
@@ -175,7 +175,7 @@ const sending = new Set();
 
 /**
  * "Send": `body` is { version, lines }, what was on the screen. Nothing of it is sent: the lines are made again here, and one
- * that differs refuses the click. `load` reads the project on GitHub again, `askPrivate` asks right before the first thing goes
+ * that differs refuses the click. `load` gives the last reading, with the privacy asked anew, `askPrivate` asks right before the first thing goes
  * there whether the repository is private, and only `true` goes on. A clear "public" sets every answer that was not sent to
  * stay here. `list` gives the requests, `create` makes the issue and `save` keeps the request.
  */
@@ -205,7 +205,7 @@ export async function sendClick({ root, project, body, securityRole, load, askPr
     }
     if (isPrivate === false) {
       for (const record of records) if (record.keep === 'file') await store.replace(record.n, withoutNumber({ ...record, keep: 'here' }));
-      throw no(`The repository of ${project.name} is public now, so everyone could read your answers. They stay on this computer.`.replace(/^T/, 't'));
+      throw no(`the repository of ${project.name} is public now, so everyone could read your answers. They stay on this computer.`);
     }
     if (privateOnly(isPrivate, 'request')) throw no('GitHub did not say whether the repository is private. Try again in a moment.');
 

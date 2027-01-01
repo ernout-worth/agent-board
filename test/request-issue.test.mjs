@@ -239,4 +239,5 @@ test('of answers about a baseline the issue and the lead get baselines and codes
   assert.doesNotMatch(said, /Quibblefish|Who may join|<b>|@someone/);
   assert.match(said, /A1/);
   assert.match(said, /start security p request 3/);
+  assert.match(requestBody({ repo: 'o/r', request }), /put answers to questions about a baseline[^]*\n- List b #\u200b4 [^\n]*someone, 2025: A1\n[^]*blob\/HEAD\/docs\/security-baselines\.md/);
 });

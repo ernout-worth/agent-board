@@ -19,9 +19,10 @@ export function baselineQuestionsHtml(b, ui, project) {
   const sent = b.sent ?? null;
   const bq = ui.bq ?? {};
   // "Answer again": an answered item whose words are gone gets its form back.
-  const again = inUse(b.model).flatMap((list) => list.items.filter((item) => item.bq && bq.again?.has(item.bq.key)).map((item) => ({ list, item, key: item.bq.key, state: 'waits' })))
+  const again = inUse(b.model).flatMap((list) => list.items.filter((item) => item.bq && bq.again?.has(item.bq.key)).map((item) => ({ list, item, key: item.bq.key, state: 'waits', again: true })))
     .filter((e) => !entries.some((x) => x.key === e.key));
-  if (!entries.length && !again.length && !stray.length && !sentLineHtml(sent)) return '';
+  // A click that was refused is said here, so the part stands then too.
+  if (!entries.length && !again.length && !stray.length && !sentLineHtml(sent) && !bq.error) return '';
   const running = RUNNING.includes(sent?.state);
   if (bq.preview && b.send?.length && !running) {
     return sendPreviewHtml({ lines: b.send, entries, open: b.questions.length }, { name: project, version: b.doc.version, error: bq.error, busy: bq.busy });

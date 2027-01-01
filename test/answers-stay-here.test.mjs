@@ -88,6 +88,9 @@ test('a word that stays here reaches nothing, and one for the file only the requ
   };
   await writeFile(join(b.dir, 'data', 'p', 'requests', '3.json'), JSON.stringify({ n: 3, kind: 'check', tab: 'security', status: 'new', path: 'docs/security-baselines.md', title: 'Invented', text: 'Invented', at: '2026-03-20T12:00:00Z' }));
   assert.match(await refused('3'), /There is no request with answers 3/);
+  const dropped = join(b.dir, 'data', 'p', 'requests', '1.json');
+  await writeFile(dropped, JSON.stringify({ ...JSON.parse(await readFile(dropped, 'utf8')), status: 'dropped' }));
+  assert.match(await refused('1'), /There is no request with answers 1/);
   await b.fake.set({ isPrivate: false });
   assert.match(await refused('2'), /GitHub does not say that the repository of .* is private/);
   await writeFile(own, written);

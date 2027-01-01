@@ -302,7 +302,7 @@ async function main() {
     const path = 'docs/security-baselines.md';
     // Puts the answer lines of one request in the file, so nobody types them over (AB-349).
     if (rest[2] === 'answers') {
-      const request = (await readRequests(here, project.id)).find((r) => r.n === Number(rest[3]) && r.kind === 'baseline-answers');
+      const request = (await readRequests(here, project.id)).find((r) => r.n === Number(rest[3]) && r.kind === 'baseline-answers' && r.status !== 'dropped');
       if (!request || !file) throw new Error(`There is no request with answers ${rest[3] ?? ''} for ${project.name}. Use: node team.mjs baselines ${project.id} <file> answers <number>`);
       // Hours can pass after the click, so GitHub is asked again.
       const { isPrivate } = await readYours(project);

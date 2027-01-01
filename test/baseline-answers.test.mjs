@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { answeredLineHtml, answerFormHtml, answersOf, answerStandHtml, asideHtml, keepOf, keyOf, markKept, strayAnswersHtml, tallyOf } from '../public/baseline-questions-tab.js';
 import { parseBaselines, withAnswers } from '../public/baselines.js';
+import { baselineQuestionsHtml } from '../public/baseline-questions.js';
+import { baselinesOf } from '../public/baselines-view.js';
+import { baselineUnsentOf } from '../public/decision.js';
 import { MAX_REQUEST } from '../public/request.js';
 import { answerClick, cleanAnswer, linesOut, linesToSend, readBaselineAnswers, sendClick } from '../src/baseline-answers.mjs';
 import { looksSecret } from '../src/post-check.mjs';
@@ -577,6 +580,54 @@ test('a request with answers starts the security specialist only, and only while
   const go = (role, status) => () => startInstructions({ role, project: { id: 'shop', name: 'Shop', roles: ['security'] }, target: {}, settings, boardDir: '/board', request: { n: 1, kind: 'baseline-answers', status, path: 'docs/security-baselines.md', lines: [], title: 'A1' } });
   assert.throws(go('architect', 'new'), /goes to the security specialist/);
   assert.throws(go('security', 'done'), /nobody starts on it/);
+});
+
+test('under "Answer again" only an answer can be saved', async () => {
+  const b = await board(file([ITEM('A1'), q('Who may join?'), a('2026-03-01')]));
+  for (const action of ['unknown', 'aside']) await assert.rejects(b.click({ action }), /does not wait for you/);
+  assert.deepEqual(await b.kept(), []);
+  await b.click({ words: 'Again.' });
+  assert.equal((await b.kept()).length, 1);
+});
+
+test('a refused click is said when no question is left to show it at', () => {
+  const doc = { text: file([ITEM('A1'), q('Who may join?'), a('2026-03-01')]), version: 'b1' };
+  const b = baselinesOf({ securityRole: true, privateRepo: true, baselines: doc, baselineAnswers: [], releases: null, requests: [] }, []);
+  assert.equal(baselineQuestionsHtml(b, { bq: {} }, 'Shop'), '');
+  assert.match(baselineQuestionsHtml(b, { bq: { error: 'Nothing was saved: invented reason.' } }, 'Shop'), /role="alert">Nothing was saved: invented reason\./);
+});
+
+test('while earlier answers are on their way, Home asks for no "I’m done"', () => {
+  const d = (requests) => ({ securityRole: true, privateRepo: true, baselines: { text: TWO, version: 'b1' }, baselineAnswers: [rec({})], requests });
+  assert.equal(baselineUnsentOf(d([])), 1);
+  assert.equal(baselineUnsentOf(d([{ kind: 'baseline-answers', state: 'pr' }])), 0);
+  assert.equal(baselineUnsentOf(d([{ kind: 'baseline-answers', state: 'closed' }])), 1);
+});
+
+test('an answer given again on the day of the one in the file counts as yours, and is not also set apart', async () => {
+  const b = await board(file([ITEM('A1'), q('Who may join?'), a('2026-03-20')]));
+  await b.click({ words: 'Again.' });
+  const { entries, stray } = answersOf(model(b.gh.text), await b.kept());
+  assert.deepEqual([entries.map((e) => e.state), stray], [['answered'], []]);
+});
+
+test('an issue that can’t be made and a request that can’t be saved are said, and each leaves nothing half done', async () => {
+  const b = await answeredBoth();
+  const go = (create, save) => sendClick({
+    root: b.root, project, securityRole: true, askPrivate: async () => true, list: async () => [], create, save,
+    load: async () => ({ data: { isPrivate: true, baselines: { text: b.gh.text, version: 'b1' } } }),
+    body: { version: 'b1', lines: linesToSend(model(b.gh.text), records) },
+  });
+  const records = await b.kept();
+  await assert.rejects(go(async () => { throw new Error('GitHub said no.'); }, () => assert.fail('nothing to save')), /^Error: Nothing was sent: GitHub said no\./);
+  await assert.rejects(go(async () => ({ number: 7 }), async () => { throw new Error('disk'); }), /issue #7 was made on GitHub, but the request could not be saved/);
+});
+
+test('while earlier answers are on their way, the line under the questions has no "I’m done"', () => {
+  const state = answersOf(model(TWO), [rec({})]);
+  assert.match(answeredLineHtml(state), /id="bq-done"/);
+  assert.match(answeredLineHtml(state, { running: true }), /still on their way/);
+  assert.doesNotMatch(answeredLineHtml(state, { running: true }), /bq-done/);
 });
 
 test('the lines land under their own questions, and nothing else in the file changes', () => {

@@ -1,6 +1,8 @@
 // Epic: Vragen bij een baseline beantwoorden op het bord
 // AB-349: answer two questions, see what goes out, and send, with the keyboard only. The demo goes the route without GitHub.
 import { expect, test } from './test.mjs';
+import { keyOf } from '../public/baseline-questions-tab.js';
+import { inUse, parseBaselines } from '../public/baselines.js';
 import { startDemo } from '../test/ports.mjs';
 
 let server;
@@ -68,4 +70,32 @@ test('the project whose repository became public sends nothing, and says why', a
   // Every answer stays here now, and what would go says so.
   await expect(block.locator('.bq-line')).toContainText('The answer is not in this file.');
   await expect(block.locator('.bq-sent')).toHaveCount(0);
+});
+
+test('"Answer again", for words that are gone, opens the question at its field', async ({ page }) => {
+  // The demo merges nothing, so the board's answer is changed here: one item is answered, and its words were sent from here.
+  await page.route('**/api/projects/demo', async (route) => {
+    const data = await (await route.fetch()).json();
+    const list = inUse(parseBaselines(data.baselines.text)).find((l) => l.items.some((x) => x.question));
+    const item = list.items.find((x) => x.question);
+    const lines = data.baselines.text.split('\n');
+    lines.splice(item.question.line, 0, '  <!-- Answered by the user, 2026-01-02. The answer is not in this file. -->');
+    data.baselines.text = lines.join('\n');
+    data.baselineAnswers = [];
+    data.baselineSentBefore = [keyOf({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text })];
+    await route.fulfill({ json: data });
+  });
+  await page.goto(`${base}/#/demo/security`);
+  const again = page.getByRole('button', { name: 'Answer again', includeHidden: true });
+  await expect(again).toHaveCount(1);
+  await again.evaluate((el) => {
+    for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  });
+  await again.press('Enter');
+  const block = page.locator('#baseline-questions');
+  await expect(block.locator('textarea:focus')).toHaveCount(1);
+  // The first waiting question stands open too, so look in the row that has the field.
+  const row = block.locator('.bq-row', { has: page.locator('textarea:focus') });
+  await expect(row.getByRole('button', { name: 'Save answer' })).toHaveCount(1);
+  await expect(row.getByRole('button', { name: 'Not now' })).toHaveCount(0);
 });

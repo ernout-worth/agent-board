@@ -114,8 +114,8 @@ export function answerFormHtml(entry, { id, name, draft = null, error = '', busy
   return `${earlier}<div class="own"><label for="${esc(id)}-words">Your own answer</label><textarea id="${esc(id)}-words" rows="3" maxlength="${MAX_REQUEST}">${esc(words)}</textarea><p class="hint">One or two sentences are enough. No passwords or keys, and no names of people.</p></div>
     <fieldset class="bq-keep"><legend>Where does this answer stay?</legend><div class="bq-keep-opts">${option('file')}${option('here')}</div><p class="hint">Standard for ${esc(name)} is the file, because its repository is private. You choose it again for every answer.</p></fieldset>
     ${error ? `<p class="notice" role="alert">${esc(error)}</p>` : ''}
-    <div class="bq-acts">${button('save', 'Save answer')}${button('unknown', 'I don’t know', true)}${button('aside', 'Not now', true)}</div>
-    <p class="hint">“I don’t know” leaves the question here, so you can ask a colleague. “Not now” puts it aside until the next comparison, and Home stops counting it.</p>`;
+    <div class="bq-acts">${button('save', 'Save answer')}${entry.again ? '' : `${button('unknown', 'I don’t know', true)}${button('aside', 'Not now', true)}`}</div>
+    ${entry.again ? '' : '<p class="hint">“I don’t know” leaves the question here, so you can ask a colleague. “Not now” puts it aside until the next comparison, and Home stops counting it.</p>'}`;
 }
 
 /** In the folded line of a question: what was answered, and at the side where it stands. */

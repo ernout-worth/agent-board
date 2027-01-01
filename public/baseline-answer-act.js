@@ -59,6 +59,9 @@ async function send(button) {
   const project = state.data.id;
   if (draft) drafts.set(key, draft);
   errors.delete(key);
+  // What was refused or shown before "I'm done" is over once you work on a question again.
+  refused.delete(project);
+  preview.delete(project);
   busy = true;
   render();
   let sent = false;
@@ -136,25 +139,32 @@ const CLICKS = {
     preview.delete(state.data.id);
     editing.add(key);
     render();
-    const row = rows().find((x) => x.querySelector('[data-bq-q]')?.dataset.bqQ === id);
-    if (!row) return;
-    fold(row.dataset.foldId, true);
-    row.open = true;
-    row.querySelector('textarea')?.focus();
+    openQuestion(id);
   },
   keep: (button) => move(button, 'here'),
   file: (button) => move(button, 'file'),
   async put(button) {
     const id = button.id;
     await post('baseline-answer', { action: 'put', ...named(button) });
-    $(id)?.focus();
+    // After it went well the button is gone, and the answer stands with the ones to send.
+    ($(id) ?? $('baseline-answered') ?? $('baseline-questions'))?.focus();
   },
   again(button) {
+    const id = box(button).dataset.bqQ;
     again.add(keyOf(button));
     render();
-    $('baseline-questions')?.focus();
+    openQuestion(id);
   },
 };
+
+/** Opens the row of a question, by its key, and goes to its field. */
+function openQuestion(id) {
+  const row = rows().find((x) => x.querySelector('[data-bq-q]')?.dataset.bqQ === id);
+  if (!row) return;
+  fold(row.dataset.foldId, true);
+  row.open = true;
+  row.querySelector('textarea')?.focus();
+}
 
 /** The question a button is at, as the server wants it named. */
 function named(button) {
