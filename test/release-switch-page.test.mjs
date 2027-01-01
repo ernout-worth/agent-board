@@ -59,7 +59,7 @@ test('picture 6: the board turned it off, with the reason and "OK"', () => {
   const h = html({ says: 'outside' });
   assert.match(text(h), /Release by itself was turned off: its file was changed outside the board\. Turn it on again if you want it\. OK/);
   assert.match(h, /data-rs="ok"/);
-  for (const why of ['production', 'unknown', 'around', 'unfollowable']) assert.match(html({ why }), /Release by itself was turned off: [^<]+<\/p><p><button[^>]*data-rs="ok"/, why);
+  for (const why of ['production', 'unknown', 'around', 'unclear', 'nopath', 'unfollowable']) assert.match(html({ why }), /Release by itself was turned off: [^<]+<\/p><p><button[^>]*data-rs="ok"/, why);
   for (const says of ['record', 'unread']) assert.match(html({ says }), /role="alert"/, says);
 });
 
@@ -73,7 +73,7 @@ test('the other cards of sketch 1: never for production, kind not known, and why
   assert.match(text(html({ show: 'unknown' })), /Kind not known\. docs\/releases\.md does not say what kind of environment this is, so it counts as production: no switch\. Is it only for testing\? Ask the lead to write that down there\./);
   assert.match(text(html({ show: 'around', with: 'winkel' })), /No switch\. The path of this environment is the same as, inside or around that of winkel/);
   assert.match(text(html({ show: 'unfollowable' })), /names no path and no reports for it/);
-  for (const show of ['never', 'unknown', 'around', 'unfollowable']) assert.doesNotMatch(html({ show }), /data-rs="switch"/, show);
+  for (const show of ['never', 'unknown', 'around', 'nopath', 'unfollowable']) assert.doesNotMatch(html({ show }), /data-rs="switch"/, show);
   assert.equal(html({ show: null }), '', 'a project with only production sees nothing new');
 });
 

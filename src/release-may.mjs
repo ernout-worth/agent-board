@@ -80,6 +80,7 @@ export async function mayReleaseNow({ project, environment, n, pr = null, board,
   }
   // A click on Pause or on the switch while GitHub was being read counts.
   const again = await board(environment);
-  if (!again?.on || again.ask?.n !== n || again.ask.withdrawn || again.ask.unproven) return no('the board said something else after GitHub was read');
+  // Off and on again: the ask is from before this switch-on, also while the board has not withdrawn it yet.
+  if (!again?.on || again.ask?.n !== n || again.ask.withdrawn || again.ask.unproven || Date.parse(again.ask.at) < Date.parse(again.since)) return no('the board said something else after GitHub was read');
   return { yes: true, ...go };
 }

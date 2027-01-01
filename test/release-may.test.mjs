@@ -57,7 +57,7 @@ test('every doubt is a no', async () => {
     [{ fails: 'readPull', pr: 7 }, /GitHub could not be read/],
     [{ pr: 7, prs: { files: ['env/sandbox/app', 'README.md'] } }, /README\.md/],
   ];
-  for (const after of [null, { ...said, on: false }, { ...said, ask: { ...ask, n: 4 } }, { ...said, ask: { ...ask, withdrawn: iso(0) } }, { ...said, ask: { ...ask, unproven: true } }]) no.push([{ after }, /something else after GitHub/]);
+  for (const after of [null, { ...said, on: false }, { ...said, ask: { ...ask, n: 4 } }, { ...said, ask: { ...ask, withdrawn: iso(0) } }, { ...said, ask: { ...ask, unproven: true } }, { ...said, since: iso(-1) }]) no.push([{ after }, /something else after GitHub/]);
   // The document no longer says `reports`: an ask that was followed by deployments can’t be followed any more.
   const unreported = { ...doc, text: text.replace('  - reports: deployments\n', '') };
   no.push([{ read: { doc: unreported }, got: { doc: unreported } }, /can’t say how far/]);
