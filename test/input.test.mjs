@@ -730,8 +730,11 @@ test('every point from a test stands under one of the three filters, and their n
   for (const [id, kind, word] of [['t1', 'bug', 'Bug'], ['t2', 'idea', 'Improvement'], ['t3', 'feedback', 'Question']]) {
     assert.ok(open(kind).includes(id), `${word} under ${kind}`);
     assert.equal(tagOf(html(kind), id), word);
-    // A filter that hides it says so.
-    assert.match(html(kind === 'bug' ? 'idea' : 'bug'), new RegExp(`This filter hides[^\n]*“Point ${id}”|hides \\d+ reports`));
+  }
+  // The line about what a filter hides goes by the same rule: it names the points that stand under the other two.
+  for (const [kind, hidden] of [['bug', ['t2', 't3']], ['idea', ['t1', 't3']], ['feedback', ['t1', 't2']]]) {
+    const line = /<p class="hides">[\s\S]*?<\/p>/.exec(page({ kind }, { ...f, items: f.items.filter((x) => x.point) }))[0];
+    assert.deepEqual([...line.matchAll(/“Point (\w+)”/g)].map((m) => m[1]), hidden, kind);
   }
 });
 
@@ -749,6 +752,7 @@ test('Tests names the model of a report as the board does, and says nothing for 
   assert.doesNotMatch(facts('claude-sonnet-5-6'), /claude-/);
   // A name that is no code stays as it was written.
   assert.match(facts('Sonnet'), /<\/a> · Sonnet · Chrome/);
+  assert.match(facts('claude-3-5-sonnet-20241022'), /<\/a> · claude-3-5-sonnet-20241022 · Chrome/);
   assert.match(facts(undefined), /<\/a> · Chrome/);
   assert.doesNotMatch(facts(undefined), /Unknown model/);
 });

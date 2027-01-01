@@ -94,7 +94,7 @@ const yourSteps = (d, r) => {
 /** One report: first what did not work, then what did, then what was not tested. `head`: the latest, with its counts and builds. */
 function reportHtml(d, r, folds, head = null) {
   const commit = r.commit && (d.repo ? `<a href="${esc(`https://github.com/${d.repo}/commit/${r.commit}`)}" target="_blank" rel="noopener"><code>${esc(r.commit.slice(0, 7))}</code></a>` : `<code>${esc(r.commit.slice(0, 7))}</code>`);
-  const facts = [esc(moment(r.at)), commit && `commit ${commit}`, esc((/claude-/.test(r.model) ? modelName(r.model) : r.model) ?? ''), esc(r.browser ?? '')].filter(Boolean).join(' · ');
+  const facts = [esc(moment(r.at)), commit && `commit ${commit}`, esc((/claude-[a-z]+-\d/.test(r.model) ? modelName(r.model) : r.model) ?? ''), esc(r.browser ?? '')].filter(Boolean).join(' · ');
   const subject = subjectHtml(d, r);
   const found = r.findings && [...r.findings].sort((a, b) => rank(a) - rank(b));
   const runs = r.runs?.map((x) => `<li><code>${esc(x.command ?? 'a command')}</code> ${x.passed ?? '?'} passed, ${x.failed ? `<strong>${x.failed} failed</strong>` : `${x.failed ?? '?'} failed`}</li>`).join('');
