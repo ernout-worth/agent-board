@@ -978,7 +978,7 @@ export function demoProject() {
       run('two', quiet.project.id, 'GH-2', 'local_seeds', { state: 'waits', askedAt: at(5) }),
       run('three', SHOP.id, 'DEMO-18', 'local_demo18', { state: 'waits', askedAt: at(4) }),
     ];
-    return { runs: runs.filter((r) => r.project !== paused), unread: [], names: { [SHOP.id]: SHOP.name, [quiet.project.id]: quiet.project.name }, max: 1, busy: 0, processors: 8 };
+    return { runs: runs.filter((r) => r.project !== paused), unread: [], names: { [SHOP.id]: SHOP.name, [quiet.project.id]: quiet.project.name }, max: 1 };
   };
   const demo = {
     project: SHOP,

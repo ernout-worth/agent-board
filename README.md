@@ -490,10 +490,10 @@ node <the board's folder>/team.mjs turn <project> <ticket> -- npm test
 
 The command starts when it is its turn, with low priority and without a shell (on Windows `npm` and `npx` are run by Node). Its output and exit code are those of the command; the queue's own lines go to the error output.
 
-- **One queue for the whole computer.** `testRuns` in `team/settings.json` says how many heavy runs may go at once: 2, or 1 for a computer that can't take more. One always may; the next begins only while the load is below the number of processor cores. Without a load (Windows) it stays at one.
+- **One queue for the whole computer.** `testRuns` in `team/settings.json` says how many heavy runs may go at once: 2, or 1 for a computer that can't take more. One always may, at once; the next begins only when at least a quarter of the processor time was free over the last 30 to 60 seconds, measured since the newest run began, the same on macOS, Linux and Windows.
 - **The projects take turns.** Next is the first run of the project whose last heavy run began longest ago, or that had none yet. Within a project, who came first goes first.
 - **A new run replaces the one that waits** with the same project, folder and command. The old one ends with exit code 76 and has tested nothing. A run that goes on is left alone.
-- **`--light`** (before the `--`) is for a run that is long but uses little: it has a place of its own and holds nobody up. While a heavy run goes on and the load is above twice the number of processor cores, it waits, never longer than ten minutes for that.
+- **`--light`** (before the `--`) is for a run that is long but uses little: it has a place of its own and holds nobody up. While a heavy run goes on it first measures for half a minute, and waits on while less than one in twenty of the processor time was free, never longer than ten minutes for that.
 - **Disk:** with less than 4 GB free no run begins.
 - **Pause:** no run of a project on pause begins. Who waits stops with exit code 75, nothing is tested, and the run is noted for after Play.
 - **The board knows each run:** waiting, going on, ended (with the exit code) or cut off, in `data/<project>/test-runs/`. `status` says how many wait, per project too, which go on and which is next. A run whose program is gone counts as cut off and its place is free again. Lines that are over are cleared up after a day.

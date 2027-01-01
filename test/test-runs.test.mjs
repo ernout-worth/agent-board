@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readLocal, readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
-import { bornSoon, commandOf, expectedOrder, locked, mayBegin, MIN_FREE, pageQueue, PAUSED_EXIT, queueOnPage, readQueue, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { bornSoon, commandOf, expectedOrder, locked, lookAt, mayBegin, meter, MIN_FREE, pageQueue, PAUSED_EXIT, queueOnPage, readQueue, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -41,14 +41,15 @@ const HELD_OPEN = "setTimeout(()=>process.exit(1),60000);const f=require('node:f
 /** A queue in a folder of its own, on a computer the test decides about. */
 async function queue(t) {
   const root = await temp(t);
-  const at = { load: 0, free: MIN_FREE, save: undefined, later: 0 };
+  // `part` is the part of the processors that is free, `free` what is free on the disk.
+  const at = { part: 1, free: MIN_FREE, save: undefined, later: 0 };
   const running = [];
   const start = (name, { project = 'p', command, ...more } = {}) => {
     const signals = new EventEmitter();
     const said = [];
     const done = takeTurn({
       root, project: { id: project, name: `Invented ${project}` }, ticket: name, command: command ?? [process.execPath, '-e', HELD_OPEN, root, name], cwd: root,
-      say: (line) => said.push(line), every: 20, stdio: 'ignore', signals, deps: { loadNow: () => at.load, processors: 4, freeNow: async () => at.free, save: at.save, timeNow: () => Date.now() + at.later }, ...more,
+      say: (line) => said.push(line), every: 20, stdio: 'ignore', signals, deps: { processorsFree: { look: () => {}, free: () => at.part }, freeNow: async () => at.free, save: at.save, timeNow: () => Date.now() + at.later }, ...more,
     });
     const run = { name, done, said, signals };
     running.push(run);
@@ -77,15 +78,15 @@ async function queue(t) {
   return { root, at, start, began, end, records, record, waits, starts, still, pause };
 }
 
-test('with a busy computer heavy runs go one after the other, with room next to each other, and a third waits', async (t) => {
+test('with a full computer heavy runs go one after the other, with room next to each other, and a third waits', async (t) => {
   const q = await queue(t);
-  q.at.load = 4; // as many as the processors: no room
+  q.at.part = 0.2; // less than a quarter: no room
   const one = q.start('one', { max: 2 });
   await q.starts('one');
   const two = q.start('two', { max: 2 });
   await q.waits('two');
   await q.still('two');
-  q.at.load = 3.9;
+  q.at.part = 0.3;
   await q.starts('two');
   const three = q.start('three', { max: 2 });
   await q.waits('three');
@@ -99,29 +100,143 @@ test('with a busy computer heavy runs go one after the other, with room next to 
 
 test('a light run does not wait for a heavy one, and has one place of its own', async (t) => {
   const q = await queue(t);
-  q.at.load = 8; // twice the processors: not above
+  q.at.part = 0.05; // one in twenty: not less
   q.start('heavy');
   await q.starts('heavy');
   q.start('light', { light: true });
   await q.starts('light');
   q.start('second-light', { light: true, max: 3 });
   await q.waits('second-light');
-  q.at.load = 0;
+  q.at.part = 1;
   await q.still('second-light');
   await q.end('light');
   await q.starts('second-light');
 });
 
-test('where the system gives no load one run goes at a time', () => {
+test('a second heavy run begins when at least a quarter was free, and not without a measurement (AB-350)', () => {
   const runs = [{ name: 'a', state: 'goes' }, { name: 'b', state: 'waits' }];
-  const ask = (busy) => mayBegin({ runs, me: { name: 'b', light: false }, max: 3, busy, processors: 8 });
+  const ask = (part, more = {}) => mayBegin({ runs, me: { name: 'b', light: false }, max: 2, free: () => part, ...more });
+  assert.equal(ask(0.249), false);
+  assert.equal(ask(0.25), true);
   assert.equal(ask(null), false);
-  assert.equal(ask(0), true);
+  assert.equal(ask(1, { max: 1 }), false, 'the most runs are going');
+  assert.equal(ask(0, { runs: [{ name: 'b', state: 'waits' }] }), true, 'the first run begins at once, however full the computer is');
+});
+
+/** Looks of an invented computer with 4 processors: one at each of `seconds`, with `part` of the time free all along. */
+const looksAt = (seconds, part = 0.5, processors = 4) => {
+  const see = seconds.map((second) => ({ at: second * 1000, processors, total: second * 1000 * processors, idle: second * 1000 * processors * part }));
+  const made = meter(() => see.shift());
+  for (const _ of seconds) made.look();
+  return made;
+};
+
+test('the free part is measured over the last 30 to 60 seconds (AB-350)', () => {
+  assert.equal(looksAt([0, 10, 20]).free(), null, 'too short');
+  assert.equal(looksAt([0, 10, 20, 30]).free(), 0.5);
+  // An ordinary minute and a half: full at first, then nearly all free. Only the last minute counts.
+  let second = 0;
+  const made = meter(() => {
+    const idle = Math.max(0, second - 30) * 4000;
+    return { at: second * 1000, processors: 4, total: second * 4000, idle };
+  });
+  for (; second <= 90; second += 10) made.look();
+  assert.equal(made.free(), 1);
+});
+
+test('after a clock that went back, a sleep or other processors the measurement starts again (AB-350)', () => {
+  const after = (next, processors = 4) => {
+    const see = [0, 10, 20, 30, 40, 50, ...next].map((second) => ({ at: second * 1000, processors: second === next[0] ? processors : 4, total: second * 4000, idle: second * 2000 }));
+    const made = meter(() => see.shift());
+    for (let i = see.length; i > 0; i--) made.look();
+    return made.free();
+  };
+  assert.equal(after([60]), 0.5);
+  assert.equal(after([45]), null, 'the clock went back');
+  assert.equal(after([71]), null, 'nothing looked for more than 20 seconds');
+  assert.equal(after([650]), null, 'a sleep of ten minutes');
+  assert.equal(after([60], 8), null, 'another number of processors');
+  // Set back a little between two looks: more processor time than fits in what the clock says.
+  const see = [{ at: 0, total: 0 }, { at: 15_000, total: 60_000 }, { at: 30_000, total: 200_000 }].map((look) => ({ ...look, processors: 4, idle: 0 }));
+  const made = meter(() => see.shift());
+  for (let i = 0; i < 3; i++) made.look();
+  assert.equal(made.free(), null);
+});
+
+test('a look adds up the times of all processors, and what was nothing of it (AB-350)', () => {
+  const times = (user, nice, sys, idle, irq) => ({ times: { user, nice, sys, idle, irq } });
+  assert.deepEqual(lookAt([times(1, 2, 3, 4, 5), times(10, 20, 30, 40, 50)], 7), { at: 7, processors: 2, idle: 44, total: 165 });
+});
+
+test('two that wait don’t both begin on one measurement: it must be made after the newest run began (AB-350)', () => {
+  const made = looksAt([0, 10, 20, 30, 40]);
+  const began = (second) => ({ name: 'a', state: 'goes', since: new Date(second * 1000).toISOString() });
+  const ask = (other, of = made) => mayBegin({ runs: [other, { name: 'b', state: 'waits' }], me: { name: 'b', light: false }, max: 3, free: of.free, now: 70_000 });
+  assert.equal(ask(began(0)), true);
+  assert.equal(ask(began(11)), false, 'less than 30 seconds of looks after it');
+  assert.equal(ask(began(41)), false, 'no look after it');
+  // A run that is over by now took its share of that time too.
+  const over = [began(0), { ...began(11), name: 'c', state: 'ended' }, { name: 'b', state: 'waits' }];
+  assert.equal(mayBegin({ runs: over, me: { name: 'b', light: false }, max: 3, free: made.free, now: 70_000 }), false);
+  assert.equal(ask(began(11), looksAt([10, 20, 30, 40, 50])), true);
+  // A time far ahead is from a clock that was changed: it holds nobody up.
+  assert.equal(ask(began(1000)), true);
+});
+
+test('a light run next to a heavy one waits until it has measured, and while less than one in twenty was free (AB-350)', () => {
+  const runs = [{ name: 'a', state: 'goes' }, { name: 'l', state: 'waits', light: true, askedAt: new Date(0).toISOString() }];
+  const ask = (part, now = 60_000) => mayBegin({ runs, me: { name: 'l', light: true }, max: 2, free: () => part, now });
+  assert.equal(ask(0.049), false);
+  assert.equal(ask(0.05), true);
+  assert.equal(ask(null), false, 'not measured yet');
+  assert.equal(ask(0, 10 * 60_000), true, 'never longer than ten minutes');
+});
+
+test('a run that waits looks at the processors itself, and begins when it has measured long enough (AB-350)', async (t) => {
+  const q = await queue(t);
+  const from = Date.now();
+  let looks = 0;
+  const own = () => {
+    // Ten invented seconds between two looks, half of it free.
+    const made = meter(() => ({ at: from + ++looks * 10_000, processors: 4, total: looks * 40_000, idle: looks * 20_000 }));
+    return { processorsFree: made, freeNow: async () => MIN_FREE, timeNow: () => from + looks * 10_000 };
+  };
+  q.start('one', { max: 2 });
+  await q.starts('one');
+  const two = q.start('two', { max: 2, deps: own() });
+  await q.starts('two');
+  assert.ok(looks >= 4, `${looks} looks`);
+  await q.end('one');
+  await q.end('two');
+  assert.equal(await two.done, 0);
+});
+
+test('a light run on a full computer is held back, though it has measured nothing yet when it starts (AB-350)', async (t) => {
+  const q = await queue(t);
+  q.start('heavy');
+  await q.starts('heavy');
+  const from = Date.now();
+  let looks = 0;
+  // Nothing free, and ten invented seconds between two looks.
+  const made = meter(() => ({ at: from + ++looks * 10_000, processors: 4, total: looks * 40_000, idle: 0 }));
+  q.start('light', { light: true, deps: { processorsFree: made, freeNow: async () => MIN_FREE } });
+  await q.waits('light');
+  await until(() => looks >= 6, 'it has measured');
+  await q.still('light');
+});
+
+test('the page looks at the processors each time it asks for the queue (AB-350)', async (t) => {
+  const root = await temp(t);
+  let looks = 0;
+  const made = meter(() => ({ at: ++looks * 15_000, processors: 4, total: looks * 60_000, idle: looks * 45_000 }));
+  let queue;
+  for (let i = 0; i < 3; i++) queue = await pageQueue(root, [], { meter: made });
+  assert.equal(queue.free(), 0.75);
 });
 
 test('of two that wait it is the turn of who came first, also when nothing goes on', () => {
   const runs = [{ name: 'a', state: 'waits' }, { name: 'b', state: 'waits' }];
-  const ask = (name) => mayBegin({ runs, me: { name, light: false }, max: 3, busy: 0, processors: 8 });
+  const ask = (name) => mayBegin({ runs, me: { name, light: false }, max: 3, free: () => 1 });
   assert.equal(ask('b'), false);
   assert.equal(ask('a'), true);
 });
@@ -129,7 +244,7 @@ test('of two that wait it is the turn of who came first, also when nothing goes 
 test('a pause that comes while the turn is being taken still holds the run back', async (t) => {
   const q = await queue(t);
   // The free space is asked after the first look at the pause and before the run begins.
-  const deps = { loadNow: () => 0, freeNow: async () => (await q.pause('p'), MIN_FREE) };
+  const deps = { processorsFree: { look: () => {}, free: () => 1 }, freeNow: async () => (await q.pause('p'), MIN_FREE) };
   // Ends by itself, so a run that did begin fails this test instead of hanging it.
   const command = [process.execPath, '-e', "require('node:fs').writeFileSync(process.argv[1],'')", join(q.root, 'A-1.began')];
   assert.equal(await q.start('A-1', { deps, command }).done, PAUSED_EXIT);
@@ -138,7 +253,7 @@ test('a pause that comes while the turn is being taken still holds the run back'
 
 test('on pause a waiting run ends with 75 without starting, and is noted; another project goes on and a run that goes finishes', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.part = 0;
   const first = q.start('first');
   await q.starts('first');
   const waiting = q.start('waiting', { session: 'local_one' });
@@ -175,7 +290,7 @@ async function left(root, name, more) {
 
 test('a place held by a program that is gone is taken over, also one with the same number or from before a restart', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.part = 0;
   await left(q.root, 'dead', { pid: await gone() });
   await left(q.root, 'number-again', { pid: process.pid, born: 'another time' });
   await left(q.root, 'before-restart', { pid: process.pid, askedAt: '2001-01-01T00:00:00Z' });
@@ -234,7 +349,7 @@ test('who was slow to see that the holder is gone steps back when others have go
 
 test('who came first goes first, also when a waiting run in between is stopped', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.part = 0;
   q.start('a');
   await q.starts('a');
   const b = q.start('b');
@@ -257,7 +372,7 @@ test('who came first goes first, also when a waiting run in between is stopped',
 
 test('what is written down: waiting, going on, ended and stopped, with the ticket and the commit', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.part = 0;
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Invented', '-c', 'user.email=invented@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: q.root, env: { ...process.env, GIT_CONFIG_GLOBAL: join(q.root, 'no-config') } }).toString().trim();
   git('init', '-q');
   git('commit', '-q', '--allow-empty', '-m', 'invented');
@@ -379,7 +494,7 @@ test('a lock that can’t be written free again is removed, and what was decided
 test('a run that is stopped just as its turn comes starts nothing', async (t) => {
   const q = await queue(t);
   const signals = new EventEmitter();
-  const deps = { loadNow: () => 0, freeNow: async () => (signals.emit('SIGTERM', 'SIGTERM'), MIN_FREE) };
+  const deps = { processorsFree: { look: () => {}, free: () => 1 }, freeNow: async () => (signals.emit('SIGTERM', 'SIGTERM'), MIN_FREE) };
   // A program that is not there would give 127 if it were started.
   assert.equal(await q.start('A-1', { command: [q.root + "/no-such-program"], signals, deps }).done, 143);
 });
@@ -406,7 +521,7 @@ test('on Windows npm and npx are run by Node, since only a shell can start their
 
 test('after five waiting runs of one project, the one of another project is next; the rest keep their order', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.part = 0;
   q.start('p0');
   await q.starts('p0');
   const names = ['p1', 'p2', 'p3', 'p4', 'p5'];
@@ -431,7 +546,7 @@ test('after five waiting runs of one project, the one of another project is next
 
 /** Invented records, asked in the order given. */
 const asked = (...list) => list.map((r, i) => ({ name: `r${i}`, same: 'x', state: 'waits', askedAt: new Date(2026, 0, 1, 0, i).toISOString(), ...r }));
-const whoBegins = (runs, more = {}) => runs.filter((r) => r.state === 'waits' && mayBegin({ runs, me: { name: r.name, light: Boolean(r.light) }, max: 1, busy: 0, processors: 4, ...more })).map((r) => r.name);
+const whoBegins = (runs, more = {}) => runs.filter((r) => r.state === 'waits' && mayBegin({ runs, me: { name: r.name, light: Boolean(r.light) }, max: 1, free: () => 1, ...more })).map((r) => r.name);
 
 test('the turn is for the project whose last heavy run began longest ago, or that had none', () => {
   const ran = (project, since, more) => ({ project, state: 'ended', since, ...more });
@@ -466,7 +581,7 @@ test('a newer run waits for a run of before this ticket that asked first, and le
 
 test('the same command asked again in the same folder replaces the one that waits, which ends without testing', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.part = 0;
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Invented', '-c', 'user.email=invented@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: q.root, env: { ...process.env, GIT_CONFIG_GLOBAL: join(q.root, 'no-config') } });
   git('init', '-q');
   git('commit', '-q', '--allow-empty', '-m', 'first');
@@ -517,7 +632,7 @@ test('what is written down tells another folder and another command apart', asyn
 
 test('a newer run of the same command that has begun already replaces the one that waits', async (t) => {
   const q = await queue(t);
-  q.at.load = 8;
+  q.at.part = 0.05;
   q.start('hold');
   await q.starts('hold');
   const old = q.start('A-1');
@@ -527,9 +642,9 @@ test('a newer run of the same command that has begun already replaces the one th
   assert.equal(await old.done, REPLACED_EXIT);
 });
 
-test('a light run next to a heavy one waits while the load is above twice the processors, ten minutes at most', async (t) => {
+test('a light run next to a heavy one waits while next to nothing is free, ten minutes at most', async (t) => {
   const q = await queue(t);
-  q.at.load = 8.1;
+  q.at.part = 0.04;
   q.start('heavy');
   await q.starts('heavy');
   q.start('light', { light: true });
@@ -541,9 +656,9 @@ test('a light run next to a heavy one waits while the load is above twice the pr
   await q.starts('light');
 });
 
-test('without a heavy run that goes on a light run begins, however high the load is', async (t) => {
+test('without a heavy run that goes on a light run begins, however full the computer is', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.part = 0;
   q.start('light', { light: true });
   await q.starts('light');
 });
@@ -706,13 +821,13 @@ test('the queue for the page counts per project, lists those going on first and 
   assert.deepEqual(queueOnPage({ runs: [] }, { project: 'a' }), { going: 0, waiting: 0, per: [], list: [], busy: false, unread: false });
 });
 
-test('the page says the computer is busy only when a place is free and the load holds a run back', () => {
+test('the page says the computer is busy only when a place is free and too little was free to fill it', () => {
   const run = (name, state, light = false) => ({ name, project: 'p', ticket: name, state, light, same: name, askedAt: new Date().toISOString(), ...(state === 'goes' && { since: new Date().toISOString() }) });
-  const held = (runs, more) => queueOnPage({ runs, max: 2, busy: 9, processors: 4, ...more }, { project: 'p' }).busy;
+  const held = (runs, { part = 0, ...more } = {}) => queueOnPage({ runs, max: 2, free: () => part, ...more }, { project: 'p' }).busy;
   assert.equal(held([run('a', 'goes'), run('b', 'waits')]), true);
-  assert.equal(held([run('a', 'goes'), run('b', 'waits')], { busy: 1 }), false);
+  assert.equal(held([run('a', 'goes'), run('b', 'waits')], { part: 0.5 }), false);
   assert.equal(held([run('a', 'goes'), run('b', 'waits')], { max: 1 }), false, 'no place is free');
-  assert.equal(held([run('a', 'goes'), run('b', 'waits')], { busy: null }), false, 'the load is not known');
+  assert.equal(held([run('a', 'goes'), run('b', 'waits')], { part: null }), false, 'nothing is measured');
   assert.equal(held([run('b', 'waits')]), false, 'it begins at once');
   assert.equal(held([run('a', 'goes'), run('l', 'waits', true)]), true);
   assert.equal(held([run('a', 'goes'), run('l', 'goes', true), run('m', 'waits', true)]), false);
