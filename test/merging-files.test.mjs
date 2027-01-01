@@ -112,8 +112,8 @@ test('merging on GitHub is called in two places only: the step without a click, 
   const names = {};
   const asks = [];
   for (const file of files) {
-    // Without the comments, which may name them.
-    const code = (await readFile(new URL(file, root), 'utf8')).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    // Without the lines that are comment, which may name them. Line by line: a text such as 'answers/*' opens no comment.
+    const code = (await readFile(new URL(file, root), 'utf8')).replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, '');
     const count = code.match(/\bmergePr\b/g)?.length;
     if (count) names[file] = count;
     if (/['"]pr['"],\s*['"]merge['"]|mergePullRequest|enablePullRequestAutoMerge|\/merge['"`]/.test(code)) asks.push(file);
