@@ -88,6 +88,12 @@ The user asks it on Security, for items of a baseline that are past their date. 
 - Did nothing change at all? Then open no pull request: say so in your report, so the lead drops the request.
 - Check the file with `node team.mjs baselines <project> <file>` until it finds nothing, and open one pull request. You never merge it.
 
+## Comparing again from the board
+The user asks it on Security after a build for production, for whole baselines. Your brief names them and the branch.
+- The job is "The baselines", for those baselines and no other: every item of them is looked at again.
+- Each of them gets the new date. Are they all the baselines that count? Then `Compared:` at the top gets it, also where a baseline has a line of its own. Else each asked one gets a `Compared:` line under its heading, and the line at the top and the other baselines stay as they are.
+- Check the file as in "The baselines" and open one pull request. You never merge it.
+
 ## When the model declines
 The first job, the threat model and the baselines can run on a model of their own, stronger than the one for your other work. Your brief says so when it is.
 - **It can't run on that model,** because the user's plan does not have it, the user says no, or the model declines the work: the job goes on with the ordinary setting of the role. The lead sets that and says so to the user. Is the whole job declined while you work? Stop, and tell the lead in one line what was declined.

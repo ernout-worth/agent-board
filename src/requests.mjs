@@ -73,20 +73,24 @@ export function carrierOf(request, cards = []) {
 export function requestsOnPage(requests, prs = [], repo = null, cards = []) {
   // An item of a baseline goes with its latest request. A later one that was merged or dropped is not on the page, and an
   // older one must not speak in its place.
+  // The same for a request for whole baselines: only the latest of those speaks.
   const codesLeft = (r) => {
-    const later = new Set(requests.filter((x) => x.kind === 'check' && x.n > r.n && x.baseline === r.baseline && x.edition === r.edition).flatMap((x) => x.codes));
-    return r.codes.filter((code) => !later.has(code));
+    const later = requests.filter((x) => x.kind === 'check' && x.n > r.n);
+    if (later.some((x) => holds(x, { name: r.baseline, edition: r.edition }) && x.lists)) return [];
+    const asked = new Set(later.filter((x) => !x.lists && x.baseline === r.baseline && x.edition === r.edition).flatMap((x) => x.codes));
+    return r.codes.filter((code) => !asked.has(code));
   };
   return requests.flatMap((r) => {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
-    const codes = r.kind === 'check' ? codesLeft(r) : null;
+    const codes = r.kind === 'check' && !r.lists ? codesLeft(r) : null;
     if (codes && !codes.length) return [];
+    if (r.lists && requests.some((x) => x.lists && x.n > r.n)) return [];
     const pr = prs.find((p) => p.number === r.pr);
     const card = state === 'taken' ? carrierOf(r, cards) : null;
     // A pull request that did not carry the answer to a merge is not shown with it.
     const linked = state !== 'taken' && r.pr;
-    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, ...(codes && { baseline: r.baseline, edition: r.edition, codes }), advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, ...(codes && { baseline: r.baseline, edition: r.edition, codes }), ...(r.lists && { lists: r.lists }), advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 
@@ -148,23 +152,57 @@ function ticketFrom({ docs, requests, running, body, now }) {
 
 const BASELINES_FILE = 'docs/security-baselines.md';
 
+/** Does this request to check hold this baseline, whole or some of its items? */
+const holds = (request, list) => request.lists?.some((l) => l.name === list.name && l.edition === list.edition) ?? (request.baseline === list.name && request.edition === list.edition);
+
+/** The baselines of the file, when it is as the page showed it. `no` makes the refusal. */
+function listsShown(baselines, version, no) {
+  if (!baselines?.text) throw no('the comparison is not there any more, or could not be read. Read the page again.');
+  if (baselines.version !== version) throw no('the comparison changed since you opened it. Read it again.');
+  return parseBaselines(baselines.text).lists;
+}
+
+/** The one baseline of that name and edition that counts. */
+function oneList(lists, name, edition, no) {
+  const named = lists.filter((l) => l.name === name && l.edition === edition);
+  if (!named.length) throw no('this baseline is not in the comparison any more. Read the page again.');
+  const counting = named.filter(counts);
+  if (counting.length !== 1) throw no(counting.length ? 'this baseline is in the comparison twice. Fix docs/security-baselines.md first.' : 'this baseline does not count, so none of it is checked again.');
+  return counting[0];
+}
+
+const nothingAsked = (why) => new Error(`Nothing was asked: ${why}`);
+
+/**
+ * A click on "Ask to compare again": whole baselines, each named by its name and edition. Refused as a check of items, and
+ * for a baseline that a running request holds.
+ */
+function wholeFrom({ baselines, requests, running, body, now }) {
+  const no = nothingAsked;
+  const all = listsShown(baselines, body.version, no);
+  const named = body.baselines;
+  if (!Array.isArray(named) || !named.length || new Set(named.map((x) => JSON.stringify([x?.name, x?.edition ?? null]))).size !== named.length) throw no('the click named no baseline. Read the page again.');
+  const lists = named.map((x) => {
+    const list = oneList(all, x?.name, x?.edition ?? null, no);
+    if (requests.some((r) => r.kind === 'check' && holds(r, list) && running(r))) throw no(`${plain(fullName(list))} is in a request already. Wait until its pull request is merged or closed.`);
+    return { name: list.name, edition: list.edition, title: plain(fullName(list)) };
+  });
+  const title = lists.map((l) => l.title).join('; ').slice(0, 200);
+  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'check', tab: 'security', path: BASELINES_FILE, version: body.version, lists, title, text: `Compare again: ${lists.map((l) => l.title).join('; ')}`, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+}
+
 /**
  * A click on "Ask to check again": the file is as the page showed it, the baseline counts, and every code is an item of it
  * that is past its date and that nobody is at. One that isn't, and nothing is asked.
  */
 function checkFrom({ baselines, requests, running, body, now }) {
-  const no = (why) => new Error(`Nothing was asked: ${why}`);
+  const no = nothingAsked;
   const { version, baseline, edition = null, codes } = body;
-  if (!baselines?.text) throw no('the comparison is not there any more, or could not be read. Read the page again.');
-  if (baselines.version !== version) throw no('the comparison changed since you opened it. Read it again.');
-  const named = parseBaselines(baselines.text).lists.filter((l) => l.name === baseline && l.edition === edition);
-  if (!named.length) throw no('this baseline is not in the comparison any more. Read the page again.');
-  const lists = named.filter(counts);
-  if (lists.length !== 1) throw no(lists.length ? 'this baseline is in the comparison twice. Fix docs/security-baselines.md first.' : 'this baseline does not count, so none of it is checked again.');
-  const [list] = lists;
+  const list = oneList(listsShown(baselines, version, no), baseline, edition, no);
   if (!Array.isArray(codes) || !codes.length || new Set(codes).size !== codes.length) throw no('the click named no item. Read the page again.');
   const today = localDay(now);
-  const asked = new Set(requests.filter((r) => r.kind === 'check' && r.baseline === list.name && r.edition === list.edition && running(r)).flatMap((r) => r.codes));
+  // A request for the whole baseline holds every item of it.
+  const asked = new Set(requests.filter((r) => r.kind === 'check' && holds(r, list) && running(r)).flatMap((r) => r.codes ?? list.items.map((x) => x.code)));
   const items = codes.map((code) => {
     const found = list.items.filter((x) => x.code === code);
     if (!found.length) throw no(`${code} is not in this baseline any more. Read the page again.`);
@@ -196,14 +234,15 @@ function shortFrom({ docs, requests, running, body, now }) {
  * A click on a decision in the specs is `{ kind, tab: 'specs', decision, line, text }`; on a document `{ kind, tab, path, version, text }`;
  * an answer to an open question in the specs `{ kind: 'answer', tab: 'specs', question, choice, own }`; a ticket for a measure
  * `{ kind: 'ticket', tab: 'security', risk, measure, version }`; items of a baseline to check again
- * `{ kind: 'check', tab: 'security', baseline, edition, codes, version }`, with `baselines` the file as GitHub has it now.
+ * `{ kind: 'check', tab: 'security', baseline, edition, codes, version }`, with `baselines` the file as GitHub has it now;
+ * whole baselines to compare again `{ kind: 'check', tab: 'security', baselines: [{ name, edition }], version }`.
  */
 export function requestFrom({ docs = [], map = null, baselines = null, requests = [], prs = [], body = {}, now = new Date() }) {
   const { kind, tab, path, version } = body;
   const running = (r) => RUNNING.includes(requestState(r, prs));
   if (kind === 'answer') return answerFrom({ map, requests, running, body, now });
   if (kind === 'ticket') return ticketFrom({ docs, requests, running, body, now });
-  if (kind === 'check') return checkFrom({ baselines, requests, running, body, now });
+  if (kind === 'check') return (body.baselines === undefined ? checkFrom : wholeFrom)({ baselines, requests, running, body, now });
   if (kind === 'short') return shortFrom({ docs, requests, running, body, now });
   if (!TAB_KINDS[tab]) throw new Error('Open a document on the ADR or Design system tab, or a decision on the Specs tab, first.');
   if (kind === 'withdraw' && tab === 'design') throw new Error('A design rule can be changed or deleted, not withdrawn.');
@@ -269,6 +308,20 @@ export function requestInstructions({ project, request, boardDir }) {
         `File: \`${request.path}\`${link(request.path)}.`,
         ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
         `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. Write the ticket and show it to the user before you place it. This is not the go to place it, and not a go to merge.`,
+      ].join('\n'),
+      after: `node team.mjs request-taken ${project.id} ${request.n}`,
+    };
+  }
+  if (request.kind === 'check' && request.lists) {
+    return {
+      kind: 'request',
+      project: project.id,
+      n: request.n,
+      message: [
+        `The user asked on the agent board to compare with these baselines again: ${request.lists.map((l) => plain(l.title)).join('; ')}.`,
+        `File: \`${request.path}\`${link(request.path)}.`,
+        ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
+        `Start the security specialist for it: \`node team.mjs start security ${project.id} request ${request.n}\`. The click is their yes to this job, also when it runs on a stronger model: start it without asking again. Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that does exactly this, and for nothing else.`,
       ].join('\n'),
       after: `node team.mjs request-taken ${project.id} ${request.n}`,
     };

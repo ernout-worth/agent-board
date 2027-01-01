@@ -138,7 +138,9 @@ const STANDS = { new: ['turn', 'Asked'], taken: ['making', 'Being checked'], pr:
  */
 function againHtml(d, b, l, i, past, ui) {
   if (!past.length) return '';
-  const requests = requestsOnItems(d.requests, l.name, l.edition);
+  const requests = requestsOnItems(d.requests, l.name, l.edition, l.items.map((x) => x.code));
+  // While the advice stands there is one way to ask for all: the items only keep a way to be checked alone, together.
+  const advised = b.advice.offer.includes(l);
   const running = (x) => RUNNING.includes(requests.get(x.code)?.state);
   const free = past.filter((x) => !running(x));
   const allNew = past.every((x) => requests.get(x.code)?.state === 'new');
@@ -149,12 +151,16 @@ function againHtml(d, b, l, i, past, ui) {
   const rows = past.map((x) => {
     const r = requests.get(x.code);
     const focus = `${head}-${x.code}`;
-    const stands = running(x) ? markHtml(...STANDS[r.state]) : button([x.code], focus, 'Ask to check again', ' class="quiet small"');
+    const stands = running(x) ? markHtml(...STANDS[r.state]) : advised ? '' : button([x.code], focus, 'Ask to check again', ' class="quiet small"');
     return `<li id="${esc(focus)}" tabindex="-1">${markOf(x.outcome)}<span>${out(x.url, `<span class="code">${esc(x.code)}</span> ${esc(x.name)}`)}</span><span class="on"><span>${dueText(b, x, r, allNew)}</span>${refused(focus)}</span><span class="at">${stands}</span></li>`;
   }).join('');
-  const all = free.length > 1 ? button(free.map((x) => x.code), head, `Ask to check ${free.length === past.length ? 'these' : 'the other'} ${free.length} again`) : '';
+  const codes = free.map((x) => x.code);
+  const only = free.length === 1 ? 'this one' : `these ${free.length}`;
+  const all = advised ? (free.length ? button(codes, head, `Only check ${only}`, ' class="quiet"') : '')
+    : free.length > 1 ? button(codes, head, `Ask to check ${free.length === past.length ? 'these' : 'the other'} ${free.length} again`) : '';
   const asked = allNew ? localDay(Math.max(...past.map((x) => Date.parse(requests.get(x.code).at)))) : null;
   const said = asked ? `You asked on ${esc(day(asked))} to check ${past.length === 1 ? 'this one' : `these ${past.length}`} again. The lead starts the security specialist. Until the answer is there, every outcome stays as it was.`
+    : advised && free.length ? `${free.length === 1 ? 'This one comes' : `These ${free.length} come`} along when you ask to compare again, at the top of this block.`
     : free.length ? 'Their date has passed. Their outcome stays as it was. Nothing starts by itself: checking again is a job for the security specialist and uses tokens, so it waits for your click.' : '';
   return `<div class="due-head"><h3 id="${head}" tabindex="-1">To check again <span class="count">${past.length}</span></h3>${all}</div>${refused(head)}${said ? `<p class="muted">${said}</p>` : ''}<ul class="r">${rows}</ul>`;
 }
@@ -217,6 +223,14 @@ function closedMark(b, l) {
 /** Of a baseline without an outcome that was read: is there a line or an item that was not understood? Then the board can't say that nobody compared it. */
 export const isUnclear = (l) => l.unread > 0 || l.items.some((x) => x.outcome === null);
 
+/** How many builds for production came after the comparison of a baseline that counts, or that the board does not know. */
+function buildsSince(b, l) {
+  const { builds, since } = b.advice;
+  if (!builds) return stillCounts(l) && l.compared ? '<span>Production builds since: not known</span>' : '';
+  const n = since.get(l);
+  return n ? `<span>${n}${builds.more ? ' or more' : ''} production build${n === 1 && !builds.more ? '' : 's'} since</span>` : '';
+}
+
 /** A baseline that the specialist looked at, or has items of: the row, and behind it everything in it. */
 function compared(d, b, l, i, ui, trend) {
   const id = baselineId(i);
@@ -228,13 +242,14 @@ function compared(d, b, l, i, ui, trend) {
   const same = l.closed ? 0 : changedThatDay(d.cards, l.compared).length;
   const newer = l.closed ? null : b.model.lists[l.newer];
   const again = againOf(l, b.today);
-  const requests = requestsOnItems(d.requests, l.name, l.edition);
+  const requests = requestsOnItems(d.requests, l.name, l.edition, l.items.map((x) => x.code));
   const asked = again.past.filter((x) => RUNNING.includes(requests.get(x.code)?.state)).length;
   const foot = [
     when,
     again.again.length ? `<span>${again.again.length} checked again since, last on ${esc(day(again.last))}</span>` : '',
     again.past.length ? markHtml('later', `${again.past.length} to check again`) : again.next ? `<span>First to check again on ${esc(day(again.next))}</span>` : '',
     asked ? markHtml('turn', `${asked} asked`) : '',
+    buildsSince(b, l),
     since ? sinceMark(since, 'since') : '', same ? sinceMark(same, 'that day') : '',
     newer?.state === 'not yet' && !newer.closed ? markHtml('later', `Newer: ${besides(l, newer)}, ${isUnclear(newer) ? 'could not be read' : 'not compared yet'}`) : '', l.closed ? closedMark(b, l) : '',
   ].filter(Boolean).join(' ');

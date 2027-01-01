@@ -247,3 +247,9 @@ test('what is past is counted in the box also when nothing is compared', () => {
   const one = `${text}\n${line('5.26.01', `covered. Risk 1. ${PAST}`)}`.replace('Compared: 2026-08-28, by the security specialist.', '');
   assert.match(baselinesFact(baselinesOf(page([], one), [1], NOW)), /1 to check again/);
 });
+
+test('a place which is over does not count as to check again in a list that was replaced', () => {
+  const text = FILE.replace('## [List](https://example.test/list), version 1.3', '## [List](https://example.test/list), version 1.3').replace(/$/, '\n\n## [List](https://example.test/list), version 2\nCompared: 2026-12-30, by the security specialist.\nReplaces: version 1.3.\n\n- 5.01.01 [New](https://example.test/n): covered. Risk 1.');
+  assert.doesNotMatch(draw(page([], text)), /Cloud agreement<\/strong> <span class="count">1<\/span> <span class="tag later">/);
+  assert.match(draw(page([], text)), /Cloud agreement<\/strong> <span class="count">1<\/span> <span class="muted">until 30 Nov 2026/);
+});
