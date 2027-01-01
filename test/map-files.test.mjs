@@ -17,7 +17,7 @@ import { joinMap, readMapFiles } from '../src/map-files.mjs';
 import { mapOf, readFiles } from '../src/project.mjs';
 import { requestFrom, requestInstructions } from '../src/requests.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
-import { fakeGitHub } from './fake-gh.mjs';
+import { fakeGitHub, OWNER } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -349,7 +349,7 @@ test('`map` finds a mistake that is only in map/, and `security` knows a part th
 
 test('`status` and `open` name a mistake of a piece once', async (t) => {
   const dir = await copy(t);
-  const fake = await fakeGitHub({ map: MAIN, folder: { 'AB-2.md': 'loose' }, issues: [{ number: 1, title: 'P-1 · One', url: 'https://example.test/1', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] } }] });
+  const fake = await fakeGitHub({ map: MAIN, folder: { 'AB-2.md': 'loose' }, issues: [{ number: 1, title: 'P-1 · One', url: 'https://example.test/1', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, author: OWNER }] });
   t.after(() => removeTempDir(fake.bin));
   for (const name of ['status', 'open']) {
     const got = await command(dir, `${fake.bin}${delimiter}${process.env.PATH}`, name, 'p');

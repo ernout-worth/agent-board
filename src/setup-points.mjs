@@ -200,6 +200,7 @@ export const NEVER_ASKED = {
     mayMention: 'added by you when the check on a ticket refuses a word',
     name: 'given when the project starts',
     repo: 'made when the project starts',
+    writers: 'added by the lead on your yes, when someone else works along',
   },
   documents: {
     'docs/adr': 'written when a decision is taken',

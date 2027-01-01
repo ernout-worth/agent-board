@@ -37,11 +37,14 @@ export async function fakeGh({ isPrivate, map = 'HTTP 404', issues = [], prs = [
   };
 }
 
+/** The invented account the stand-ins are read with: what `issue` and `pull` open is its own. */
+export const OWNER = { __typename: 'User', login: 'invented' };
+
 const at = (day) => `2026-05-${String(day).padStart(2, '0')}T10:00:00Z`;
 
 /** An invented issue and pull request, as GitHub's answer holds them. */
-export const issue = (number, more = {}) => ({ number, title: `T-${number} · Invented ticket ${number}`, url: `https://example.test/o/r/issues/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: at(1), updatedAt: at(2), closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, ...more });
-export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', isMergeQueueEnabled: false, headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [] }, commits: { nodes: [] }, ...more });
+export const issue = (number, more = {}) => ({ number, title: `T-${number} · Invented ticket ${number}`, url: `https://example.test/o/r/issues/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: at(1), updatedAt: at(2), closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, author: OWNER, ...more });
+export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', isMergeQueueEnabled: false, headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [] }, commits: { nodes: [] }, author: OWNER, isCrossRepository: false, headRepositoryOwner: OWNER, ...more });
 export const checks = (conclusion) => ({ nodes: [{ commit: { committedDate: at(1), statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ name: 'test', conclusion, status: 'COMPLETED', detailsUrl: 'https://example.test/check', startedAt: null, completedAt: null, checkSuite: null }] } } } }] });
 
 /**
@@ -158,7 +161,7 @@ export async function answerWork(args, { isPrivate = null, issues, prs, refused 
   const byNumber = (list) => () => list.find((x) => String(x.number) === n);
   const repository = { isPrivate, defaultBranchRef: null, issues: all(issues), pullRequests: all(prs), issue: byNumber(issues), pullRequest: byNumber(prs) };
   // A test may start the board with an environment of its own: then the log of the run that made the stand-in counts.
-  return give(question, { rateLimit: null, repository }, process.env.AGENT_BOARD_GH_REFUSED ?? refused);
+  return give(question, { rateLimit: null, viewer: OWNER, repository }, process.env.AGENT_BOARD_GH_REFUSED ?? refused);
 }
 
 /** A check run of a workflow, and a commit status: some projects have only those. */
@@ -297,5 +300,5 @@ export async function answer(stateFile, logFile) {
     issue: () => (one() || s.fresh?.[vars.n] ? { ...one(), ...s.fresh?.[vars.n] } : null),
     deployments: releasesOf(s.deployments),
   };
-  await give(q, { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, repository });
+  await give(q, { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, viewer: s.viewer === undefined ? OWNER : s.viewer, repository });
 }

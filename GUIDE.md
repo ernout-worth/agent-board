@@ -327,6 +327,7 @@ Did the prototype change after its stories were written? The screen says so in a
 
 ## What protects you
 
+- **Work from someone else stands apart.** An issue or pull request that another account opened is under the columns in "From someone else". The team does not start on it and the board does not merge it. Do you want it? Tell the lead.
 - Agents don't merge. Only your click does, or the board where you turned on **Auto-merge**, and on **Ordinary tickets** that never merges a sensitive or large ticket.
 - Nothing goes to GitHub without your yes.
 - The board only merges reviewed work whose checks pass.
