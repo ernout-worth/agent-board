@@ -114,6 +114,8 @@ const section = (panel, title) => panel.split('<section').find((s) => s.includes
 /** Every part of the answer for a project: [the project of the demo that has an example of it, what shows it on the page]. */
 const PARTS = {
   id: ['demo', (d, p) => has(p.home, 'href="#/demo/')],
+  // Said in the panel of auto-merge and its question, which open on a press: test/auto-page.test.mjs. Of the shop the board isn't sure.
+  live: ['demo', (d) => d.live.is === 'unsure'],
   name: ['demo', (d, p) => has(p.home, `<h1>${d.name}</h1>`)],
   code: ['demo', (d, p) => has(p.home, `/team ${d.code}`)],
   repo: ['demo', (d, p) => has(p.home, `href="https://github.com/${d.repo}"`)],

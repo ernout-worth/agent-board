@@ -590,7 +590,7 @@ test('open and status say nothing to ask of a project that exists, and ask it ab
   assert.match(open, /^Set up: \d of 8 set up\.$/m);
   assert.equal(open.match(/Set up/g).length, 1);
   await answer(dir, 'shop', 'designs', 'start', 'no');
-  assert.match(await team(dir, gh, 'status', 'shop'), /## Set up: ask the user now[^\n]*\n- Environments \(environments\): Where does the product run/);
+  assert.match(await team(dir, gh, 'status', 'shop'), /## Set up: ask the user now[^\n]*\n- Environments \(environments\): Where does the product run for others, when does it roll out, and does someone work with it already\?/);
   const asked = await team(dir, gh, 'open', 'shop');
   assert.match(asked, /## Set up\n.*\n- Environments/);
   assert.equal(asked.match(/Where does the product run/g).length, 1);

@@ -8,6 +8,7 @@ export const MERGING_REASONS = {
   'src/merge-facts.mjs': 'what the board knows for that',
   'src/merge-by-itself.mjs': 'the merge without a click',
   'src/auto.mjs': 'the switches and what was tried',
+  'src/live.mjs': 'whether a project is live',
   'src/found-reports.mjs': 'whose report counts',
 
   'src/board.mjs': 'what a ticket and a report say',
@@ -43,6 +44,7 @@ export const MERGING_REASONS = {
   'test/merge-by-itself': 'tests the merge without a click',
   'test/project-rules': 'tests the facts',
   'test/auto.test.mjs': 'tests the switches',
+  'test/live': 'tests whether a project is live',
   'test/auto-merge': 'tests merging by itself',
   'test/auto-fix': 'tests what goes back',
   'test/found-report': 'tests whose report counts',

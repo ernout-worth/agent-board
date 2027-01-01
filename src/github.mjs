@@ -496,23 +496,31 @@ export function compareReader(ask, keep = 500) {
 export const readCompare = compareReader(gh);
 
 /**
- * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.
- * Questions only, all reading: the document, the commits that changed the paths (not asked when there is no environment with a path), and the compares between builds.
- * A failed second question leaves the document and an `error`; a failed first one is thrown, so it is never read as "there is no document". A compare that fails leaves its build without tickets.
+ * The same without the compares: which environments there are and what was merged under their paths. At most two
+ * questions, for the look right before a merge on the widest position (AB-259).
  */
-export async function readReleases(repo, account) {
+export async function readRollouts(repo, account) {
   const [owner, name] = repo.split('/');
   const doc = releasesDocOf((await graphql(releasesDocQuery(), { owner, name }, account)).repository, repo);
   if (!doc) return null;
   const asked = askedEnvironments(doc.text);
   if (!asked.length) return releasesOf({ doc, repo });
-  let rel;
   try {
-    rel = releasesOf({ doc, repo, history: (await graphql(releasesQuery(asked), { owner, name }, account)).repository.defaultBranchRef });
+    return releasesOf({ doc, repo, history: (await graphql(releasesQuery(asked), { owner, name }, account)).repository.defaultBranchRef });
   } catch (e) {
     if (e.limitUntil) throw e;
     return releasesOf({ doc, repo, error: e.message });
   }
+}
+
+/**
+ * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.
+ * Questions only, all reading: the document, the commits that changed the paths (not asked when there is no environment with a path), and the compares between builds.
+ * A failed second question leaves the document and an `error`; a failed first one is thrown, so it is never read as "there is no document". A compare that fails leaves its build without tickets.
+ */
+export async function readReleases(repo, account) {
+  const rel = await readRollouts(repo, account);
+  if (!rel || rel.error || !rel.environments.some((e) => e.path)) return rel;
   const got = new Map();
   let incomplete = false;
   for (let need = comparesNeeded(rel, got); need.length; need = comparesNeeded(rel, got)) {

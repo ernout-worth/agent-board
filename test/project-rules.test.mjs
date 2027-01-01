@@ -91,11 +91,35 @@ test('settings that can’t be read count as a security specialist: a sensitive 
       await writeFile(join(root, 'team', 'settings.json'), settings);
     }
     const auto = await readSwitches(root, 'p');
-    return { auto: { ...auto, merge: { ...auto.merge, on: true, all: true } } };
+    return { auto: { ...auto, merge: { ...auto.merge, on: true, all: true }, notLive: new Date().toISOString() } };
   };
   for (const [settings, held] of [[null, true], ['{', true], ['{}', false]]) {
     assert.equal((await rules(t, { gh: { issues }, given: given(settings) })).why(5).includes('security-report'), held, String(settings));
   }
+});
+
+test('on the widest position the rules look themselves whether the project is live (AB-259)', async (t) => {
+  const issues = [...[1, 2].map((n) => issue(n, `T-${n} · Thing ${n}`, { body: '**Sensitive:** yes, sign-in' }))];
+  const NOT_LIVE = { notLive: '2026-01-01T00:00:00.000Z' };
+  const why = async (more, releases = null, releasesUnread = null) => {
+    const auto = async ({ root }) => {
+      await mkdir(join(root, 'team'), { recursive: true });
+      await writeFile(join(root, 'team', 'settings.json'), '{}');
+      const read = await readSwitches(root, 'p');
+      return { auto: { ...read, ...more.auto, merge: { ...read.merge, on: true, all: true, ...more.merge } } };
+    };
+    return (await rules(t, { gh: { issues, releases, releasesUnread }, given: auto })).why(5);
+  };
+  const live = { doc: { text: 'x' }, environments: [{ name: 'shop', path: 'deploy', kind: 'production', live: true, rows: [] }], error: null };
+  assert.deepEqual(await why({ auto: NOT_LIVE }), []);
+  // Not sure, or live by now: as on ordinary tickets, also before the server has put the position back.
+  assert.deepEqual(await why({}), ['sensitive']);
+  assert.deepEqual(await why({ auto: NOT_LIVE }, live), ['sensitive']);
+  assert.deepEqual(await why({ merge: { forLive: true } }, live), []);
+  // What can't be read: nothing merges, also once accepted for a live project.
+  assert.deepEqual(await why({ auto: NOT_LIVE }, null, 'no'), ['unread']);
+  assert.deepEqual(await why({ auto: NOT_LIVE }, { ...live, environments: [{ ...live.environments[0], live: undefined }], error: 'no' }), ['unread']);
+  assert.deepEqual(await why({ merge: { forLive: true } }, { ...live, error: 'no' }), ['unread']);
 });
 
 test('the rules know which tickets are closed: an advice for a split up ticket ends with its epic', async (t) => {

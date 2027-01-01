@@ -457,6 +457,9 @@ button.link-like:hover { background: none; }
 textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .confirm { border: 1px solid var(--line); border-left: 4px solid var(--amber-line); border-radius: 8px; padding: .75rem .9rem; }
+.confirm .read { display: flex; gap: .5rem; align-items: flex-start; margin-top: .75rem; font-weight: 600; cursor: pointer; }
+.confirm .read input { flex: none; margin-top: .3em; }
+.ask-strip .actions .muted { align-self: center; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- projects window ---------- */

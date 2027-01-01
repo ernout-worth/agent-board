@@ -975,3 +975,10 @@ test('going back counts at once when it can’t be saved, and “Not yet” only
   assert.equal((await saved(root)).merge.all, undefined);
   assert.equal((await saved(root)).back.why, 'document');
 }));
+
+test('status says that auto-merge went back, until it was seen (AB-259)', () => {
+  const auto = { fix: { on: false, built: true }, merge: { on: true, since: AT, built: true } };
+  const say = (back) => statusText({ name: 'Shop', cards: [], columns: [], auto: { ...auto, ...(back && { back }) } });
+  assert.match(say({ at: AT, why: 'document' }), /Auto-merge is back on “Ordinary tickets” since [^\n]+: Shop is in production\./);
+  assert.doesNotMatch(say(), /is back on/);
+});

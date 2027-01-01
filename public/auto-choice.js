@@ -89,7 +89,7 @@ export function mergeQuestionHtml({ from, to, name, ready = [], ordinary = [], s
   }
   const also = skips && ready.length ? (ordinary.length ? ` With only ordinary tickets that is ${linked(ordinary)}.` : ' With only ordinary tickets none is.') : '';
   const security = specialist === true ? 'Where a security review is needed, it found nothing important.' : '<strong>This project has no security specialist, so nobody looks at security apart.</strong>';
-  const waits = `${to === 'ordinary' ? '<li>Sensitive and large tickets.</li>' : ''}<li>A change to the rules for merging, or to .github/, where the checks are.</li><li>A change that rolls out to an environment.</li><li>A ticket that doesn’t say clearly if it is sensitive.</li>`;
+  const waits = `${to === 'ordinary' ? '<li>Sensitive and large tickets.</li>' : ''}<li>A change to the rules for merging, or to .github/, where the checks are.</li><li>A change that rolls out to an environment.</li>${to === 'all' ? '<li>A change to docs/releases.md.</li>' : ''}<li>A ticket that doesn’t say clearly if it is sensitive.</li>`;
   const backs = widest && !inProduction ? `The board goes back to “${NAMES.ordinary}” by itself when ${name} goes to production. ` : '';
   const note = `${skips ? ROLLS_OUT : ''}${inProduction ? 'It stays on until you change it. ' : esc(backs)}What is merged stays merged.`;
   const yes = (position, words, quiet = '') => `<button type="button"${quiet} id="auto-merge-yes-${position}" data-merge-yes="${position}"${off}>${words}</button>`;

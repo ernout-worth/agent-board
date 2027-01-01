@@ -224,6 +224,8 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
     } else if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
   }
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
+  // On the widest position a pull request can't take away by itself what says that an environment is production (AB-259).
+  if (wide && files.some((f) => f.toLowerCase() === 'docs/releases.md')) add('releases-doc', 'It changes docs/releases.md, which says what rolls out. That waits for you.');
   const named = [card, ...same].some((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy) || namesMergingRules(c.largeWhy)) || (rulesSeen ?? []).some((n) => numbers.has(n));
   const owners = files.some((f) => f.split('/').at(-1).toLowerCase() === 'codeowners');
   const boards = own === false ? [] : files.filter((f) => isMergingFile(f.toLowerCase()));

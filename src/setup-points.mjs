@@ -160,9 +160,9 @@ export const POINTS = [
     id: 'environments',
     name: 'Environments',
     gives: 'Which tickets each build took along, and what waits for the next one.',
-    ask: 'Where does the product run for others, and when does it roll out?',
+    ask: 'Where does the product run for others, when does it roll out, and does someone work with it already?',
     advise: 'Advise yes as soon as someone else uses it or you want to show it.',
-    arrange: 'Write docs/releases.md with the user from team/templates/releases.md, with each address and when it rolls out, as a pull request in the project. In a public repository the address is not in that file: it stays on this computer, in `addresses` of the project in config.json.',
+    arrange: 'Write docs/releases.md with the user from team/templates/releases.md, with each address, when it rolls out and `- live: yes` where real users work with it, as a pull request in the project. In a public repository the address is not in that file: it stays on this computer, in `addresses` of the project in config.json.',
     moment: 'finished',
     covers: { roles: [], settings: ['addresses'], documents: ['docs/releases.md'], data: [] },
     look({ releases }) {
