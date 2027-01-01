@@ -74,6 +74,7 @@ test('a baseline never compared, replaced or no longer used is left alone, and a
     ...section('Never', null, line('N1', 'not looked at.')),
     '## [Old](https://example.test/x), version 1', 'Compared: 2026-08-28, by the security specialist.', 'No longer used since: 2026-09-01.', '', line('O1', PAST), ''].join('\n');
   assert.deepEqual(names(advice({ lists: lists(text) }).offer), ['Alpha']);
+  assert.equal(advice({ lists: lists(text) }).since.size, 1);
   const replaced = [...section('Alpha', '2026-08-28', line('A1', PAST)), '## [Alpha](https://example.test/x), version 2', 'Compared: 2026-12-30, by the security specialist.', 'Replaces: version 1.', '', line('A1', PAST)].join('\n');
   assert.deepEqual(names(advice({ lists: lists(replaced) }).offer), []);
   assert.equal(advice({ lists: lists('# Security baselines\n\nNone.\n') }).offer.length, 0);
@@ -132,6 +133,12 @@ test('closed without a merge or left out for a running request: it says so', () 
   const html = draw(page({ requests: [items] }));
   assert.match(box(html), /after the last comparison of Beta, version 1\.<\/p><p class="muted">Alpha, version 1 is left out: it is in a request that still runs\./);
   assert.match(html, /data-baselines="\[\{&quot;name&quot;:&quot;Beta&quot;,&quot;edition&quot;:&quot;1&quot;\}\]"/);
+});
+
+test('while one comparison is asked there is no second advice, also for the baselines it leaves out', () => {
+  const html = draw(page({ requests: [asked('new', { lists: [{ name: 'Alpha', edition: '1' }] })] }));
+  assert.match(box(html), /You asked to compare again/);
+  assert.doesNotMatch(html, /data-baselines/);
 });
 
 test('a refused click says why in the box, only in its own project', () => {
