@@ -2,7 +2,7 @@
 // stay while the page is read again, per project, in the page only. The server looks at everything again before it saves.
 import { keeps, load, render, route, state } from './shared.js';
 
-const blank = () => ({ ticks: new Set(), asking: false, busy: false, asked: null, refused: null, failed: null });
+const blank = () => ({ ticks: new Set(), asking: false, busy: false, asked: null, refused: null, failed: null, update: null });
 const chosen = new Map(); // project -> what was chosen there
 
 export function pickOf(project) {
@@ -89,8 +89,31 @@ async function decide(env, story, out) {
   else env.settle(story, out);
 }
 
+/** "Update the stories", or the same under another name: asks for it and shows what the board says then. */
+async function askForStories(env) {
+  const project = env.project();
+  const pick = pickOf(project);
+  if (pick.busy) return;
+  Object.assign(pick, { busy: true, update: null, failed: null, refused: null });
+  env.render();
+  try {
+    await post(env, project, 'prototype-update', {});
+  } catch (e) {
+    pick.update = e.message;
+  }
+  await env.load();
+  pick.busy = false;
+  if (env.project() !== project) return;
+  // Refused because an update runs already: the page shows that block instead, and the refusal is not kept.
+  if (env.view()?.updating) pick.update = null;
+  env.render();
+  if (pick.update) env.focus('pt-update', 'pt-update-failed');
+  else env.focus('pt-updating');
+}
+
 export function pickClick(e, env = page) {
   const pick = pickOf(env.project());
+  if (e.target.closest('[data-pt-update]')) return askForStories(env);
   const leave = e.target.closest('[data-pt-leave]');
   if (leave) return decide(env, leave.dataset.ptLeave, true);
   const back = e.target.closest('[data-pt-back]');

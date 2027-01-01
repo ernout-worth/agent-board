@@ -34,7 +34,10 @@
           "files": ["prototype/orders/list.html"],
           "part": null,
           "product": { "state": "none", "tickets": [], "where": "", "note": "" },
-          "gone": false
+          "gone": false,
+          "changes": [
+            { "in": 1, "kind": "prototype", "was": ["A list shows all orders."], "now": ["A list shows the open orders, the oldest first."] }
+          ]
         }
       ]
     }

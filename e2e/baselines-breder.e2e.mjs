@@ -102,3 +102,18 @@ test('one item is asked to be checked again, then the other four, and nothing ne
   await page.goto(`${base}/#/overview`);
   await expect(waiting).toHaveText(before);
 });
+
+test('a folded baseline says how many items need a ticket, and opened each one says what is done about it (AB-345)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}/#/demo/security`);
+  const list = page.locator('#security-baselines details.b-card').filter({ has: page.locator('summary', { hasText: 'OWASP ASVS' }) });
+  await expect(list.locator('> summary')).toContainText(/\d+ needs? a ticket/);
+  await list.locator('> summary').press('Enter');
+  const item = (code) => list.locator('li').filter({ has: page.locator('.code', { hasText: new RegExp(`^${code}$`) }) }).last();
+  await expect(item('V6')).toContainText('Needs a ticket');
+  await expect(item('V7')).toContainText('DEMO-7 Audit log');
+  await expect(item('V7')).toContainText('Not started.');
+  await expect(item('V7')).not.toContainText('Needs a ticket');
+  await expect(item('V16')).toContainText('Not on the board.');
+  expect(await fits(page)).toBe(true);
+});

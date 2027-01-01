@@ -246,7 +246,7 @@ const BASELINES = [
   '- API5 [Broken Function Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/): partly. Risk 9',
   '- API6 [Unrestricted Access to Sensitive Business Flows](https://api-security.owasp.org/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/): partly. Risk 5. Check again: every 3 months, addresses are added often.',
   '- API7 [Server Side Request Forgery](https://api-security.owasp.org/editions/2023/en/0xa7-server-side-request-forgery/): does not apply. The shop fetches no address that a visitor gives.',
-  '- API8 [Security Misconfiguration](https://api-security.owasp.org/editions/2023/en/0xa8-security-misconfiguration/): partly. ADR-0006. Check again: every 3 months, addresses are added often.',
+  '- API8 [Security Misconfiguration](https://api-security.owasp.org/editions/2023/en/0xa8-security-misconfiguration/): partly. ADR-0006, ticket #52. Check again: every 3 months, addresses are added often.',
   '- API9 [Improper Inventory Management](https://api-security.owasp.org/editions/2023/en/0xa9-improper-inventory-management/): not looked at',
   '- API10 [Unsafe Consumption of APIs](https://api-security.owasp.org/editions/2023/en/0xaa-unsafe-consumption-of-apis/): covered. Risk 3',
   '',
@@ -261,7 +261,7 @@ const BASELINES = [
   '- V5 [File Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x14-V5-File-Handling.md): does not apply. Nobody uploads a file.',
   '- V6 [Authentication](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md): gap. Risk 4',
   '  <!-- Question: Do shop staff share one login at the till? Why: The code knows accounts, not who sits behind one. -->',
-  '- V7 [Session Management](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x16-V7-Session-Management.md): partly',
+  '- V7 [Session Management](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x16-V7-Session-Management.md): partly. Ticket #7',
   '  <!-- Question: Does a till lock itself when a cashier walks away? Why: That is set on the computer itself, not in this code. -->',
   '- V8 [Authorization](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md): covered',
   '- V9 [Self-contained Tokens](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x18-V9-Self-contained-Tokens.md): does not apply. The shop uses none.',
@@ -274,7 +274,7 @@ const BASELINES = [
   '- V15 [Secure Coding and Architecture](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md): not looked at',
   '  <!-- Question: Does someone else read every change before it goes live? Why: The repository does not require it. -->',
   '  <!-- Answered by the user, 2026-12-18: “Yes, a second person reads it, also for a small fix.” -->',
-  '- V16 [Security Logging and Error Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md): gap',
+  '- V16 [Security Logging and Error Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md): gap. Ticket #999',
   '  <!-- Question: How long are the logs of the shop kept? Why: The code writes them and deletes nothing. -->',
   '  <!-- Answered by the user, 2026-12-18. The answer is not in this file. -->',
   '- V17 [WebRTC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x26-V17-WebRTC.md): does not apply. The shop has no calls.',
@@ -663,10 +663,10 @@ const DEMO_STORIES = {
   },
   epics: [
     { name: 'Ordering', about: 'From a full cart to a paid order.', stories: [
-      protoStory('P1', 'Put a product in the cart', 'Cart'),
+      protoStory('P1', 'Put a product in the cart', 'Cart', { changes: [{ in: 2, kind: 'prototype', was: ['A click puts one of it in the cart.'], now: ['You say how many, and then put them in the cart.', 'The cart counts them at once.'] }] }),
       protoStory('P2', 'Pay for the cart', 'Checkout'),
       protoStory('P3', 'See the orders you placed', 'Checkout', { product: { state: 'part', tickets: [], where: '', note: 'The list shows no date and no total.' } }),
-      protoStory('P4', 'Search in your orders', 'Checkout'),
+      protoStory('P4', 'Search in your orders', 'Checkout', { changes: [{ in: 2, kind: 'text', was: ['You can search on a number.'], now: ['You can search on a number or a name.'] }] }),
       protoStory('P5', 'Get a mail about a new order', 'Mail'),
     ] },
     { name: 'Gift wrapping', about: 'Ordering something as a gift.', stories: [
@@ -695,7 +695,7 @@ const DEMO_COMPARED = {
   changed: ['prototype/p2.html', 'prototype/p6.html', 'prototype/evening.html'],
   dirty: false,
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, compared: DEMO_COMPARED });
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, days: { 2: DEMO_STORIES.createdAt }, compared: DEMO_COMPARED });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -978,7 +978,7 @@ export function demoProject() {
       run('two', quiet.project.id, 'GH-2', 'local_seeds', { state: 'waits', askedAt: at(5) }),
       run('three', SHOP.id, 'DEMO-18', 'local_demo18', { state: 'waits', askedAt: at(4) }),
     ];
-    return { runs: runs.filter((r) => r.project !== paused), unread: [], names: { [SHOP.id]: SHOP.name, [quiet.project.id]: quiet.project.name }, max: 1, busy: 0, processors: 8 };
+    return { runs: runs.filter((r) => r.project !== paused), unread: [], names: { [SHOP.id]: SHOP.name, [quiet.project.id]: quiet.project.name }, max: 1 };
   };
   const demo = {
     project: SHOP,
@@ -1043,6 +1043,9 @@ export function demoProject() {
       const ask = { n: prototypeChosen.asks.length + 1, stories, status: 'new', free: [], at: now.toISOString() };
       prototypeChosen.asks.push(ask);
       return ask;
+    },
+    askUpdate: (now = new Date()) => {
+      prototypeChosen.asks.push({ n: prototypeChosen.asks.length + 1, kind: 'update', stories: [], free: [], status: 'new', at: now.toISOString() });
     },
     leaveStory: (story, out, now = new Date()) => {
       if (out) prototypeChosen.leftOut[story] = now.toISOString();

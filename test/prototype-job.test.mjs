@@ -236,3 +236,41 @@ test('the roles and the README say how the stories are made', async () => {
   assert.deepEqual(example.steps.map((s) => s.command?.startsWith('cd ') ?? null), [true, false, null]);
   assert.equal((await read('README.md')).split('start architect web-shop prototype-stories').length, 3);
 });
+
+test('an update reads only what changed: both commits, the touched stories and the files, and without them everything', () => {
+  const changed = { from: 'b'.repeat(40), to: commit, stories: ['P1', 'P4'], added: ['proto/new.js', 'proto/odd`\nname.js', 'proto/line\u2028break.js'], shared: [] };
+  const t = text({ next: 2, previous: { n: 1, note: null }, changed });
+  assert.ok(t.includes(`\`git diff ${'b'.repeat(40)} ${commit} -- ':(top,literal)proto/'\``));
+  assert.match(t, /Stories that the change touches: P1, P4\. Changed files that belong to no story: `proto\/new\.js`, `proto\/odd\?\?name\.js`, `proto\/line\?break\.js`\. Changed files that many stories use: none\./);
+  assert.match(t, /goes along unchanged, unless the user or the lead says it is not right/);
+  const many = text({ changed: { ...changed, added: Array.from({ length: 42 }, (_, i) => `proto/${i}.js`) } });
+  assert.match(many, /`proto\/39\.js` and 2 more\./);
+  assert.doesNotMatch(text({ next: 2, previous: { n: 1, note: null } }), /git diff|what changed since/);
+});
+
+test('the command of an update shows the difference from any folder, also with a space in the name; without a commit everything is read', async (t) => {
+  const { base, dir: repo, git, put, save } = await repository(t);
+  const dir = join(repo, 'app');
+  await put("app/my proto's/a.html");
+  const from = save();
+  await writeFile(join(dir, "my proto's", 'a.html'), 'else');
+  const to = save();
+  const project = { id: 'demo', name: 'Demo', dir, prototype: "my proto's" };
+  const root = join(base, 'board');
+  const stories = join(root, 'data', 'demo', 'prototype', 'stories');
+  await mkdir(stories, { recursive: true });
+  const first = JSON.parse(await readFile(new URL('team/templates/prototype-stories.json', source), 'utf8'));
+  await writeFile(join(stories, '1.json'), JSON.stringify({ ...first, commit: from }));
+
+  const found = await storiesJob(root, project);
+  assert.equal(found.changed.from, from);
+  const prompt = startInstructions({ role: 'architect', project, settings, boardDir: '/invented/board', target: { storiesJob: found } }).prompt;
+  const command = /`(git diff [^`]+)`/.exec(prompt)[1];
+  if (process.platform !== 'win32') assert.match(execFileSync('sh', ['-c', command], { cwd: dir, encoding: 'utf8' }), /\+else/);
+  assert.ok(command.includes(`${from} ${to}`));
+
+  git('rm', '-q', '-r', '--cached', "app/my proto's");
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-q', '-m', 'invented');
+  const out = await storiesJob(root, project);
+  assert.deepEqual([out.commit, out.changed], [null, undefined]);
+});

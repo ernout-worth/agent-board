@@ -29,7 +29,7 @@ import { readMapFiles } from './src/map-files.mjs';
 import { dirOf, mapFile, readMerging, readProject, readSetup } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
-import { runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
+import { readTestQueue, runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
 import { advicePairs, dependsPairs, readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { itemsOf, readOrders, saveOrders, withOrder, withoutPr } from './src/merge-order.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
@@ -69,6 +69,7 @@ node team.mjs prototype <project> <folder | none>   names the folder of the prot
 node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
 node team.mjs prototype-build <project> P12 [P13 …]   the user chose stories to have built: saves the choice, a go for a plan only
 node team.mjs prototype-brief <project> <n>   writes the brief of that choice for the architect
+node team.mjs prototype-taken <project> <n>   you picked up the click "Update the stories"; watch does not hand it out again
 node team.mjs prototype-drop <project> <n> [P12 …]   gives the whole choice, or some of its stories, free again
 node team.mjs start reviewer <project> <ticket> [...] ready   the reviewer stands by, before there is a pull request
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
@@ -136,7 +137,7 @@ async function turn(words) {
   if (!project) throw new Error(`Unknown project "${id}". Choose from ${projects.map((x) => `${x.code ?? x.id} (${x.name})`).join(', ')}.`);
   // Settings that can't be read count as none: one run at a time.
   const { runs, problem } = testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null));
-  if (problem) console.error(problem);
+  for (const line of [problem, (await readTestQueue(here)).problem]) if (line) console.error(line);
   process.exitCode = await takeTurn({ root: here, project, ticket, command: words.slice(at + 1), cwd: process.cwd(), light: own.includes('--light'), max: runs, session: chatOf() });
 }
 
@@ -253,7 +254,7 @@ async function main() {
   } else if (command === 'status') {
     const project = projectOf(rest[0]);
     const text = await status(project, await withTitles(await readProject(project, here, { setup: true, projects })));
-    console.log([text, testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null)).problem, await runsText(here, project.id)].filter(Boolean).join('\n\n'));
+    console.log([text, testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null)).problem, (await readTestQueue(here)).problem, await runsText(here, project.id)].filter(Boolean).join('\n\n'));
   } else if (command === 'open') {
     const project = projectOf(rest[0]);
     const board = await withTitles(await readProject(project, here, { setup: true, projects }));
@@ -440,7 +441,7 @@ async function main() {
     const skipped = unchecked.map((line) => `Not checked: ${line}.`);
     if (problems.length) throw new Error([`The stories in ${basename(file)} are not right yet:`, ...problems.map((p) => `- ${p}`), ...skipped].join('\n'));
     console.log([`The stories in ${basename(file)} are right.`, ...skipped].join('\n'));
-  } else if (['prototype-build', 'prototype-brief', 'prototype-drop'].includes(command)) {
+  } else if (['prototype-build', 'prototype-brief', 'prototype-taken', 'prototype-drop'].includes(command)) {
     console.log(await askCommand(command, here, projectOf(rest[0]), rest.slice(1)));
   } else if (command === 'check-lookback') {
     const project = projectOf(rest[0]);

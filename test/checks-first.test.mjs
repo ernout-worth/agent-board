@@ -274,7 +274,7 @@ test('a run writes down which commit it tests, and whether the folder holds noth
         await asked();
       }
     };
-    assert.equal(await takeTurn({ root, project: { id: 'p', name: 'Invented' }, ticket, command: [process.execPath, '-e', ''], cwd, say: () => {}, stdio: 'ignore', signals: new EventEmitter(), deps: { loadNow: () => 0, freeNow: async () => null, save } }), 0);
+    assert.equal(await takeTurn({ root, project: { id: 'p', name: 'Invented' }, ticket, command: [process.execPath, '-e', ''], cwd, say: () => {}, stdio: 'ignore', signals: new EventEmitter(), deps: { freeNow: async () => null, save } }), 0);
     const { commit, clean } = (await readRuns(root, 'p')).runs.find((r) => r.ticket === ticket);
     return [waited[0], { commit, clean }];
   };

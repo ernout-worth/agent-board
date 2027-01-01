@@ -1,7 +1,7 @@
 // The block "Compared with the baselines" on Security: docs/security-baselines.md as the board read it, every baseline on a
 // row of its own (public/baseline-row.js) and then the gaps. The board only shows what the specialist compared: no score, and
 // never a word that all is fine. Text in, text out.
-import { baselineHtml, baselineId, day, editionOf, foldOf, isUnclear, listed, many, markOf, out, outcomesHtml, plain, riskLink, ticketLink } from './baseline-row.js';
+import { baselineHtml, baselineId, day, editionOf, foldOf, isUnclear, listed, many, markOf, needsTicket, out, outcomesHtml, plain, riskSpan, ticketSpan } from './baseline-row.js';
 import { trendFoldHtml, trendSideHtml } from './baselines-trend.js';
 import { parseBaselines, questionsOf } from './baselines.js';
 import { baselineQuestionsHtml } from './baseline-questions.js';
@@ -9,7 +9,6 @@ import { adviceOf } from './baselines-advice.js';
 import { againOf, localDay } from './baselines-again.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { measureState } from './security.js';
 import { href } from './shared.js';
 
 /**
@@ -91,39 +90,20 @@ function itemName(b, x) {
   return [b.used.length > 1 ? list.name : '', twice ? list.edition : '', x.code, x.name].filter(Boolean).join(' ');
 }
 
-const TICKET = { merged: 'Merged, not seen yet.', building: 'Being built.', closed: 'Closed, not seen.', unknown: 'Not on the board.' };
-
-/** In a few words what stands against an attack a gap hangs on. Nothing for a risk in the old form, which has its own text. */
-function builtAgainst(d, risk) {
-  if (risk.against !== null) return '';
-  const all = risk.measures.map((m) => ({ state: measureState(m, d.cards).state, loose: m.state === null }));
-  if (!all.length) return 'No measure named.';
-  const built = all.filter((m) => m.state === 'built').length;
-  const loose = all.filter((m) => m.state === 'waiting' && m.loose).length;
-  const unread = risk.unread ? ' Some lines of this attack could not be read.' : '';
-  if (loose === all.length) return `${many(all.length, 'measure')}, none started, no ticket yet.${unread}`;
-  return `${built} of ${many(all.length, 'measure')} built${loose ? `, ${loose} without a ticket` : ''}.${unread}`;
-}
-
 function gapHtml(d, b, gap) {
   // What only a replaced or dropped baseline asks is left out.
   const asks = gap.asks.map((a) => ({ ...a, items: a.items.filter((x) => !b.model.lists[x.list].closed), gone: a.items.length > 0 })).filter((a) => a.items.length || !a.gone);
   // The softer mark only when every item it names is in the file and is partly covered.
   const mark = asks.length && asks.every((a) => a.items.length && a.items.every((x) => x.outcome === 'partly')) ? markOf('partly') : markOf('gap');
   const from = asks.map((a) => (a.items.length ? a.items.map((x) => out(x.url, esc(itemName(b, x)))).join(' · ') : `${esc(a.said)} (${a.unclear ? 'an item of more than one baseline' : 'not an item in this file'})`)).join(' · ');
-  const risks = gap.risks.map((n) => {
-    const risk = b.risks.find((r) => r.number === n);
-    if (!risk) return `<span>Risk ${n} <span class="muted">${b.unnumbered ? '' : 'is not in docs/security.md'}</span></span>`;
-    const built = builtAgainst(d, risk);
-    return `<span>${riskLink(b, n)} ${esc(plain(risk.title))}${built ? ` <span class="muted">${built}</span>` : ''}</span>`;
-  });
-  const tickets = gap.tickets.map((n) => {
-    const card = d.cards.find((c) => c.number === n);
-    const { state } = measureState({ state: 'ticket', ticket: n }, d.cards);
-    const stands = TICKET[state] ?? (card?.dropped ? 'Dropped, so nothing is being built.' : 'Not started.');
-    return `<span>${ticketLink(d, n)}${card?.name ? ` ${esc(card.name)}` : ''} <span class="muted">${stands}</span></span>`;
-  });
-  const none = risks.length ? '' : `<span>${markHtml('later', 'No risk yet')}${tickets.length ? '' : ` ${markHtml('later', 'No ticket yet')}`}</span>`;
+  const risks = gap.risks.map((n) => riskSpan(d, b, n));
+  const tickets = gap.tickets.map((n) => ticketSpan(d, n));
+  // The rule of an item, for each one this line names: what the line says and what stands at the item.
+  const named = asks.flatMap((a) => a.items);
+  const lacks = (of) => needsTicket(d, b, { tickets: [...gap.tickets, ...of.tickets], risks: [...gap.risks, ...of.risks], organisation: gap.organisation });
+  const need = (named.length ? named : [gap]).some(lacks);
+  const marks = [risks.length ? '' : markHtml('later', 'No risk yet'), need ? markHtml('later', 'Needs a ticket') : ''].filter(Boolean).join(' ');
+  const none = marks ? `<span>${marks}</span>` : '';
   const goes = gap.organisation ? '<span>For the organisation, not for the software</span>' : `${none}${risks.join('')}${tickets.join('')}`;
   const what = gap.text === null ? 'No line under “Gaps” says what is missing.' : plain(gap.text);
   return `<li>${mark}<span class="what"><strong>${esc(what)}</strong>${from ? `<span class="from">Asked by ${from}</span>` : ''}</span><span class="goes">${goes}</span></li>`;
