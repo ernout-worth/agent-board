@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readLocal, readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
-import { bornSoon, commandOf, expectedOrder, locked, lookAt, mayBegin, meter, MIN_FREE, pageQueue, PAUSED_EXIT, queueOnPage, readQueue, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { bornSoon, commandOf, expectedOrder, locked, lookAt, mayBegin, meter, MIN_FREE, pageQueue, PAUSED_EXIT, queueOnPage, readQueue, readRuns, readTestQueue, replaced, REPLACED_EXIT, runsText, takeTurn, testQueueOf, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -921,4 +921,97 @@ test('the projects of one round share one reading of the queue', async (t) => {
   const projects = ['a', 'b'].map((id) => ({ id, name: id, dir: join(root, 'nowhere', id) }));
   const [a, b] = await Promise.all(projects.map((p) => readLocal(p, root, projects)));
   assert.equal(a.testQueue.runs, b.testQueue.runs);
+});
+
+/* ---------- this computer's own choice (AB-351) ---------- */
+
+const choose = (root, testQueue) => writeFile(join(root, 'config.json'), JSON.stringify({ testQueue }));
+
+test('`testQueue` in config.json: left out, right, just outside the limits and of another kind (AB-351)', () => {
+  const nothing = { runs: null, free: null, problem: null };
+  for (const config of [null, {}, { testQueue: {} }]) assert.deepEqual(testQueueOf(config), nothing, JSON.stringify(config));
+  for (const [runs, free] of [[1, 0.1], [6, 0.5], [3, 0.15]]) assert.deepEqual(testQueueOf({ testQueue: { runs, free } }), { runs, free, problem: null });
+  assert.deepEqual(testQueueOf({ testQueue: { runs: 3 } }), { runs: 3, free: null, problem: null });
+  assert.deepEqual(testQueueOf({ testQueue: { free: 0.2 } }), { runs: null, free: 0.2, problem: null });
+  for (const runs of [0, 7, 2.5, '3', null]) {
+    const found = testQueueOf({ testQueue: { runs, free: 0.2 } });
+    assert.deepEqual([found.runs, found.free], [null, 0.2], JSON.stringify(runs));
+    assert.match(found.problem, /^config\.json: "testQueue\.runs" must be a whole number from 1 to 6, not [^;]+\. What is wrong counts as if it isn’t there\.$/);
+  }
+  for (const free of [0.09, 0.51, 15, '0.2', null]) {
+    const found = testQueueOf({ testQueue: { runs: 2, free } });
+    assert.deepEqual([found.runs, found.free], [2, null], JSON.stringify(free));
+    assert.match(found.problem, /"testQueue\.free" must be a number from 0\.1 to 0\.5/);
+  }
+  assert.equal(testQueueOf({ testQueue: { runs: 9, free: 9 } }).problem.split('\n').length, 1);
+  for (const testQueue of [3, 'much', null, [3]]) assert.match(testQueueOf({ testQueue }).problem, /"testQueue" must be like/, JSON.stringify(testQueue));
+});
+
+test('a config.json that is missing or can’t be read chooses nothing, and it is never written (AB-351)', async (t) => {
+  const root = await temp(t);
+  const nothing = { runs: null, free: null, problem: null };
+  assert.deepEqual(await readTestQueue(root), nothing);
+  assert.equal(existsSync(join(root, 'config.json')), false);
+  await writeFile(join(root, 'config.json'), '{"testQueue": {"runs": 3');
+  assert.deepEqual(await readTestQueue(root), nothing);
+  await choose(root, { runs: 3 });
+  assert.equal((await readTestQueue(root)).runs, 3);
+});
+
+test('with `runs` 3 a third run begins when enough was free since the second began, and not before (AB-351)', () => {
+  const runs = [{ name: 'a', state: 'goes', since: new Date(0).toISOString() }, { name: 'b', state: 'goes', since: new Date(11_000).toISOString() }, { name: 'c', state: 'waits' }];
+  const ask = (more) => mayBegin({ runs, me: { name: 'c', light: false }, max: 3, free: () => 0.2, spare: 0.15, now: 70_000, ...more });
+  assert.equal(ask(), true);
+  assert.equal(ask({ spare: undefined }), false, 'less than a quarter');
+  assert.equal(ask({ free: () => 0.14 }), false);
+  assert.equal(ask({ max: 2 }), false);
+  assert.equal(ask({ free: looksAt([0, 10, 20, 30, 40]).free }), false, 'measured from before the second began');
+  assert.equal(ask({ free: looksAt([20, 30, 40, 50]).free }), true);
+});
+
+test('a change in config.json counts for a run that waits already, for both values (AB-351)', async (t) => {
+  const q = await queue(t);
+  q.at.part = 0.2;
+  q.start('one');
+  await q.starts('one');
+  q.start('two', { max: 2 });
+  await q.waits('two');
+  await q.still('two');
+  await choose(q.root, { free: 0.15 });
+  await q.starts('two');
+  q.start('three', { max: 2 });
+  await q.waits('three');
+  await q.still('three');
+  await choose(q.root, { free: 0.15, runs: 3 });
+  await q.starts('three');
+});
+
+test('`runs` goes before `testRuns`, also when it is lower (AB-351)', async (t) => {
+  const q = await queue(t);
+  await choose(q.root, { runs: 1 });
+  q.start('one', { max: 2 });
+  await q.starts('one');
+  q.start('two', { max: 2 });
+  await q.waits('two');
+  await q.still('two');
+});
+
+test('the page goes by the same values (AB-351)', async (t) => {
+  const root = await temp(t);
+  await mkdir(join(root, 'team'));
+  await writeFile(join(root, 'team', 'settings.json'), '{"testRuns":2}');
+  await choose(root, { runs: 3, free: 0.15 });
+  const found = await pageQueue(root, []);
+  assert.deepEqual([found.max, found.spare], [3, 0.15]);
+  const run = (name, state) => ({ name, project: 'p', ticket: name, state, same: name, askedAt: new Date().toISOString(), ...(state === 'goes' && { since: new Date(0).toISOString() }) });
+  const busy = (part, spare) => queueOnPage({ runs: [run('a', 'goes'), run('b', 'waits')], max: 2, free: () => part, spare }, { project: 'p' }).busy;
+  assert.deepEqual([busy(0.2), busy(0.2, 0.15), busy(0.1, 0.15), busy(0.3, 0.5)], [true, false, true, true]);
+});
+
+test('`status` and `turn` say in one line what is wrong in config.json (AB-351)', async (t) => {
+  const b = await copy(t);
+  await writeFile(join(b.root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'INV1' }], testQueue: { runs: 9 } }));
+  const line = /^config\.json: "testQueue\.runs" must be a whole number from 1 to 6, not 9\./m;
+  assert.match((await b.team('status', 'p')).stdout, line);
+  assert.match((await b.team('turn', 'p', 'A-1', '--', process.execPath, '-e', '')).stderr, line);
 });
