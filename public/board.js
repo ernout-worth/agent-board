@@ -1,5 +1,6 @@
 // The tab Board: what is chosen, and the clicks. What it shows is in board-view.js.
 import { positionOf, widens } from './auto-choice.js';
+import { bringIntoView } from './place.js';
 import { $, foldsOf, keeps, load, loadOverview, render, route, spot, state } from './shared.js';
 import { askedMerge, boardViewHtml, openSwitch } from './board-view.js';
 
@@ -180,7 +181,10 @@ $('view').addEventListener('change', (e) => {
   if (e.target.id === 'finished-epics') {
     localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'board/finished': e.target.checked }));
     render();
-    $('finished-epics')?.focus();
+    const box = $('finished-epics');
+    box?.focus();
+    // The epics come and go above the box: it stays in sight.
+    if (box?.getBoundingClientRect) bringIntoView(box);
     return;
   }
   if (e.target.id !== 'epic') return;

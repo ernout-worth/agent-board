@@ -189,17 +189,29 @@ test('a finished epic is off the board until "Show finished epics" is ticked, wh
   const box = page.getByRole('checkbox', { name: /^Show finished epics \(\d+\)$/ });
   await expect(box).not.toBeChecked();
   await expect(lane).toHaveCount(0);
-  await box.focus();
+  // At the foot of the window: the epics appear above the box, and it has to stay in sight.
+  await box.evaluate((el) => {
+    el.scrollIntoView({ block: 'end' });
+    el.focus({ preventScroll: true });
+  });
   await page.keyboard.press('Space');
   await expect(box).toBeChecked();
   await expect(box).toBeFocused();
+  await expect(box).toBeInViewport({ ratio: 1 });
   await expect(lane).toHaveCount(1);
   await expect(lane.locator(':scope > details')).not.toHaveAttribute('open');
   await fits(page);
   await page.reload();
   await expect(box).toBeChecked();
   await expect(lane).toHaveCount(1);
+  // The other project gets a finished epic of its own here: its box is still off.
+  await page.route(/\/api\/projects\/greenhouse(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const d = await response.json();
+    for (const c of d.cards.filter((c) => c.epic === 20)) Object.assign(c, { column: 'done', movedAt: '2020-01-01T00:00:00Z', pr: null });
+    await route.fulfill({ response, json: d });
+  });
   await page.goto('/#/greenhouse/board');
-  await expect(page.locator('.lines a').first()).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('lanes:greenhouse'))).toBeNull();
+  await expect(box).not.toBeChecked();
+  await expect(page.locator('.lane').filter({ has: page.getByRole('heading', { name: 'Stocktaking' }) })).toHaveCount(0);
 });

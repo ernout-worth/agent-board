@@ -138,7 +138,7 @@ Below the tiles is **The story**: what it will be like, told as a short story. R
 
 At the top you see which stage you are in, and the one thing to do now.
 
-When its tickets are there, a brief leaves the column **Brief**: you follow the work in its epic, and **Brief** at the epic's name on Board, or in an opened ticket, opens it, also when everything is done.
+When its tickets are there, a brief leaves the column **Brief**: you follow the work in its epic, and **Brief** at the epic's name on Board, or in an opened ticket, opens it, also when everything is done (for an epic that is finished, tick **Show finished epics** on Board first).
 
 An opened brief starts with a line **Now**: who has the turn on it, and whether something about it or its tickets waits for you. There the questions stand under **Questions about this brief**, and the folded row of a brief or a plan on Home says the same in a few words.
 

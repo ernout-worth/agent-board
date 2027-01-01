@@ -628,6 +628,7 @@ test('with the finished epic chosen, the column Done, a part or "Needs you", its
   assert.equal(box(view_(byPart))[2], '1');
   assert.deepEqual(lanesIn(view_(byPart, { part: 'm:Cart' })), ['11 open', '10 open']);
   assert.equal(box(view_(byPart, { part: 'm:Cart' })), null);
+  assert.equal(box(view_(d, { needs: true })), null);
 });
 
 test('with only finished epics the board is not empty, and has no tick box', () => {
