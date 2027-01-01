@@ -4,6 +4,7 @@ import { esc, safeUrl } from './markdown.js';
 import { markHtml } from './marks.js';
 import { href } from './shared.js';
 import { releaseBlockHtml, saysPutHtml } from './release-block.js';
+import { goneText, releaseSwitchHtml, switchState } from './release-switch.js';
 import { testedHtml } from './tested-view.js';
 
 /** How many tickets that are in no build stand by name before the rest is one line. */
@@ -127,9 +128,13 @@ function cardHtml(d, env, { branch, unread, folds, ui }) {
   // How far a release is, where the project reports it, above what was merged.
   const fold = `releases/${env.name}/release`;
   const release = releaseBlockHtml(env.report, { now, ticketLink: (t) => ticketLink(d, t), fold: { id: fold, open: Boolean(folds[fold]) } });
-  return `<section class="env"><header><h2><code>${esc(env.name)}</code></h2>${what ? `<span class="muted">${what}</span>` : ''}${openHtml(env, now)}</header>${release}${cells}</section>`;
+  return `<section class="env"><header><h2><code>${esc(env.name)}</code></h2>${what ? `<span class="muted">${what}</span>` : ''}${openHtml(env, now)}</header>${releaseSwitchHtml(env, switchState(d.id), now)}${release}${cells}</section>`;
 }
+
+/** Switches of environments the document no longer names (AB-313). */
+export const switchNotesHtml = (rel) =>
+  (rel.switchNotes ?? []).map((name) => `<p class="notice" role="alert">${esc(goneText(name))} <button type="button" class="quiet" data-rs="ok" data-env="${esc(name)}">OK</button></p>`).join('');
 
 /** The cards of all environments, next to each other when there is room. */
 export const envCardsHtml = (d, rel, { folds = {}, ui }) =>
-  `<div class="envs">${rel.environments.map((env) => cardHtml(d, env, { branch: rel.branch, unread: Boolean(rel.error), folds, ui })).join('')}</div>`;
+  `${switchNotesHtml(rel)}<div class="envs">${rel.environments.map((env) => cardHtml(d, env, { branch: rel.branch, unread: Boolean(rel.error), folds, ui })).join('')}</div>`;

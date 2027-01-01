@@ -78,3 +78,26 @@ test('from a build to its test report and back, with what you asked for open and
   await expect(opened).toContainText('Build of');
   await expect(opened).toBeInViewport();
 });
+
+test('"Release by itself" with the keyboard: Enter twice turns nothing on, a half typed time stays, Escape goes back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto('/#/demo/releases');
+  const card = page.locator('section.env', { has: page.getByRole('heading', { name: 'proefdraai' }) });
+  const off = card.getByRole('button', { name: 'Release by itself: off' });
+  const question = card.getByRole('group', { name: 'Let proefdraai release by itself?' });
+  await off.focus();
+  await page.keyboard.press('Enter');
+  await expect(question).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(off).toHaveAttribute('aria-pressed', 'false');
+  await expect(question).toBeVisible();
+  const time = question.getByRole('textbox');
+  await time.fill('1');
+  await Promise.all([page.waitForResponse((r) => r.url().includes('refresh')), page.getByRole('button', { name: 'Refresh' }).click()]);
+  await expect(time).toHaveValue('1');
+  await time.focus();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(off).toBeFocused();
+  await expect(off).toHaveAttribute('aria-pressed', 'false');
+});
