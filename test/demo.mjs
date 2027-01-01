@@ -1140,8 +1140,8 @@ export function demoProject() {
         // An epic whose tickets are not listed yet, so its brief has no numbers.
         issue(194, 'DEMO · Opening hours', { labels: ['epic'], body: 'The tickets follow.' }),
         // Finished days ago, so Board leaves it out until you ask for it (AB-339).
-        issue(601, 'DEMO · Invoices', { labels: ['epic'], body: '## Basics\n\n- [ ] #602\n- [ ] #603' }),
-        ...['Invoice as PDF', 'Number the invoices'].map((name, i) => issue(602 + i, `DEMO-${602 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (4 + i)) })),
+        issue(941, 'DEMO · Invoices', { labels: ['epic'], body: '## Basics\n\n- [ ] #942\n- [ ] #943' }),
+        ...['Invoice as PDF', 'Number the invoices'].map((name, i) => issue(942 + i, `DEMO-${942 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (4 + i)) })),
         // A small epic that is under way with nothing to review, for the line "Now" of its brief.
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
