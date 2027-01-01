@@ -443,7 +443,11 @@ export function askInstructions({ project, ask, stories, boardDir }) {
 /** The tickets as GitHub has them now, and the closed ones that still have an open pull request (as on Board). */
 export async function freshTickets(project) {
   if (!project.repo) return { issues: [] };
-  const read = await readRepo(project.repo, project.account);
+  return ticketsIn(project, await readRepo(project.repo, project.account));
+}
+
+/** The same from a reading `readRepo` already gave: only the user's own tickets count (src/writers.mjs). */
+export function ticketsIn(project, read) {
   const writers = writersOf(project, read);
   const { cards } = buildBoard({ repo: project.repo, ...read, writers, sessions: [], reports: {} });
   return { issues: split(read.issues, [], writers).issues, stillWork: cards.filter((c) => c.closedOpenPr).map((c) => c.number) };

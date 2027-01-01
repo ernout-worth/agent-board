@@ -15,6 +15,7 @@ function page({ answer = { ok: true }, after = null, states = { P1: 'todo', P2: 
     render: () => env.drawn++,
     load: async () => { if (after) env.now = view(after); },
     focus: (id) => env.focused.push(id),
+    settle: (story, out) => env.focused.push([story, out]),
     fetch: async (url, options) => {
       env.sent.push([url, JSON.parse(options.body), options.method]);
       if (answer instanceof Error) throw answer;
@@ -101,9 +102,12 @@ test('"Leave out" and "Bring back" send the story, and a refusal stays with it',
   assert.equal(env.pick.ticks.size, 0);
   await click(env, { '[data-pt-back]': { ptBack: 'P1' } });
   assert.deepEqual(env.sent[1][1], { story: 'P1', out: false });
+  // The keyboard follows the story.
+  assert.deepEqual(env.focused, [['P1', true], ['P1', false]]);
 
   const no = page({ answer: { ok: false, text: 'Story P2 is built already.' } });
   tick(no, { ptTick: 'P2' }, true);
   await click(no, { '[data-pt-leave]': { ptLeave: 'P2' } });
   assert.deepEqual([no.pick.failed, no.pick.busy, [...no.pick.ticks]], [{ id: 'P2', text: 'Story P2 is built already.' }, false, ['P2']]);
+  assert.deepEqual(no.focused, ['pt-leave-P2']);
 });

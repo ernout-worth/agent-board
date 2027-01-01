@@ -13,7 +13,13 @@ export function pickOf(project) {
 keeps(() => [...chosen.values()].some((p) => p.ticks.size || p.busy));
 
 const NO_ANSWER = 'The board’s server did not answer. Reload the page to see whether it was saved.';
-const page = { project: () => route().project, view: () => state.data?.prototypeView, render, load, fetch: (...x) => fetch(...x), focus: (id) => document.getElementById(id)?.focus() };
+const page = { project: () => route().project, view: () => state.data?.prototypeView, render, load, fetch: (...x) => fetch(...x), focus: (id) => document.getElementById(id)?.focus(), settle };
+
+/** The button that was clicked is gone: the keyboard goes to where the story is now. */
+function settle(story, out) {
+  const at = out ? document.getElementById(`pt-back-${story}`)?.closest('details') : document.querySelector(`[data-fold-id="prototype/${story}"]`);
+  at?.querySelector('summary')?.focus();
+}
 
 /** Sends one click and gives the answer, or throws the sentence of the server. */
 async function post(env, project, what, body) {
@@ -69,7 +75,10 @@ async function decide(env, story, out) {
   }
   await env.load();
   pick.busy = false;
-  if (env.project() === project) env.render();
+  if (env.project() !== project) return;
+  env.render();
+  if (pick.failed) env.focus(`pt-${out ? 'leave' : 'back'}-${story}`);
+  else env.settle(story, out);
 }
 
 export function pickClick(e, env = page) {
