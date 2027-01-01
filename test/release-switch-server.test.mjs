@@ -186,3 +186,28 @@ test('opened: a click before the first reading is refused', async (t) => {
   const early = await turn(true);
   assert.deepEqual([early.status, /has not read/.test(early.text)], [409, true], early.text);
 });
+
+test('opened: “Release now” reads GitHub once more, and the card takes up what that reading found', async (t) => {
+  const doc = releases.replace('  - path: `a/`\n', '  - path: `a/`\n  - reports: deployments\n');
+  const deployment = (databaseId, commitOid, state, createdAt) => {
+    const word = { state, createdAt, description: null, logUrl: null };
+    return { databaseId, createdAt, commitOid, description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
+  };
+  const done = deployment(1, 'b'.repeat(40), 'SUCCESS', new Date(Date.now() - 3_600_000).toISOString());
+  const head = 'a'.repeat(40);
+  const { b, turn } = await opened(t, { releases: doc, deployments: [done], compare: { status: 'ahead', total: 1, shas: [head] } });
+  const card = async () => (await b.get()).releases.environments[0];
+  await card();
+  assert.equal((await turn(true)).status, 200);
+  // Begun outside the board, after the page was read.
+  await b.fake.set({ deployments: [done, deployment(2, head, 'IN_PROGRESS', new Date().toISOString())] });
+  const busy = await b.post('release-now', { environment: 'sandbox' });
+  assert.deepEqual([busy.status, busy.text], [409, 'One release at a time: nothing new was asked.']);
+  assert.equal((await card()).report.release.state, 'going', 'without a Refresh');
+  await b.fake.set({ deployments: [done] });
+  await b.get('?refresh=1');
+  const asked = await b.post('release-now', { environment: 'sandbox' });
+  assert.equal(asked.status, 200, asked.text);
+  const after = await card();
+  assert.deepEqual([after.ask.record.by, after.ask.record.commit, after.byNow.hold], ['you', head, 'busy']);
+});
