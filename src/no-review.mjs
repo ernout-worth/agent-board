@@ -3,7 +3,7 @@
 // kept in data/<project>/no-review/<pr>-<commit>.json on this computer, { pr, headSha, why, at }. In doubt the answer is no.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MERGING_FILES } from './actions.mjs';
+import { isMergingFile, MERGING_FILES } from './merging-files.mjs';
 import { createJson, readJsonDir } from './store.mjs';
 import { prWriter } from './writers.mjs';
 
@@ -66,7 +66,8 @@ const NEVER = [
 const never = (path, own) => {
   const low = path.toLowerCase();
   return NEVER.some((pattern) => pattern.test(low))
-    || (own !== false && (low.startsWith('team/') || [...MERGING_FILES, 'src/no-review.mjs'].some((file) => low === file || low.endsWith(`/${file}`))));
+    // Also a file of the list in a folder of its own: in doubt the answer is no.
+    || (own !== false && (low.startsWith('team/') || isMergingFile(low) || MERGING_FILES.some((file) => low.endsWith(`/${file}`))));
 };
 
 /** Whether a report, about whatever commit, may still hold an important finding that is open. One that can't be read may. */
@@ -119,6 +120,11 @@ export function mergeWithoutReviewBlocks(card, { change = null, ...facts } = {})
   return why;
 }
 
+/** What `noReviewBlocks` is given for one pull request, from what the board was built with (`board.noReviewFacts`). */
+export const factsFor = ({ list, writers, own, unread, unreadReports = [] } = {}, pr, cards) => ({ cards, list, writers, own, unread: Boolean(unread) || unreadReports.includes(String(pr.number)) });
+
+const MERGED = /^merged-(\d+)-([0-9a-f]+)\.json$/i;
+
 const dirOf = (root, id) => join(root, 'data', id, 'no-review');
 const NAME = /^(\d+)-([0-9a-f]+)(?:-\d+)?\.json$/i;
 const oneLine = (why) => typeof why === 'string' && why.trim().length > 0 && why.length <= MAX_WHY && !/[\r\n\u2028\u2029]/.test(why);
@@ -131,7 +137,17 @@ export async function readNoReview(root, id) {
   const line = (name) => `The board can’t read data/${id}/no-review/${name}, so that pull request waits for a review.`;
   for (const { value } of await readJsonDir(dirOf(root, id), { match: NAME, check: (r) => (isRecord(r) ? null : 'is no record'), line, unread: notices })) (words[value.pr] ??= []).push(value);
   for (const list of Object.values(words)) list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return { words, notices };
+  // The merges the board did without a review, by pull request.
+  const merged = {};
+  const lost = (name) => `The board can’t read data/${id}/no-review/${name}, the record of a merge without a review.`;
+  for (const { value } of await readJsonDir(dirOf(root, id), { match: MERGED, check: (r) => (isRecord(r) ? null : 'is no record'), line: lost, unread: notices, folderLine: () => null })) merged[value.pr] = value;
+  return { words, merged, notices: notices.filter(Boolean) };
+}
+
+/** Writes down that the board merged this pull request without a review, so that a look back can count them. */
+export async function saveUnreviewedMerge(root, id, { pr, headSha, why, at = new Date().toISOString() }) {
+  await mkdir(dirOf(root, id), { recursive: true });
+  await createJson(join(dirOf(root, id), `merged-${Number(pr)}-${headSha.replace(/[^0-9a-f]/gi, '')}.json`), { pr, headSha, why, at });
 }
 
 /** Saves the word of the lead for the newest commit of a pull request. A file is never replaced. */

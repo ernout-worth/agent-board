@@ -949,7 +949,9 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
       const why = verdictOf(c)?.why;
       const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}` : '';
       const order = mergeOrderText(c) && ` ${mergeOrderText(c)}`;
-      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${order}${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${checksWaitText(c) && ` ${checksWaitText(c)}`}${merges(c)} ${c.pr.url}`;
+      // Without a review (D346) there is no report to count: the reason of the lead stands in its place.
+      const what = c.noReview ? `no review: ${sentence(c.noReview.why)} The user reads the change on the board and merges it there.` : `review report is in, ${allOpenOf(c).length} open findings.`;
+      return `${all(c)}: ${what}${order}${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${checksWaitText(c) && ` ${checksWaitText(c)}`}${merges(c)} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),

@@ -9,6 +9,7 @@ import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { ownTicketLineHtml, ownTicketNoteHtml, ownTicketOf } from './own-tickets.js';
 import { slugOf } from './map.js';
+import { forgetMissed, mergedUnreviewedHtml, noReviewHtml } from './no-review.js';
 import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { advisedPicks, afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
@@ -73,7 +74,8 @@ const tickedIn = (points, asked) => {
   const titles = asked && new Set(asked.map((f) => f.title));
   return new Set(points.flatMap(({ f, i }) => ((titles ? titles.has(f.title) : f.severity === 'important') ? [i] : [])));
 };
-const reviewTicks = (card, fix) => tickedIn((card.report.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved'), fix?.findings);
+// A pull request nobody reviewed (D346) has no report, so nothing to tick.
+const reviewTicks = (card, fix) => tickedIn((card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved'), fix?.findings);
 const securityTicks = (card, fix) => tickedIn(securityPicksOf(card.securityReport, card.securityCurrent), fix && (fix.securityFindings ?? []));
 /** The security ticks are set again when a new security report arrives; the rest of the draft stays. */
 function draftFor(card) {
@@ -426,6 +428,7 @@ export function ticketHtml(current, d, r) {
       <h2 id="panel-title">${esc(card.name)}</h2>
       ${flagsWhyHtml(card)}
       ${mergedByBoardHtml(card)}
+      ${mergedUnreviewedHtml(card)}
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${card.stars ? `<p>${starsHtml(card.stars)}</p>` : ''}
       ${epicLineHtml(d, r, card.epic)}
@@ -438,9 +441,20 @@ export function ticketHtml(current, d, r) {
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
   // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.
   const own = justMerged.has(pr?.url) || (review && card.fix?.kind === 'reviewed') ? '' : reviewedHtml(card);
-  if (card.column === 'review' && card.pr && card.report) {
+  if (card.column === 'review' && card.pr && (card.report || card.noReview)) {
     draftFor(card);
     draft.shown = card;
+  }
+  // Nobody reviewed this one (D346): no report, verdict or finding, only the change itself.
+  if (card.noReview && card.column === 'review') {
+    const { waits, unblocks, story } = ticketParts(card, d, r);
+    return `${head}
+    ${justMerged.has(pr?.url) ? '' : autoMergeHtml(card)}
+    <section><h3 id="decision" tabindex="-1">Your decision</h3>${waitsLineHtml(card, waitsTarget(card, r, d))}${noReviewHtml(card, { project: d.id, x: draftFor(card), merged: justMerged.has(pr.url) })}</section>
+    ${section('Pull request', `${pullHtml(card)}<p>${issueHtml(card)}</p>`)}
+    ${waits}
+    ${unblocks}
+    ${story}`;
   }
   if (review) {
     return `${head}
@@ -455,7 +469,7 @@ export function ticketHtml(current, d, r) {
   return `${head}
     ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${noSessionText(card)}</p>`)}
     ${section('Pull request', pullHtml(card))}
-    ${section('Review report', summaryHtml(card))}
+    ${section('Review report', card.mergedUnreviewed ? '' : summaryHtml(card))}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agentRows(card.reviewers)}</ul>` : ''))}
     ${securitySection(card, ago, modelName, agentRows)}
     ${section('Your own review', own)}
@@ -478,6 +492,7 @@ function asChosen(card) {
 
 /** The panel was closed or shows something else: from now on it shows the card as it is. */
 export function letGo() {
+  forgetMissed();
   draft.chose = false;
   draft.shown = null;
 }

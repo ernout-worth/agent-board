@@ -504,12 +504,13 @@ export function changeArgs({ repo, base, head }) {
 /**
  * A reader of the change of a pull request (D346): [{ path, status, patch }], without `patch` when GitHub gives none. Asked
  * when somebody looks at it, once per commit and kept in memory; one that could not be read is asked again next time.
+ * `fresh` asks again all the same: the board does that right before it merges.
  */
 export function changeReader(ask, keep = 100) {
   const known = new Map();
-  return async (repo, { baseRefName: base, headSha: head }, account) => {
+  return async (repo, { baseRefName: base, headSha: head }, account, { fresh = false } = {}) => {
     const key = `${repo}|${base}|${head}`;
-    if (known.has(key)) return known.get(key);
+    if (!fresh && known.has(key)) return known.get(key);
     const files = JSON.parse(await ask(changeArgs({ repo, base, head }), account));
     if (known.size >= keep) known.delete(known.keys().next().value);
     known.set(key, files);

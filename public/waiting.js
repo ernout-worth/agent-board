@@ -11,6 +11,7 @@ export const toBoardHtml = (project, n) => (n > 0 ? `<p class="muted">and ${n} m
 
 /** What the row of a ticket or a brief that waits says after its name. */
 export const waitNote = (c) => {
+  if (c.noReview) return 'nobody reviewed this';
   if (c.column === 'brief') return c.brief?.status === 'approved' ? 'approved brief, no tickets yet' : 'brief, needs your approval';
   const n = openFindings(c).length;
   return `review is in, ${n ? `${n} finding${n > 1 ? 's' : ''}` : 'no findings'}`;
@@ -22,7 +23,7 @@ export function waitRowHtml(d, c, { buttons = true } = {}) {
   const url = href({ project: d.id, view: 'home', item: c.id });
   const targetUrl = (dep) => { const t = dep.number != null && d.cards.find((x) => x.number === dep.number); return t ? href({ project: d.id, view: 'home', item: t.id }) : null; };
   if (c.noLead) return cardRowHtml(d.id, c, c.noLead);
-  if (c.column === 'review' && c.report && c.pr) return waitingReviewHtml(c, url, { buttons, targetUrl, ownUrl: (n) => href({ project: d.id, view: 'home', item: String(n) }) });
+  if (c.column === 'review' && c.report && c.pr && !c.noReview) return waitingReviewHtml(c, url, { buttons, targetUrl, ownUrl: (n) => href({ project: d.id, view: 'home', item: String(n) }) });
   if (c.column === 'brief' && brief) return waitingBriefHtml(c, brief, url, { buttons });
   return cardRowHtml(d.id, c, waitNote(c));
 }

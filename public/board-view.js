@@ -113,7 +113,7 @@ function lineHtml(card, r, needs) {
 
 /** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
 function slimCardHtml(card, r, { shared = false } = {}) {
-  const marks = priorityTagHtml(card) + (shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`);
+  const marks = priorityTagHtml(card) + (shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${card.noReview ? '<span class="tag state-review">Nobody reviewed this</span>' : ''}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`);
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
   return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}${shared ? '' : orderBit(card)}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }

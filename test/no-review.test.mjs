@@ -5,10 +5,14 @@ import { mkdtemp, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MERGING_FILES } from '../src/actions.mjs';
+import { autoMergeBlocks, unreviewedBlocks } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { changeArgs, changeReader } from '../src/github.mjs';
-import { MAX_LINES, MAX_WHY, mergeWithoutReviewBlocks, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, shownChange, wordFor } from '../src/no-review.mjs';
+import { MERGING_FILES } from '../src/merging-files.mjs';
+import { noReviewHtml } from '../public/no-review.js';
+import { waitNote } from '../public/waiting.js';
+import { verdictOf } from '../public/review.js';
+import { MAX_LINES, MAX_WHY, factsFor, mergeWithoutReviewBlocks, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, saveUnreviewedMerge, shownChange, wordFor } from '../src/no-review.mjs';
 import { issue, pull } from './demo.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -298,4 +302,78 @@ test('a report about the newest commit goes before the word', () => {
   const card = built({ reports: { 5: { headSha: HEAD, createdAt: '2026-01-01T00:00:00Z', summary: 'S', findings: [] } } });
   assert.equal(card.column, 'review');
   assert.equal(card.noReview, undefined);
+});
+
+// ---------- the button, auto-merge and the card ----------
+
+const FACTS = { list: LIST, writers: WRITERS };
+const held = (card, change = [changed()]) => unreviewedBlocks(card, { ...FACTS, change }).map((b) => b.id);
+
+test('without a review the button still waits for a draft, a conflict, a fix and the checks', () => {
+  assert.deepEqual(held(cardOf({ checks: passed })), [], 'no report is needed');
+  assert.deepEqual(held(cardOf({ checks: passed, isDraft: true })), ['draft']);
+  assert.deepEqual(held(cardOf({ checks: passed, mergeable: 'CONFLICTING' })), ['conflict']);
+  assert.deepEqual(held(cardOf({ checks: passed }, { fix: { pr: 5 } })), ['fix']);
+  assert.deepEqual(held(cardOf({ checks: [...passed, { name: 'b', result: 'FAILURE' }] })), ['checks-fail']);
+  assert.deepEqual(held(cardOf({ checks: [] })), ['no-checks'], 'said once');
+  assert.deepEqual(held(cardOf({ checks: [{ name: 'a', result: 'SKIPPED' }] })), ['no-check'], 'all skipped is not passed');
+  assert.deepEqual(held(cardOf({ checks: passed }), null), ['unshown']);
+});
+
+test('auto-merge holds it in both positions, and says why', () => {
+  for (const position of ['ordinary', 'all']) {
+    const card = { ...cardOf({ checks: passed }), key: 'A-1', noReview: { why: 'A heading.' }, waitsOn: [] };
+    const ids = autoMergeBlocks(card, { cards: [card], position, own: false, memory: {} }).map((b) => b.id);
+    assert.ok(ids.includes('no-review'), `${position}: ${ids}`);
+    assert.ok(!ids.includes('no-report') && !ids.includes('old-report'), 'the report is not what holds it');
+  }
+});
+
+test('the card has no verdict, and Home does not call it reviewed', () => {
+  const card = { column: 'review', noReview: { why: 'A heading.' }, report: { wouldMerge: true, findings: [] }, reportCurrent: false };
+  assert.equal(verdictOf(card), null, 'never a green mark from an older report');
+  assert.equal(waitNote(card), 'nobody reviewed this');
+});
+
+const shown = (change, x = {}, over = {}) => noReviewHtml({ id: '1', noReview: { why: '<b>why</b>' }, mergeBlocks: [], pr: ofPull(), ...over }, { project: 'demo', x, merged: false, change });
+const button = />Merge without a review<\/button>/;
+
+test('the reason, the file names and the change stand on the card as text', () => {
+  const html = shown({ files: [{ path: 'docs/<i>.md', patch: '@@ -1 +1 @@\n-<script>old</script>\n+new\u202e.' }], blocks: [] });
+  assert.match(html, /Nobody reviewed this/);
+  for (const raw of ['<b>why', '<i>', '<script>', '\u202e']) assert.ok(!html.includes(raw), raw);
+  assert.match(html, /&lt;b&gt;why/);
+  assert.match(html, /docs\/&lt;i&gt;\.md/);
+  assert.match(html, /class="removed">-&lt;script&gt;/);
+  assert.match(html, /class="added">\+new‹U\+202E›\./, 'a character that turns text around is written out');
+  assert.match(html, button);
+});
+
+test('there is no button before the change is there, and none when it can’t be shown', () => {
+  assert.doesNotMatch(shown(null), button);
+  const not = shown({ files: null });
+  assert.doesNotMatch(not, /<button/);
+  assert.match(not, /Read it on GitHub/);
+  assert.doesNotMatch(shown({ files: null }, { confirm: true }), /merge-now/);
+  const blocked = shown({ files: [changed()], blocks: ['No check ran and passed on this commit.'] });
+  assert.match(blocked, /disabled/);
+  assert.match(blocked, /No check ran and passed/);
+  assert.match(shown({ files: [changed()], blocks: [] }, { confirm: true }), /merge-now/);
+  assert.doesNotMatch(shown({ files: [changed()], blocks: ['Held.'] }, { confirm: true }), /merge-now/);
+});
+
+test('a merge without a review is written down, and the board shows it on the merged ticket', async (t) => {
+  const root = await folder(t);
+  await saveUnreviewedMerge(root, 'demo', { pr: 5, headSha: HEAD, why: 'A heading.' });
+  const { merged, words, notices } = await readNoReview(root, 'demo');
+  assert.deepEqual([merged[5].why, words, notices], ['A heading.', {}, []]);
+  assert.equal(built({ noReviewMerged: merged }, { pr: { state: 'MERGED' } }).mergedUnreviewed.why, 'A heading.');
+  assert.equal(built({ noReviewMerged: merged }, { pr: { state: 'MERGED', headSha: NEXT } }).mergedUnreviewed, undefined, 'merged at another commit, so not by this click');
+});
+
+test('what can’t be read about the reports or the past keeps a pull request out', () => {
+  assert.equal(built({ noReviewUnread: true }).column, 'prereview');
+  assert.equal(built({ unreadReports: { 5: 'The board can’t read it.' } }).column, 'prereview');
+  assert.equal(built({ unreadReports: { 6: 'Another one.' } }).column, 'review');
+  assert.equal(factsFor({ unreadReports: ['5'] }, { number: 5 }, []).unread, true);
 });

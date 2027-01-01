@@ -33,6 +33,11 @@ export function issue(number, title, over = {}) {
     body: '', createdAt: hours(50), updatedAt: hours(5), closedAt: null, labels: ['build'], author: OWNER, ...over,
   };
 }
+const HOURS = {
+  path: 'content/contact.md', status: 'modified',
+  patch: '@@ -3,4 +3,4 @@\n ## Opening hours\n-Monday to Friday: 9:00 to 17:00\n-Saturday: closed\n+Monday to Friday: 8:30 to 17:30\n+Saturday: 10:00 to 13:00\n Closed on public holidays.',
+};
+const TYPO = { path: 'content/delivery.md', status: 'modified', patch: '@@ -1 +1 @@\n-We deliver on weekdys.\n+We deliver on weekdays.' };
 export function pull(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/pull/${number}`, state: 'OPEN', isDraft: false, body: '',
@@ -905,6 +910,7 @@ export function demoProject() {
   const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
+  const unreviewed = {}; // the merges without a review, by pull request
   // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, then one
   // fails, and after a minute it passes again, so the next ticket can be tried (AB-258).
   const main = () => {
@@ -1147,6 +1153,14 @@ export function demoProject() {
     requestIssue: () => ({ number: 600 + asked.length }),
     requests: () => [...[ASKED_BEFORE, ...ON_DOCS, ALONG, CHECK_BEFORE].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && followed(r) ? { status: 'pr', pr: 700 + r.n } : {}) }))],
     merge: (number) => mergedPrs.add(number),
+    // A pull request nobody reviewed (AB-346): the list of the project, the word of the lead, the change and the record.
+    conventions: () => '# Conventions\n\n## This project\n\nNo review for: `content/`\n',
+    noReviewWords: () => ({ 447: [{ pr: 447, headSha: sha('6'), why: 'Only the opening hours change: two lines of text on the contact page.', at: new Date(started - 3600e3).toISOString() }], 448: [{ pr: 448, headSha: sha('7'), why: 'One word was spelled wrong.', at: new Date(started - 7200e3).toISOString() }] }),
+    change: (number) => ({ 447: [HOURS], 448: [TYPO] })[number] ?? null,
+    noReviewMerged: () => unreviewed,
+    unreviewedMerged: (record) => {
+      unreviewed[record.pr] = { ...record, at: new Date().toISOString() };
+    },
     // What auto-merge did (AB-77), in memory too: it always works here.
     merges: (id) => ({ merges: id === SHOP.id ? merges : {} }),
     mergeByItself: (m) => {
@@ -1244,6 +1258,9 @@ export function demoProject() {
         // Finished, and better merged later for something that is no pull request (AB-279).
         issue(82, 'DEMO-82 · Delivery notes in the app', { body: '**Sensitive:** no' }),
         issue(88, 'DEMO-88 · Mail the monthly figures', { body: '**Sensitive:** no' }),
+        // A change of two lines of text that goes without a review (AB-346).
+        issue(86, 'DEMO-86 · Opening hours on the contact page', { body: '**Sensitive:** no' }),
+        issue(89, 'DEMO-89 · A typo on the delivery page', { body: '**Sensitive:** no' }),
         ...autoIssues(),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
@@ -1278,6 +1295,8 @@ export function demoProject() {
         ...autoPulls(),
         pull(445, 'DEMO-82 · Delivery notes in the app', { closes: [82], branch: 'feature/demo-82-delivery-notes', headSha: sha('4') }),
         pull(446, 'DEMO-88 · Mail the monthly figures', { closes: [88], branch: 'feature/demo-88-figures', headSha: sha('5') }),
+        pull(447, 'DEMO-86 · Opening hours on the contact page', { closes: [86], branch: 'feature/demo-86-hours', headSha: sha('6'), files: [HOURS.path], changedFiles: 1, additions: 2, deletions: 2, filesWithoutLines: false }),
+        pull(448, 'DEMO-89 · A typo on the delivery page', { closes: [89], branch: 'feature/demo-89-typo', headSha: sha('7'), files: [TYPO.path], changedFiles: 1, additions: 1, deletions: 1, filesWithoutLines: false }),
         rewordedPull(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,

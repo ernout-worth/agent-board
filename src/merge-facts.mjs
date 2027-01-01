@@ -81,7 +81,7 @@ export async function readMerging(root, id, { read = readMerges(root, id), sensi
 }
 
 /** Whether the project's folder is the board's own, as far as that can be told: not knowing counts as yes (AB-258). */
-async function isBoardsOwn(project, root) {
+export async function isBoardsOwn(project, root) {
   try {
     const [a, b] = await Promise.all([realpath(dirOf(project, root)), realpath(root)]);
     const [x, y] = await Promise.all([stat(a), stat(b)]);

@@ -270,6 +270,8 @@ Then choose:
 
 Is **Approve and merge** grey? The reason is written below it, for example that a check fails. Ask the lead to solve it.
 
+**Nobody reviewed this.** A very small change of text, such as opening hours, can come to you without a review, if your project says for which files. The lead writes why. You then read the changed lines on the ticket: lines with a minus go, lines with a plus come. Agree? Click **Merge without a review**. No button? The board can't show the whole change, or something holds it; the ticket says what. The board never merges such a change by itself.
+
 **Do you want to look yourself?** Open the pull request with the link in the ticket and write your comments on GitHub. Then click **My review is done** on the board. The lead reads your comments and brings them to the coder. The button merges nothing.
 
 For the lead to notice these buttons right away, it has to watch the board. It offers this. You can also say:
