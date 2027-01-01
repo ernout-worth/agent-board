@@ -31,20 +31,26 @@ const nthOf = (card, attempts, a) => a.n - attempts.filter((x) => x.n < a.n && d
 /** An important finding always goes back; a minor one only when its writer would fix it now. A question never does. */
 const goesNow = ({ f }) => f.severity === 'important' || (f.severity === 'minor' && f.advice?.do === 'now');
 
+/** Whether a request is for a conflict with no important finding next to it: such a one takes turns (AB-91). */
+export const conflictOnly = (request) => Boolean(request?.conflict) && ![...(request.findings ?? []), ...(request.securityFindings ?? [])].some((f) => f.severity === 'important');
+
 /**
  * What has to be fixed now on a card whose reports are about the newest commit: the numbers of the findings in each report
  * and whether there is a conflict. `count` is 0 when there is nothing. `minorOnly`: no important finding and no conflict.
+ * `alone`: a conflict without an important finding, whatever minor ones go along (AB-91).
  */
 export function pointsNow(card) {
   const mine = (card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, card.reviewAnswers ?? []) === 'plain' && ownTicketOf(card, f) == null).filter(goesNow);
   const theirs = securityPicksOf(card.securityReport, card.securityCurrent).filter(goesNow);
   const conflict = Boolean(conflictBase(card.pr));
   const points = [...mine, ...theirs];
+  const important = points.some(({ f }) => f.severity === 'important');
   return {
     findings: mine.map(({ i }) => i),
     securityFindings: theirs.map(({ i }) => i),
     conflict,
-    minorOnly: !conflict && !points.some(({ f }) => f.severity === 'important'),
+    minorOnly: !conflict && !important,
+    alone: conflict && !important,
     count: points.length + (conflict ? 1 : 0),
   };
 }
@@ -148,4 +154,21 @@ export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, cod
     }
   }
   return send;
+}
+
+export const TURN_LINE = 'Conflict: waits its turn';
+
+/**
+ * Takes out of `send` what has to wait for its turn (`conflictTurns` of src/side-by-side.mjs) and says so on its cards. They
+ * stay in Building: nothing is asked of the user, and no request is made until it is their turn.
+ */
+export function holdTurns(cards, send, turns) {
+  for (const [number, wait] of turns) {
+    send.delete(number);
+    for (const card of cards.filter((c) => c.pr?.number === number)) {
+      delete card.goesBack;
+      card.conflictWaits = wait;
+      card.turn = { who: null, line: `${TURN_LINE}, after ${wait.for}`, since: card.turn?.since ?? null };
+    }
+  }
 }
