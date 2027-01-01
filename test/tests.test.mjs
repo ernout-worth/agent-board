@@ -178,3 +178,16 @@ test('docs/testing.md comes from the default branch, and a failed reading is not
   assert.equal(unread.there, null);
   assert.ok(unread.error);
 });
+
+test('Tests says in one line why a project has no Releases, and nothing when it has it or the board does not know', () => {
+  const doc = { path: 'docs/releases.md', url: 'https://github.com/o/r/blob/main/docs/releases.md' };
+  const line = (releases) => /<p class="muted no-releases">(.*?)<\/p>/.exec(testsHtml({ ...d, releases, tests: page([]) }, ui))?.[1] ?? null;
+  assert.equal(line({ doc, environments: [], none: true, error: null }), 'This project rolls nothing out, so there is no screen Releases. <a href="https://github.com/o/r/blob/main/docs/releases.md" target="_blank" rel="noopener">Open <code>docs/releases.md</code></a>');
+  assert.equal(line(null), 'The board doesn’t know how this project is released. Ask the lead for <code>docs/releases.md</code>: then you see here which build holds which tickets.');
+  assert.equal(line({ doc: null, environments: [], error: 'GitHub gave no answer.' }), null);
+  assert.equal(line({ doc, environments: [{ name: 'shop' }], error: null }), null);
+  // Under what the tester saw, and no word about a build where there is no Releases.
+  const whole = testsHtml({ ...d, releases: null, tests: page([]) }, ui);
+  assert.ok(whole.indexOf('What the tester saw') < whole.indexOf('no-releases'));
+  assert.doesNotMatch(whole, /No test report/);
+});

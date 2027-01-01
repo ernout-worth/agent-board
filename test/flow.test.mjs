@@ -45,6 +45,12 @@ test('what a project does not have is left out, with its arrows, and the folded 
   assert.doesNotMatch(flowHtml(project({ feedback: true, releases: true })), /bugs, findings/);
 });
 
+test('the picture names Releases only for a project that has it', () => {
+  const releases = { doc: { path: 'docs/releases.md' }, environments: [], error: null };
+  assert.doesNotMatch(flowHtml(project({ tests: true, releases: { ...releases, none: true } })), /Releases|#\/shop\/releases/);
+  assert.match(flowHtml(project({ tests: true, releases })), /href="#\/shop\/releases"/);
+});
+
 test('every place where you decide has the mark "you", with words that start with "You"', () => {
   const marks = (html) => [...html.matchAll(/<span class="tag waits">(?:<span[^>]*>[^<]*<\/span> )?([^<]*)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(marks(flowHtml(full())), ['You approve the brief', 'You pick what to fix', 'You approve and merge', 'You pick the findings', 'You choose and approve', 'You …']);

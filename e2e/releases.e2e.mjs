@@ -79,3 +79,23 @@ test('from a build to its test report and back, with what you asked for open and
   await expect(opened).toContainText('Build of');
   await expect(opened).toBeInViewport();
 });
+
+for (const width of [1280, 390]) {
+  test(`at ${width} wide, only a project that rolls out has Releases, and Tests says why another has not`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/demo/tests');
+    const screens = page.getByRole('navigation', { name: 'Screens of Tests & releases' });
+    await expect(screens.getByRole('link', { name: 'Releases' })).toBeVisible();
+    await expect(page.locator('.no-releases')).toHaveCount(0);
+
+    // The address of Releases of a project that has none brings you to Tests.
+    await page.goto('/#/greenhouse/releases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tests' })).toBeVisible();
+    const tabs = page.getByRole('navigation', { name: 'Views' });
+    await expect(tabs.getByRole('link', { name: 'Tests', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(tabs.getByRole('link', { name: /Releases/ })).toHaveCount(0);
+    await expect(page.locator('.no-releases')).toContainText('This project rolls nothing out, so there is no screen Releases.');
+    await expect(page.locator('.no-releases').getByRole('link')).toHaveAttribute('href', 'https://github.com/example/greenhouse/blob/main/docs/releases.md');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  });
+}

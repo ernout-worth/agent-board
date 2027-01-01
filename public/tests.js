@@ -5,6 +5,7 @@ import { markHtml } from './marks.js';
 import { partsOfDoc } from './releases.js';
 import { screenHeadHtml } from './screen-head.js';
 import { href, modelName } from './shared.js';
+import { hasReleases } from './tabs.js';
 import { COMPARES, inBuildHtml, inBuildLine } from './tested-view.js';
 
 const moment = (at) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -88,7 +89,7 @@ function countsHtml(r) {
 /** Your own steps stay with the build on Releases: Tests only links there. */
 const yourSteps = (d, r) => {
   const envs = (r.builds ?? []).filter((b) => b.state === 'in');
-  return envs.length ? `<p class="muted">Your own steps are with the build on <a href="${esc(href({ project: d.id, view: 'releases' }))}">Releases</a>.</p>` : '';
+  return envs.length && hasReleases(d) ? `<p class="muted">Your own steps are with the build on <a href="${esc(href({ project: d.id, view: 'releases' }))}">Releases</a>.</p>` : '';
 };
 
 /** One report: first what did not work, then what did, then what was not tested. `head`: the latest, with its counts and builds. */
@@ -114,7 +115,7 @@ function reportHtml(d, r, folds, head = null) {
 function latestHtml(d, tests, ui) {
   const [latest] = tests.reports;
   const unread = tests.unread ? `<p class="notice">${latest ? 'A test report could not be read, so this may not be the latest one.' : 'The board could not read the test reports, so it does not know whether this was tested.'}</p>` : '';
-  const body = latest ? `<p id="report-${latest.n}" tabindex="-1"><strong>Tested ${esc(ui.ago(latest.at))}</strong></p>${reportHtml(d, latest, ui.folds, ui)}` : tests.unread ? '' : `<p>Not tested yet.</p><p class="muted">The tester walks through the screens when every ticket of an epic is merged, or when you ask the lead.${d.releases ? ' On Releases a build then says “No test report”.' : ''}</p>`;
+  const body = latest ? `<p id="report-${latest.n}" tabindex="-1"><strong>Tested ${esc(ui.ago(latest.at))}</strong></p>${reportHtml(d, latest, ui.folds, ui)}` : tests.unread ? '' : `<p>Not tested yet.</p><p class="muted">The tester walks through the screens when every ticket of an epic is merged, or when you ask the lead.${hasReleases(d) ? ' On Releases a build then says “No test report”.' : ''}</p>`;
   return `<section class="sect latest"><header><h2>What the tester saw</h2></header><div class="report-body">${unread}${body}</div></section>`;
 }
 
@@ -148,7 +149,17 @@ function docHtml(d, tests, folds) {
   return `${noScreens(sections) ? say('This project has no screens: the tester only runs the tests.') : ''}<section class="doc-short">${head}${first ? `<div class="md short">${md(first)}</div>` : ''}${parts}</section>`;
 }
 
+/** For a project without the screen Releases: one line about why it isn't there (AB-357). */
+function noReleasesHtml(d) {
+  if (hasReleases(d)) return '';
+  const doc = d.releases?.doc;
+  const text = doc
+    ? `This project rolls nothing out, so there is no screen Releases.${doc.url ? ` <a href="${esc(doc.url)}" target="_blank" rel="noopener">Open <code>${esc(doc.path)}</code></a>` : ''}`
+    : 'The board doesn’t know how this project is released. Ask the lead for <code>docs/releases.md</code>: then you see here which build holds which tickets.';
+  return `<p class="muted no-releases">${text}</p>`;
+}
+
 export function testsHtml(d, ui) {
   const tests = d.tests;
-  return `<div class="pg tests">${screenHeadHtml('tests', d)}${latestHtml(d, tests, ui)}${olderHtml(d, tests.reports.slice(1), ui.folds)}${docHtml(d, tests, ui.folds)}</div>`;
+  return `<div class="pg tests">${screenHeadHtml('tests', d)}${latestHtml(d, tests, ui)}${noReleasesHtml(d)}${olderHtml(d, tests.reports.slice(1), ui.folds)}${docHtml(d, tests, ui.folds)}</div>`;
 }

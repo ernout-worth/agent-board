@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { projectTabs, route, state, viewsOf } from '../public/shared.js';
-import { TABS, tabRows, tabsOf } from '../public/tabs.js';
+import { releasesOf } from '../src/releases.mjs';
+import { withSwitches } from '../src/release-switches.mjs';
+import { withNone } from '../src/releases-none.mjs';
+import { hasReleases, TABS, tabRows, tabsOf } from '../public/tabs.js';
 
 const DOCS = ['adr', 'design', 'security'].map((id) => ({ id, name: id, docs: id === 'security' ? [{}] : [{}, {}] }));
 const all = { id: 'p', docs: DOCS, feedback: {}, releases: {}, tests: {}, designs: [{}] };
@@ -137,4 +140,59 @@ test('the page shows no tabs of the project you left while the next one is read'
   listeners.hashchange();
   assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Team']);
   assert.equal(element('subtabs').innerHTML, '');
+});
+
+/** What the server sends for a releases document with this under "Environments". */
+const sent = (under) => asSent(`# Releases\n\n## Environments\n${under}\n\n## When we roll out\nOn a working day.\n`);
+const asSent = (text) => withNone(releasesOf({ doc: { path: 'docs/releases.md', url: 'https://github.com/example/shop/blob/main/docs/releases.md', text }, repo: 'example/shop' }));
+
+test('only a clear "None." takes Releases away; without the document there is none either', () => {
+  const has = (releases) => hasReleases({ releases });
+  assert.equal(has(null), false, 'no document');
+  assert.equal(has(sent('None.')), false);
+  assert.equal(has(sent('<!-- The board reads this list. -->\nNone.')), false);
+  assert.equal(has(sent('- `None.`')), false);
+  assert.equal(has(sent('None.\nIt only runs on your own computer.')), false);
+  assert.equal(has(sent('- `shop`: what the customers see\n  - path: `shop/`')), true, 'one environment');
+  assert.equal(has(sent('None.\n- `shop`: what the customers see')), true, '"None." with an environment under it');
+  assert.equal(has(sent('- the old box in the corner\n  - path: `box/`')), true, 'an environment the board can’t read');
+  assert.equal(has(sent('None.\n- the old box in the corner')), true, 'something more in the list');
+  assert.equal(has(sent('We copy it to a server by hand.')), true, 'other words');
+  assert.equal(has(sent('None. Except the old box.')), true);
+  assert.equal(has(sent('')), true, 'an empty list');
+  assert.equal(has(asSent('# Releases\n\nNone.\n')), true, 'no heading');
+  assert.equal(has(asSent('## Environments\nNone.\n\n## Environments\n- `shop`: x\n')), true, 'an environment under a second heading');
+  assert.equal(has(asSent('```\n## Environments\nNone.\n```\n\n## Environments\nWe copy it by hand.\n')), true, 'an example in a code block says nothing');
+  assert.equal(has(asSent('```\n## Environments\nNone.\n')), true, 'a code block that is never closed');
+  const doc = { path: 'docs/releases.md', url: null };
+  assert.equal(has(withNone({ doc: { ...doc, text: null }, environments: [] })), true, 'too large, or not text');
+  assert.equal(has(withNone({ doc: null, environments: [], error: 'GitHub gave no answer.' })), true);
+  assert.equal(has(withNone({ doc: { ...doc, text: '## Environments\nNone.\n' }, environments: [], error: 'GitHub gave no answer.' })), true);
+});
+
+test('with "None." Releases stays while it still says that a switch was turned off', () => {
+  const view = (why) => ({ built: true, environments: { shop: { on: false, at: '07:00', why } }, says: null, failed: null });
+  const after = (why) => withNone(withSwitches(releasesOf({ doc: { path: 'docs/releases.md', url: null, text: '## Environments\nNone.\n' }, repo: 'example/shop' }), view(why)));
+  assert.equal(hasReleases({ releases: after('gone') }), true);
+  // After "OK" the notice is gone, and so is the screen.
+  assert.equal(hasReleases({ releases: after(undefined) }), false);
+});
+
+test('a project that rolls nothing out has only Tests, and an address of its Releases opens it', () => {
+  const none = { ...bare, tests: {}, releases: sent('None.') };
+  assert.deepEqual(tabsOf(none).at(-2), { name: 'Tests', screens: [{ id: 'tests', name: 'Tests', count: undefined }] });
+  state.projects = [{ id: 'p' }];
+  const at = (data) => {
+    state.data = data;
+    globalThis.location = { hash: '#/p/releases' };
+    return route().view;
+  };
+  assert.equal(at(none), 'tests');
+  assert.equal(at({ ...none, releases: null }), 'tests');
+  assert.equal(at({ ...none, releases: sent('- `shop`: x') }), 'releases');
+  // Before the project is read there is no telling yet.
+  assert.equal(at(null), 'home');
+  // Without the screen Tests the old address goes where an unknown one goes.
+  assert.equal(at({ ...none, tests: undefined }), 'home');
+  state.data = null;
 });

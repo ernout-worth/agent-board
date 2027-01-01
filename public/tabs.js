@@ -7,6 +7,16 @@ const doc = (id) => (d) => (d.docs ?? []).find((t) => t.id === id);
 const docScreen = (id, name, counted = true) => ({ id, name, has: doc(id), count: counted ? (d) => doc(id)(d)?.docs?.length : undefined });
 const always = () => true;
 
+/**
+ * Whether the project has the screen Releases: the one place that decides it (AB-357). Without the document about releases it has
+ * none, nor when the server says that the document clearly has no environments (`none`). In doubt the screen stays.
+ */
+export function hasReleases(d) {
+  const rel = d?.releases;
+  // A notice that a switch was turned off stands only there, so the screen stays until it is gone.
+  return Boolean(rel) && (!rel.none || Boolean(rel.switchNotes?.length));
+}
+
 /** In the order of the first row. `alone`: with one screen the tab takes that screen's name. */
 export const TABS = [
   { name: 'Home', screens: [{ id: 'home', name: 'Home', has: always }] },
@@ -15,7 +25,7 @@ export const TABS = [
   { name: 'Input', screens: [{ id: 'feedback', name: 'Input', has: (d) => d.feedback }] },
   { name: 'Designs', screens: [{ id: 'designs', name: 'Designs', has: (d) => d.designs?.length }] },
   { name: 'Prototype', screens: [{ id: 'prototype', name: 'Prototype', has: (d) => d.prototype }] },
-  { name: 'Tests & releases', alone: true, screens: [{ id: 'tests', name: 'Tests', has: (d) => d.tests }, { id: 'releases', name: 'Releases', has: (d) => d.releases }] },
+  { name: 'Tests & releases', alone: true, screens: [{ id: 'tests', name: 'Tests', has: (d) => d.tests }, { id: 'releases', name: 'Releases', has: hasReleases }] },
   { name: 'Team', screens: [{ id: 'team', name: 'How it goes', has: always }, { id: 'plans', name: 'Per plan', has: always, count: (d) => d.numbers?.plans?.length || undefined }] },
 ];
 

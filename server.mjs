@@ -54,6 +54,7 @@ import { withChoices } from './src/prototype-decisions.mjs';
 import { createLooker } from './src/prototype-running.mjs';
 import { comparedAtMost, compareWithStories } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
+import { withNone } from './src/releases-none.mjs';
 import { withReports } from './src/release-reports.mjs';
 import { baselineHistory, historyFile } from './src/baseline-history.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
@@ -457,7 +458,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     baselinesJob: strongJob,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
-    releases: await asking.onPage(project, withSwitches(tested.releases, byItself), lastRead(project)),
+    releases: withNone(await asking.onPage(project, withSwitches(tested.releases, byItself), lastRead(project))),
     feedback: withPoints(buildFeedback({ issues: onInput, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
