@@ -1,0 +1,76 @@
+// `may-release` (AB-315): yes only when everything it can see says so. The board and GitHub are invented.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import test from 'node:test';
+import { askBoard, mayReleaseNow } from '../src/release-may.mjs';
+
+const now = Date.parse('2026-05-03T07:10:00Z');
+const iso = (minutes) => new Date(now + minutes * 60_000).toISOString();
+const text = '# Releases\n\n## Environments\n- `sandbox`: x\n  - path: `env/sandbox/`\n  - kind: sandbox\n  - reports: deployments\n';
+const doc = { path: 'docs/releases.md', url: 'https://example.test/r', title: 'Releases', text };
+const history = { name: 'main', target: { oid: 'a'.repeat(40), e0: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+const deployment = (databaseId, state) => {
+  const word = { state, createdAt: iso(-1), description: null, logUrl: null };
+  return { databaseId, createdAt: iso(-1), commitOid: 'b'.repeat(40), description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
+};
+const pull = { state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEABLE', fromFork: false, body: 'Built from: abcdef1', restComplete: true, checks: [], files: ['env/sandbox/app'], filesComplete: true, filesMoved: false, headSha: 'c'.repeat(40) };
+const ask = { n: 3, by: 'you', at: iso(-5), after: 1 };
+const said = { environment: 'sandbox', on: true, since: iso(-60), ask };
+
+function may({ board = said, read = {}, got = {}, pr = null, prs = {}, fails, n = 3, project = { repo: 'o/r' } } = {}) {
+  const releases = { doc, environments: [], ...read };
+  const github = {
+    readReleases: async () => releases,
+    readBeforeAsk: async () => ({ doc, history, deployments: { sandbox: [deployment(1, 'SUCCESS')] }, main: null, prs: [], ...got }),
+    readPull: async () => ({ pr: { ...pull, ...prs } }),
+  };
+  if (fails) github[fails] = async () => { throw new Error('invented\nsecond line'); };
+  return mayReleaseNow({ project, environment: 'sandbox', n, pr, board: async () => board, github, now });
+}
+
+test('yes for the ask the board made and that has not begun, and with --pr at the commit it looked at', async () => {
+  assert.deepEqual(await may(), { yes: true });
+  assert.deepEqual(await may({ pr: 7 }), { yes: true, commit: 'c'.repeat(40), checks: false });
+});
+
+test('every doubt is a no', async () => {
+  const no = [
+    [{ project: {} }, /no repository/],
+    [{ board: null }, /board does not answer/],
+    [{ board: { ...said, on: false } }, /off, or the project is on pause/],
+    [{ board: { ...said, ask: null } }, /nothing is asked/],
+    [{ board: { ...said, ask: { ...ask, unproven: true } } }, /asked this one itself/],
+    [{ board: { ...said, ask: { ...ask, withdrawn: iso(-1) } } }, /withdrawn/],
+    [{ n: 2 }, /not the last one/],
+    [{ got: { deployments: { sandbox: [deployment(2, 'SUCCESS'), deployment(1, 'SUCCESS')] } } }, /begun or ended/],
+    [{ got: { deployments: {} } }, /how far it is|begun/],
+    [{ read: { error: 'invented' } }, /could not be read/],
+    [{ read: { doc: null } }, /could not be read/],
+    [{ got: { doc: { ...doc, text: `${text}\nchanged` } } }, /changed while it was read/],
+    [{ read: { doc: { ...doc, text: text.replace('kind: sandbox', 'kind: production') } }, got: { doc: { ...doc, text: text.replace('kind: sandbox', 'kind: production') } } }, /can’t release by itself/],
+    [{ fails: 'readReleases' }, /GitHub could not be read \(invented\)$/],
+    [{ fails: 'readBeforeAsk' }, /GitHub could not be read/],
+    [{ fails: 'readPull', pr: 7 }, /GitHub could not be read/],
+    [{ pr: 7, prs: { files: ['env/sandbox/app', 'README.md'] } }, /README\.md/],
+  ];
+  for (const [more, why] of no) assert.match((await may(more)).no ?? 'yes', why, String(why));
+});
+
+test('a board that does not run, answers about something else or too late counts as no answer', async (t) => {
+  let reply = (res) => res.end(JSON.stringify(said));
+  const asked = [];
+  const server = createServer((req, res) => { asked.push([req.method, req.url]); reply(res); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  t.after(() => (server.closeAllConnections(), server.close()));
+  assert.equal((await askBoard(port, 'p', 'sandbox')).ask.n, 3);
+  assert.deepEqual(asked, [['GET', '/api/projects/p/release?environment=sandbox']]);
+  assert.equal(await askBoard(port, 'p', 'other'), null, 'about another environment');
+  for (const wrong of [(res) => res.writeHead(500).end('{}'), (res) => res.end('<html>'), (res) => res.end('{"environment":"sandbox"}'), () => {}]) {
+    reply = wrong;
+    assert.equal(await askBoard(port, 'p', 'sandbox', { timeout: 300 }), null);
+  }
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  assert.equal(await askBoard(port, 'p', 'sandbox', { timeout: 300 }), null);
+});

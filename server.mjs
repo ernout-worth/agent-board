@@ -67,6 +67,7 @@ import { createSensitive, createSwitches, endMerge, noteSent, readMerges, readSt
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createReleaseAsks } from './src/release-asks.mjs';
 import { createAsking, freshBase, questionOf } from './src/release-asking.mjs';
+import { dropReleaseState, readReleaseNotes, saveReleaseState } from './src/release-notes.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
 import { createReleaseSwitches, environmentsRead, withSwitches } from './src/release-switches.mjs';
 import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readSettings } from './src/project.mjs';
@@ -143,6 +144,9 @@ const asking = createAsking({
     // From what is read already: an ask starts no reading of its own.
     cards: async (project) => (await projectData(project, false, false, demo ? null : { ...github.get(project.id) })).cards,
     asked: demo ? (project, name, ask) => demo.asked(name, ask) : null,
+    // What the lead said (AB-315), and what the lead's `watch` and `status` read. The demo writes nothing.
+    notes: (project) => (demo ? demo.releaseNotes?.(project.id) : readReleaseNotes(here, project.id)),
+    state: demo ? null : (project, state) => saveReleaseState(here, project.id, state),
   },
 });
 const everSensitive = createSensitive({ root: here, demo: Boolean(demo) });
@@ -1334,6 +1338,13 @@ const server = createServer(async (req, res) => {
     // What waits for the user in every project. Each project is read as its own page reads it, side by side.
     if (path === '/api/overview') return send(res, 200, await overviewOf(projects, (p) => projectData(p, url.searchParams.has('refresh')), (p) => pauses.look(p.id)), await versionHeaders());
     if (path === '/api/projects') return send(res, 200, projects.map(({ id, name }) => ({ id, name })), await versionHeaders());
+    // Asked by `may-release`, and by a script of a project (AB-315). It only reads.
+    const release = /^\/api\/projects\/([\w-]+)\/release$/.exec(path);
+    if (release) {
+      const project = projects.find((p) => p.id === release[1]);
+      const environment = url.searchParams.get('environment');
+      return project && environment ? send(res, 200, await asking.answer(project, environment)) : send(res, 404, 'Unknown project or environment');
+    }
     const api = /^\/api\/projects\/([\w-]+)$/.exec(path);
     if (api) {
       const project = projects.find((p) => p.id === api[1]);
@@ -1398,6 +1409,7 @@ server.listen(port, '127.0.0.1', () => {
   for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
   releaseSwitches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
   for (const p of projects) releaseSwitches.look(p.id).catch((e) => console.error(e));
+  if (!demo) for (const p of projects) dropReleaseState(here, p.id).catch((e) => console.error(e));
   recorder?.start();
   // Also without an open page.
   const every = config.refreshSeconds * 1000;

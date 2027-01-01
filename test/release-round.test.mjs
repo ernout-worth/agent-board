@@ -382,7 +382,7 @@ test('an ask the board can’t prove holds nothing and says so', () => {
 });
 
 const environments = [{ name: 'sandbox', path: 'env/sandbox/', kind: 'sandbox' }, { name: 'live', path: 'env/live/', kind: 'production' }, { name: 'test', path: 'env/test/', kind: 'test' }];
-const release = (more = {}) => ({ state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEABLE', body: 'Built from: abcdef1', restComplete: true, checks: [{ result: 'SUCCESS' }], files: ['env/sandbox/app.js', 'env/sandbox/a/b'], filesComplete: true, filesMoved: false, headSha: 'c'.repeat(40), ...more });
+const release = (more = {}) => ({ state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEABLE', body: 'Built from: abcdef1', restComplete: true, checks: [{ result: 'SUCCESS' }], files: ['env/sandbox/app.js', 'env/sandbox/a/b'], filesComplete: true, filesMoved: false, headSha: 'c'.repeat(40), fromFork: false, ...more });
 const merge = (more, envs = environments, name = 'sandbox') => prMayGo(release(more), name, envs);
 
 test('--pr: yes prints the commit it looked at, and says when no check ran', () => {
@@ -409,8 +409,20 @@ test('--pr: each condition says no by itself', () => {
     [{ files: ['env/sandbox/a', 'README.md'] }, /README\.md/],
     [{ files: ['Env/Sandbox/a'] }, /Env\/Sandbox/],
     [{ headSha: null }, /its commit/],
+    [{ fromFork: true }, /fork/],
+    [{ fromFork: null }, /fork/],
+    [{ files: ['env/sandbox/a', '.github/workflows/x.yml'] }, /not under|how releases go/],
   ];
   for (const [more, why] of no) assert.match(merge(more).no ?? 'yes', why, JSON.stringify(more));
+});
+
+test('--pr: never a folder that is the whole repository, and never a change of how releases go', () => {
+  const whole = [{ name: 'sandbox', path: '.', kind: 'sandbox' }];
+  assert.match(merge({ files: ['app.js'] }, whole).no, /whole repository/);
+  const within = (path, file) => merge({ files: [file] }, [{ name: 'sandbox', path, kind: 'sandbox' }]).no ?? 'yes';
+  assert.match(within('docs/', 'docs/releases.md'), /how releases go/);
+  assert.match(within('.github/', '.github/workflows/release.yml'), /how releases go/);
+  assert.equal(within('docs/', 'docs/other.md'), 'yes');
 });
 
 test('--pr: production, a folder that is another’s too, or no folder at all is no', () => {

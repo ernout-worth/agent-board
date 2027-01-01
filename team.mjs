@@ -8,7 +8,7 @@ import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
 import { baselineLines, parseBaselines } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
-import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
+import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, releaseInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoiceFiles, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { brokenFixes, readFixes, removeFix, writeFix } from './src/fixes.mjs';
@@ -33,6 +33,8 @@ import { readTestQueue, runsText, takeTurn, testRunsOf } from './src/test-runs.m
 import { advicePairs, dependsPairs, readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { itemsOf, readOrders, saveOrders, withOrder, withoutPr } from './src/merge-order.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
+import { knownOf, markTold, noteRelease, readReleaseNotes, readReleaseState, readTold, releaseStatus, takeRelease, wantRelease, warnRelease } from './src/release-notes.mjs';
+import { askBoard, mayReleaseNow } from './src/release-may.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, readConfig, saveProjects, turnRole } from './src/setup.mjs';
 import { checkStories, storiesJob } from './src/prototype.mjs';
@@ -92,6 +94,11 @@ node team.mjs connect <project> <folder> [GitHub account]
 node team.mjs watch [project]            waits until a report of a reviewer lies refused, or the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, stories of a prototype are chosen, or the board merged by itself, or which epic has priority changes
 node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what the board merged, or did not merge, by itself
 node team.mjs fix-sent <project> <PR number>
+node team.mjs may-release <project> <environment> <n> [--pr <number>]   asks the running board whether release n may begin; with --pr whether that pull request may be merged for it
+node team.mjs release <project> <environment> "<reason>"   a good moment for a release: the board decides at its next look
+node team.mjs release-taken <project> <environment> <n>   the lead has that release
+node team.mjs release-note <project> <environment> <n> "<why>"   why it hasn't begun, or what went wrong: the card shows it
+node team.mjs release-warn <project> <environment> "<what changes>" | off   the next release may change or remove test data
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
 node team.mjs wait <project> <PR number> step "<what has to happen first>"   the same, for a step of the user, until "off"
@@ -185,7 +192,7 @@ async function main() {
   const status = async (project, board, { mistakes = true, setup = true, pauseSaid = false } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), testTickets: await testTicketRows(here, project), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), asks: askLines(project, board.asks), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), testTickets: await testTicketRows(here, project), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), asks: askLines(project, board.asks), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid, releases: releaseStatus(await readReleaseState(here, project.id), (await readReleaseNotes(here, project.id)).environments) }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -562,6 +569,14 @@ async function main() {
       },
       'what the board merged',
       async (project) => (await boardMerges(project)).requests,
+      'the releases',
+      async (project) => {
+        const { events } = await readReleaseState(here, project.id);
+        if (!events.length) return [];
+        const told = await readTold(here, project.id);
+        const { environments } = await readReleaseNotes(here, project.id);
+        return events.filter((e) => !told.has(e.key) && !(e.kind === 'release' && environments[e.environment]?.taken === e.n)).map((event) => releaseInstructions({ project, event }));
+      },
     ];
     /** A request that waits for GitHub, as `waitingReader` takes it. */
     function asked(name, request) {
@@ -645,7 +660,13 @@ async function main() {
       }
       // Looked at once more when all are read: a click on Pause while GitHub was being read counts, also for one read earlier.
       const found = [];
-      for (const { theirs, paused } of read) if (theirs.length && !(await paused())) found.push(...theirs);
+      for (const { project, theirs, paused } of read) {
+        if (!theirs.length || (await paused())) continue;
+        found.push(...theirs);
+        // Told once, also after a restart: marked only when it is handed out.
+        const keys = theirs.filter((one) => one.kind?.startsWith('release')).map((one) => one.key);
+        if (keys.length) await markTold(here, project.id, keys);
+      }
       // Play goes first, together with what waited.
       for (const { project } of read) found.unshift(...(await looks.run(`Play of ${project.name}`, () => play(project), [])));
       return found;
@@ -697,6 +718,46 @@ async function main() {
     await saveOwnTicket(here, project.id, record);
     if (removes) await removeFix(here, project.id, pr);
     console.log(`${record.titles.length === 1 ? '1 minor finding of' : `${record.titles.length} minor findings of`} PR #${pr} ${record.titles.length === 1 ? 'has' : 'have'} ticket #${record.ticket} now.${removes ? ' The board’s request is gone.' : ''}`);
+  } else if (command === 'may-release') {
+    const words = [...rest];
+    const prAt = words.indexOf('--pr');
+    const pr = prAt < 0 ? null : words.splice(prAt, 2)[1];
+    const [id, environment, n, ...more] = words;
+    if (!environment || more.length || !/^[1-9]\d*$/.test(n ?? '') || (prAt > -1 && !/^[1-9]\d*$/.test(pr ?? ''))) throw new Error('Use: node team.mjs may-release <project> <environment> <n> [--pr <number>]');
+    const project = projectOf(id);
+    const said = await mayReleaseNow({ project, environment, n: Number(n), pr: pr === null ? null : Number(pr), board: (name) => askBoard(port, project.id, name) });
+    if (said.no) {
+      console.log(`no: ${said.no}.`);
+      process.exitCode = 1;
+    } else {
+      console.log(said.commit ? `yes, at commit ${said.commit}.${said.checks ? '' : ' No check ran on it: the project’s own checks decide.'}` : 'yes.');
+    }
+  } else if (['release', 'release-taken', 'release-note', 'release-warn'].includes(command)) {
+    const [id, environment, ...more] = rest;
+    const numbered = command === 'release-taken' || command === 'release-note';
+    const [n, text] = numbered ? more : [null, more[0]];
+    const count = command === 'release-note' ? 2 : 1;
+    if (!environment || more.length !== count || (numbered && !/^[1-9]\d*$/.test(n ?? ''))) {
+      throw new Error(`Use: node team.mjs ${command} <project> <environment>${numbered ? ' <n>' : ''}${command === 'release-taken' ? '' : ' "<text>"'}. Put a text between quotes.`);
+    }
+    const project = projectOf(id);
+    const state = await readReleaseState(here, project.id);
+    const known = knownOf(state);
+    const about = { environment, known, n: Number(n) };
+    if (command === 'release') {
+      if (!state.environments.some((e) => e.name === environment && e.on)) throw new Error(`“${environment}” does not release by itself here, by what the board said last. Nothing was written.`);
+      await wantRelease(here, project.id, { ...about, reason: text });
+      console.log('Noted. The board decides at its next look.');
+    } else if (command === 'release-taken') {
+      await takeRelease(here, project.id, about);
+      console.log('Noted on the board.');
+    } else if (command === 'release-note') {
+      await noteRelease(here, project.id, { ...about, why: text });
+      console.log('Noted. The card shows it.');
+    } else {
+      await warnRelease(here, project.id, { ...about, what: text });
+      console.log(text.trim() === 'off' ? 'The warning is gone.' : 'Noted. The card warns until a release is done.');
+    }
   } else if (command === 'merged-seen') {
     const project = projectOf(rest[0]);
     const [, pr, commit] = rest;

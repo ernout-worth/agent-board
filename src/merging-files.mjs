@@ -19,6 +19,8 @@ export const MERGING_REASONS = {
   'src/own-record.mjs': 'what the board wrote itself',
   'src/release-asking.mjs': 'when a release is asked',
   'src/release-asks.mjs': 'what a release ask says',
+  'src/release-may.mjs': 'what a lead may merge',
+  'src/release-notes.mjs': 'what the lead says of a release, and hears',
   'src/release-round.mjs': 'what holds a release',
   'src/release-switches.mjs': 'the switches for releases',
 
@@ -52,6 +54,9 @@ export const MERGING_REASONS = {
   'test/own-record': 'tests what the board wrote',
   'test/release-ask': 'tests release asks',
   'test/release-round': 'tests what holds a release',
+  'test/release-may': 'tests what a lead may merge',
+  'test/release-notes': 'tests what the lead says of a release',
+  'test/release-watch': 'tests what the lead hears of a release',
   'test/release-switch': 'tests the release switches',
   'test/private-only': 'tests what may go to GitHub',
   'test/post-check': 'tests what may go to GitHub',

@@ -79,7 +79,7 @@ test('a link that points nowhere is not “no file”', async (t) => {
 
 const ask = (more = {}) => ({ n: 4, by: 'you', at: iso(7), after: 5, commit: 'a'.repeat(40), tickets: [], ...more });
 const deployment = (id, state, when) => ({ databaseId: id, createdAt: when, commitOid: 'b'.repeat(40), statuses: { nodes: [{ state, createdAt: when }] } });
-const env = (more = {}) => ({ name: 'sandbox', sw: { on: true, since: iso(6) }, ask: ask(), facts: { deployments: [], takes: 30, readAt: Date.parse(iso(9)) }, ...more });
+const env = (more = {}) => ({ name: 'sandbox', sw: { on: true, since: iso(6) }, ask: ask(), facts: { reports: true, deployments: [], takes: 30, readAt: Date.parse(iso(9)) }, ...more });
 const events = (one, { notes = {}, paused = false } = {}) => releaseEvents({ environments: [one], notes, paused, now: Date.parse(iso(9)) });
 
 test('watch hears an ask nobody took, once by its key, and not on pause', () => {
@@ -99,7 +99,7 @@ test('nothing for an ask that was taken, withdrawn, not proven, or of before the
 });
 
 test('watch hears of the asked release that failed or went quiet, and of no other', () => {
-  const of = (state, when, more = {}) => events(env({ facts: { deployments: [deployment(6, state, when)], takes: 30, readAt: Date.parse(iso(9)) }, ...more }));
+  const of = (state, when, more = {}) => events(env({ facts: { reports: true, deployments: [deployment(6, state, when)], takes: 30, readAt: Date.parse(iso(9)) }, ...more }));
   assert.deepEqual(of('FAILURE', iso(8)).map((e) => [e.key, e.how, e.n]), [['release-ended:sandbox:6', 'failed', 4]]);
   assert.deepEqual(of('IN_PROGRESS', iso(8)).map((e) => e.how), ['quiet']);
   assert.deepEqual(of('IN_PROGRESS', iso(8, 45)), []);

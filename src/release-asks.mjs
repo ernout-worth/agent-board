@@ -7,7 +7,7 @@
 import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { lineUp } from './auto.mjs';
-import { dueMoment, FAR_AHEAD, holdOf, makeAsk, outcomeOf, progressOf, standingOf, tendedAsk } from './release-round.mjs';
+import { dueMoment, dueWant, FAR_AHEAD, holdOf, makeAsk, outcomeOf, progressOf, standingOf, tendedAsk } from './release-round.mjs';
 import { ownRecord } from './own-record.mjs';
 import { saveJson } from './store.mjs';
 
@@ -20,7 +20,7 @@ const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 const isAsk = (a) => isObject(a) && Number.isInteger(a.n) && isTime(a.at) && ['daily', 'you', 'lead'].includes(a.by);
 const isState = (v) => isObject(v) && Number.isInteger(v.next) && isObject(v.environments)
   && (v.unprovenBefore === undefined || isTime(v.unprovenBefore))
-  && Object.values(v.environments).every((e) => isObject(e) && (e.ask === undefined || isAsk(e.ask)) && (e.moment === undefined || isTime(e.moment?.moment)));
+  && Object.values(v.environments).every((e) => isObject(e) && (e.ask === undefined || isAsk(e.ask)) && (e.moment === undefined || isTime(e.moment?.moment)) && (e.wanted === undefined || isTime(e.wanted?.moment)));
 
 /** The kind of the board's own record of this file. */
 export const RECORD = 'release-asks';
@@ -130,7 +130,8 @@ export const withNote = (ask, note) => (ask && note?.n === ask.n ? { ...ask, not
  * it, and there is never a second ask. `facts` were read just before: { environments, reports, takes, deployments,
  * readAt, rows, news, checks, commit, tickets, unread }. `environments` are those of the releases document, or null when
  * it could not be read; `unread`: GitHub could not be read just now; `note`: { n, text }, what the lead wrote about the ask. Gives { asked: <ask> }, { held: <why> }, or for a
- * daily moment that isn't due {}.
+ * daily moment that isn't due {}. With `facts.want`, the lead's own moment (AB-315): it counts once, as a daily moment
+ * does, and what came of it is kept as `wanted`.
  */
 export async function askRelease({ pauses, switches, asks, id, environment, by, facts, now = Date.now(), reason = null }) {
   const paused = await pauses.whilePlaying(id, (pause) => switches.whileOn(id, environment, facts.environments ?? null, (sw) => asks.change(id, environment, (kept, n, about) => {
@@ -142,6 +143,12 @@ export async function askRelease({ pauses, switches, asks, id, environment, by, 
       due = dueMoment({ at: sw.at, changedAt: sw.changedAt, pause, kept: one.moment, now });
       if (!due) return { one, value: {} };
     }
+    const own = by === 'lead' && Boolean(facts.want);
+    if (own) {
+      due = dueWant({ want: facts.want, kept: one.wanted, sw, pause, now });
+      if (!due) return { one, value: {} };
+    }
+    const slot = own ? 'wanted' : 'moment';
     // What was never read, or not just now, is not known: it holds.
     const unread = facts.unread || !facts.environments || !(facts.reports ? facts.deployments : facts.rows);
     // Then nothing else of it counts either: a release that seems to go on may be done long ago.
@@ -150,9 +157,9 @@ export async function askRelease({ pauses, switches, asks, id, environment, by, 
     // The file can't say whether a moment from before the start was asked already.
     if (moment && !due.reset && about.unprovenBefore !== null && Date.parse(due.moment) <= about.unprovenBefore) moment = { moment: due.moment, first: due.first, late: due.late, result: 'held', why: 'no-record' };
     const goes = moment ? moment.result === 'asked' : !hold;
-    if (!goes) return { one: moment ? { ...one, moment } : one, value: { held: moment?.why ?? hold } };
-    const ask = makeAsk({ ...facts, n, by, now, reason, ...(due && { moment: due.moment, late: due.late }) });
-    return { one: { ...one, ask, ...(moment && { moment }) }, value: { asked: ask } };
+    if (!goes) return { one: moment ? { ...one, [slot]: moment } : one, value: { held: moment?.why ?? hold } };
+    const ask = makeAsk({ ...facts, n, by, now, reason: own ? facts.want.reason : reason, ...(due && !own && { moment: due.moment, late: due.late }) });
+    return { one: { ...one, ask, ...(moment && { [slot]: moment }) }, value: { asked: ask } };
   })));
   if (paused.held) return { held: 'paused' };
   const on = paused.value;

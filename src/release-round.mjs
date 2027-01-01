@@ -3,6 +3,7 @@
 import { mainBlock } from './actions.mjs';
 import { countedCommit, newestFirst, releaseOf } from './release-reports.mjs';
 import { builtFrom, TAKES } from './releases.mjs';
+import { isUnder, plainPath } from './actions.mjs';
 import { checksState } from './board.mjs';
 import { mayRelease } from './release-switches.mjs';
 
@@ -253,9 +254,6 @@ export function notNow({ sw, paused, ask, n, facts, now = Date.now() }) {
   return going ? 'busy' : null;
 }
 
-const plainPath = (path) => String(path).replace(/^(?:\.?\/)+|\/+$/g, '').replace(/^\.$/, '');
-const isUnder = (path, folder) => folder === '' || path === folder || path.startsWith(`${folder}/`);
-
 /**
  * May the lead merge this pull request as the release to `environment` (AB-315): { no: <why> }, or { commit, checks }:
  * the commit it looked at, and whether any check ran. `pr` is as `readPull` gives it, `environments` those of the releases
@@ -274,8 +272,10 @@ export function prMayGo(pr, environment, environments) {
     return isUnder(mine, theirs) || isUnder(theirs, mine);
   });
   if (shared) return no(`its folder also belongs to “${shared.name}”`);
+  if (folder === '') return no('the folder of this environment is the whole repository');
   if (pr.state !== 'OPEN') return no('the pull request is not open');
   if (pr.intoMain !== true) return no('it does not go into the default branch');
+  if (pr.fromFork !== false) return no('it comes from a fork, or GitHub did not say');
   if (pr.isDraft !== false) return no('it is a draft');
   if (pr.mergeable !== 'MERGEABLE') return no(pr.mergeable === 'CONFLICTING' ? 'it has a conflict' : 'GitHub has not said yet whether it has a conflict');
   if (!builtFrom(pr.body)) return no('its text has no line “Built from:”');
@@ -287,6 +287,8 @@ export function prMayGo(pr, environment, environments) {
   if (pr.filesMoved) return no('it moves a file, and where from is not known');
   const outside = pr.files.find((file) => !isUnder(plainPath(file), folder));
   if (outside !== undefined) return no(`it changes “${outside}”, which is not under the folder of this environment`);
+  const rules = pr.files.find((file) => /^(docs\/releases\.md$|\.github\/)/i.test(file));
+  if (rules !== undefined) return no(`it changes “${rules}”, which says how releases go`);
   if (!pr.headSha) return no('GitHub did not say its commit');
   return { commit: pr.headSha, checks: pr.checks.some((c) => c.result !== 'SKIPPED') };
 }
