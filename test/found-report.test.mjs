@@ -27,8 +27,11 @@ const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
 const TEMPLATE = JSON.parse(await readFile(join(here, 'team', 'templates', 'review.json'), 'utf8'));
 const report = (over = {}) => ({ ...TEMPLATE, pr: 5, headSha: HEAD, createdAt: '2026-06-02T10:00:00Z', part: 'Shop', ...over });
-const PR = { number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', headSha: HEAD, branch: 'a-1', baseRefName: 'main', mergeable: 'MERGEABLE', closes: [2], checks: [], createdAt: '2026-06-01T00:00:00Z', updatedAt: '2026-06-01T00:00:00Z' };
-const ISSUE = { number: 2, title: 'A-1 · One', url: 'https://example.test/2', state: 'OPEN', stateReason: null, body: '', labels: [], subIssues: [], createdAt: '2026-06-01T00:00:00Z', updatedAt: '2026-06-01T00:00:00Z', closedAt: null };
+const BY = { author: 'invented', fromFork: false, headOwner: 'invented' };
+/** The same in an answer of GitHub. */
+const ON_GITHUB = { author: { __typename: 'User', login: 'invented' }, isCrossRepository: false, headRepositoryOwner: { __typename: 'User', login: 'invented' } };
+const PR = { ...BY, number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', headSha: HEAD, branch: 'a-1', baseRefName: 'main', mergeable: 'MERGEABLE', closes: [2], checks: [], createdAt: '2026-06-01T00:00:00Z', updatedAt: '2026-06-01T00:00:00Z' };
+const ISSUE = { author: 'invented', number: 2, title: 'A-1 · One', url: 'https://example.test/2', state: 'OPEN', stateReason: null, body: '', labels: [], subIssues: [], createdAt: '2026-06-01T00:00:00Z', updatedAt: '2026-06-01T00:00:00Z', closedAt: null };
 
 const ago = (ms) => Date.now() - ms;
 const MINUTE = 60_000;
@@ -341,7 +344,7 @@ test('through the board that takes reports over, the modules, plans, answers, ap
   const brief = (slug, status) => ({ slug, name: slug, status, body: '## Why\nBecause.', updatedAt: '2026-06-01T00:00:00Z', files: [] });
   const build = async (take, found = true) => {
     const local = { ...(await readSessions(w.project)), ...(await readReports(w.boards)), found, notices: [], fixes: {}, briefs: [brief('planned', 'approved'), brief('answered', 'draft'), brief('yes', 'draft')], plans: [{ slug: 'planned' }], answers: { answered: [{ status: 'new', question: 'q', at: '2026-06-01T00:00:00Z' }] }, approvals: { yes: { status: 'new', at: '2026-06-01T00:00:00Z' } } };
-    const { cards } = await buildWithReports({ project: { id: 'p', repo: 'x/y', dir: w.project }, root: w.root, gh: { issues, prs: [PR], map }, local, take });
+    const { cards } = await buildWithReports({ project: { id: 'p', repo: 'x/y', dir: w.project }, root: w.root, gh: { viewer: 'invented', issues, prs: [PR], map }, local, take });
     return Object.fromEntries(cards.map((c) => [c.id, c]));
   };
   for (const take of [false, true]) {
@@ -361,7 +364,7 @@ test('a round that can’t be saved gives a notice with the board’s data too',
   await w.put('rev', report());
   process.env.AGENT_BOARD_SESSIONS = w.sessions;
   const local = { ...(await readSessions(w.project)), ...(await readReports(w.boards)), notices: [], briefs: [], plans: [], fixes: {} };
-  await buildWithReports({ project: { id: 'p', repo: 'x/y', dir: w.project }, root: w.root, gh: { issues: [ISSUE], prs: [PR] }, local });
+  await buildWithReports({ project: { id: 'p', repo: 'x/y', dir: w.project }, root: w.root, gh: { viewer: 'invented', issues: [ISSUE], prs: [PR] }, local });
   assert.match(local.notices.join(' '), /could not keep a copy/);
 });
 
@@ -503,9 +506,9 @@ async function boardCopy(w) {
   const dir = w.root;
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
-  const issues = JSON.stringify({ data: { repository: { isPrivate: true, issues: page([{ ...ISSUE, labels: { nodes: [] }, subIssues: { nodes: [] } }]) } } });
-  const one = JSON.stringify({ data: { repository: { isPrivate: true, pullRequest: { ...PR, headRefName: PR.branch, headRefOid: HEAD, mergedAt: null, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } } } } });
-  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ ...PR, headRefName: PR.branch, headRefOid: HEAD, mergedAt: null, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } });
+  const issues = JSON.stringify({ data: { viewer: ON_GITHUB.author, repository: { isPrivate: true, issues: page([{ ...ISSUE, ...ON_GITHUB, labels: { nodes: [] }, subIssues: { nodes: [] } }]) } } });
+  const one = JSON.stringify({ data: { viewer: ON_GITHUB.author, repository: { isPrivate: true, pullRequest: { ...PR, ...ON_GITHUB, headRefName: PR.branch, headRefOid: HEAD, mergedAt: null, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } } } } });
+  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ ...PR, ...ON_GITHUB, headRefName: PR.branch, headRefOid: HEAD, mergedAt: null, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } });
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
   await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nimport { appendFileSync, existsSync } from 'node:fs';\nappendFileSync(${JSON.stringify(join(dir, 'gh.log'))}, 'x');\nif (existsSync(${JSON.stringify(join(dir, 'gh.down'))})) { console.error('gh: unreachable'); process.exit(1); }\nconst q = process.argv.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('pullRequest(number')) console.log(${JSON.stringify(one)});\nelse if (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\n`);

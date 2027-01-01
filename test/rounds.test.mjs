@@ -14,6 +14,9 @@ import { keepFixes, keepReport, keepReports, readRounds, roundsOf } from '../src
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
+/** The invented account that reads, and opened what these answers hold. */
+const WHO = { __typename: 'User', login: 'invented' };
+
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const open = (title) => ({ title, status: 'open' });
@@ -323,8 +326,8 @@ async function board(t) {
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const sha = 'a'.repeat(40);
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
-  const issues = JSON.stringify({ data: { repository: { isPrivate: true, issues: page([]) } } });
-  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'A thing', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] } }]) } } });
+  const issues = JSON.stringify({ data: { viewer: WHO, repository: { isPrivate: true, issues: page([]) } } });
+  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'A thing', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] }, author: WHO, isCrossRepository: false, headRepositoryOwner: WHO }]) } } });
   await mkdir(join(dir, 'bin'));
   await mkdir(join(dir, 'sessions'));
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');

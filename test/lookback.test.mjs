@@ -14,6 +14,9 @@ import { architectRows, handoffName, startInstructions, statusText } from '../sr
 import { issue, pull } from './demo.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
+/** The invented account that reads, and opened what these answers hold. */
+const WHO = { __typename: 'User', login: 'invented' };
+
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const sha = 'a'.repeat(40);
 const finding = (title, over = {}) => ({ severity: 'minor', kind: 'bug', title, plain: 'Plain.', why: 'Why.', file: 'src/a.js', comment: 'Fix.', status: 'open', ...over });
@@ -195,9 +198,9 @@ async function scratch(fn) {
     await mkdir(bin);
     const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
     const labels = (names) => ({ nodes: names.map((name) => ({ name })) });
-    const issue_ = (number, title, over = {}) => ({ number, title, url: `https://example.test/${number}`, state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: labels([]), subIssues: { nodes: [] }, ...over });
-    const issuesAnswer = { data: { repository: { isPrivate: true, issues: page([issue_(1, 'Epic', { state: 'OPEN', labels: labels(['epic']), body: '## Tickets\n- [x] #2', closedAt: null }), issue_(2, 'A-1 · One')]) } } };
-    const prsAnswer = { data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'MERGED', isDraft: false, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: '2026-01-02T00:00:00Z', mergeable: 'UNKNOWN', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } };
+    const issue_ = (number, title, over = {}) => ({ number, title, url: `https://example.test/${number}`, state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: labels([]), subIssues: { nodes: [] }, author: WHO, ...over });
+    const issuesAnswer = { data: { viewer: WHO, repository: { isPrivate: true, issues: page([issue_(1, 'Epic', { state: 'OPEN', labels: labels(['epic']), body: '## Tickets\n- [x] #2', closedAt: null }), issue_(2, 'A-1 · One')]) } } };
+    const prsAnswer = { data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'MERGED', isDraft: false, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: '2026-01-02T00:00:00Z', mergeable: 'UNKNOWN', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] }, author: WHO, isCrossRepository: false, headRepositoryOwner: WHO }]) } } };
     await writeFile(`${bin}/gh`, `#!${process.execPath}\nconst a = process.argv.slice(2);\nconst q = a.find((x) => x.startsWith('query=')) ?? '';\nif (a[0] === 'api' && a[1] === 'graphql' && q.includes('issues(first')) console.log(${JSON.stringify(JSON.stringify(issuesAnswer))});\nelse if (a[0] === 'api' && a[1] === 'graphql' && q.includes('pullRequests(first')) console.log(${JSON.stringify(JSON.stringify(prsAnswer))});\nelse process.exit(1);\n`);
     await chmod(`${bin}/gh`, 0o755);
     await mkdir(`${dir}/sessions`);

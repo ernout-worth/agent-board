@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { externalRefs, rememberChecks } from './board.mjs';
 import { readChanged, readCompare, readExternal, readMark, readReleaseReports, readRepo } from './github.mjs';
+import { split, writersOf } from './writers.mjs';
 import { readFiles, readGitHub } from './project.mjs';
 import { afterAsking, askAgain, reportCompares, reportingEnvironments } from './release-reports.mjs';
 import { pairKey } from './releases.mjs';
@@ -16,7 +17,7 @@ export const REFRESH_GAP = 60_000;
 /** GitHub's own times are compared, with room for what it lists a moment late. */
 const OVERLAP = 5 * 60_000;
 /** The form of the saved reading. Change it when what `read` gives changes: a file in another form is ignored. */
-export const FORM = 7;
+export const FORM = 8;
 /** The least time between two saves of one project. */
 export const SAVE_GAP = 60_000;
 
@@ -66,12 +67,12 @@ export function createMemory({ root = null, now = Date.now } = {}) {
       const seen = new Set(changed.prs.map((p) => p.number));
       // One that was open and is in neither list went somewhere this way of asking can't see: read everything.
       if ([...old.prs.values()].every((p) => p.state !== 'OPEN' || seen.has(p.number))) {
-        return { isPrivate: changed.isPrivate, main: changed.main, issues: new Map([...old.issues, ...numbered(changed.issues)]), prs, fullAt: old.fullAt };
+        return { isPrivate: changed.isPrivate, viewer: changed.viewer, main: changed.main, issues: new Map([...old.issues, ...numbered(changed.issues)]), prs, fullAt: old.fullAt };
       }
     }
     const fullAt = now();
     const all = await readRepo(repo, account);
-    return { isPrivate: all.isPrivate, main: all.main, issues: numbered(all.issues), prs: numbered(all.prs), fullAt };
+    return { isPrivate: all.isPrivate, viewer: all.viewer, main: all.main, issues: numbered(all.issues), prs: numbered(all.prs), fullAt };
   }
 
   /**
@@ -121,10 +122,10 @@ export function createMemory({ root = null, now = Date.now } = {}) {
     const before = saved ? saved.data.prs : known?.repo === repo ? [...known.prs.values()] : undefined;
     lists.prs = numbered(rememberChecks([...lists.prs.values()], before));
     const prs = [...lists.prs.values()].sort((a, b) => byCreated(b, a));
-    const external = await readExternal(externalRefs(issues, repo), account);
+    const external = await readExternal(externalRefs(split(issues, [], writersOf(project, lists)).issues, repo), account);
     const reports = await readReports(project, files.releases, prs, known?.repo === repo ? known.reports : saved?.data.releaseReports, refresh);
     kept.set(id, { repo, account, ...lists, files, reports, mark: !complete ? null : same ? old.mark : mark, refreshedAt: again ? now() : refreshed });
-    const data = { issues, prs, isPrivate: lists.isPrivate, main: lists.main, ...files, external, ...(reports && { releaseReports: reports }) };
+    const data = { issues, prs, isPrivate: lists.isPrivate, viewer: lists.viewer, main: lists.main, ...files, external, ...(reports && { releaseReports: reports }) };
     await save(project, data);
     return data;
   }

@@ -5,7 +5,7 @@ import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
 import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, inSequence, mergeOrderText, oneRowEach, securityWaitOf, sentence, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, isFor, roleOf, titleOf } from './session-titles.mjs';
-import { BUNDLE_MAX } from './board.mjs';
+import { BUNDLE_MAX, splitTitle } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
@@ -847,10 +847,12 @@ function mainLine(main) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], others = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
+  // Numbers and no texts: the lead reads this as its own work, and a title here is somebody else's words.
+  if (others.length) out.push(`From someone else (${others.length}): ${others.map((o) => `${o.kind === 'pr' ? 'PR ' : ''}#${o.number}`).join(', ')}. Nobody starts on these.`);
   if (pause?.stands) out.push(standsText(pause.stands));
   // Only shown here: the user sets the switches on the board, and no command does.
   if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
@@ -964,6 +966,17 @@ export function findCard(cards, ref) {
   if (pr) return cards.find((c) => c.pr?.number === Number(pr[1]));
   const n = /^#?(\d+)$/.exec(ref);
   return cards.find((c) => (n ? c.number === Number(n[1]) : c.key?.toLowerCase() === ref.toLowerCase()));
+}
+
+/** Why `start` takes nobody to what `ref` names, when that is from someone else (src/writers.mjs), or null. */
+export function otherRefusal(others, ref, onInput = []) {
+  const pr = /^pr[-#\s]?(\d+)$/i.exec(ref);
+  const n = /^#?(\d+)$/.exec(ref);
+  const named = (o) => (pr ? o.kind === 'pr' && o.number === Number(pr[1]) : n ? o.number === Number(n[1]) : splitTitle(o.title).key?.toLowerCase() === ref.toLowerCase());
+  const report = onInput.find(named);
+  if (report) return `#${report.number} is a report that waits on Input, so nobody starts on it. Does the user want it? They make a ticket of it on Input.`;
+  const found = others.find(named);
+  return found ? `#${found.number} is from someone else, so nobody starts on it. Does the user want it? Write a ticket of your own.` : null;
 }
 
 /** One line per idea typed on the board that the lead has not sorted yet. */

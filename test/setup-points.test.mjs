@@ -259,7 +259,7 @@ async function standIn(answers = {}) {
 const s = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(state)}, 'utf8'));
 const a = process.argv.slice(2);
 const fail = (why) => { console.error('gh: invented ' + why); process.exit(1); };
-const say = (repository) => console.log(JSON.stringify({ data: { repository } }));
+const say = (repository) => console.log(JSON.stringify({ data: { viewer: { __typename: 'User', login: 'invented' }, repository } }));
 const query = a.find((x) => x.startsWith('query=')) ?? '';
 require('node:fs').appendFileSync(${JSON.stringify(join(bin, 'asked'))}, JSON.stringify(query) + '\\n');
 const blob = (text) => ({ oid: 'x', byteSize: s.releasesSize ?? text.length, isBinary: false, isTruncated: false, text });
@@ -368,7 +368,7 @@ test('the command reads what is there: a sketch, a finished epic, the releases d
   assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}GitHub could not be read/);
 });
 
-const issue = (number, over) => ({ number, title: `T-${number} · Invented`, url: 'u', state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: { nodes: [] }, subIssues: { nodes: [] }, ...over });
+const issue = (number, over) => ({ number, title: `T-${number} · Invented`, url: 'u', state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: { nodes: [] }, subIssues: { nodes: [] }, author: { __typename: 'User', login: 'invented' }, ...over });
 const epicOf = (...numbers) => epicIn('o/shop', ...numbers);
 const epicIn = (repo, ...numbers) => issue(1, { labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: numbers.map((number) => ({ number, repository: { nameWithOwner: repo } })) } });
 
