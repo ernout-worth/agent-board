@@ -303,6 +303,29 @@ test('when only the record can’t be saved, the file goes back and the switch d
   assert.equal(await onOf(b, 'sandbox'), false);
 });
 
+test('a click on the switch that comes while an ask is being saved waits for it', async (t) => {
+  const { board } = await place(t);
+  const b = board();
+  await turnOn(b);
+  const order = [];
+  let finish;
+  const saving = new Promise((resolve) => (finish = resolve));
+  let started;
+  const inside = new Promise((resolve) => (started = resolve));
+  const work = b.whileOn('p', 'test', usual, async () => {
+    started();
+    await saving;
+    order.push('saved');
+  });
+  await inside;
+  const click = b.set('p', { environment: 'test', on: false }, usual).then(() => order.push('off'));
+  // Long enough for a click that doesn't wait to be done.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  finish();
+  await Promise.all([work, click]);
+  assert.deepEqual(order, ['saved', 'off']);
+});
+
 test('“while on” holds on a board that can’t release yet, whatever the file says', async (t) => {
   const { board } = await place(t);
   await turnOn(board());
