@@ -229,6 +229,16 @@ test('the document and what was merged are read again right before a merge, only
   }
 });
 
+test('what was merged can’t be read right before a merge: nothing merges and the ticket says so', { skip: !posix }, async (t) => {
+  const b = await wideBoard(t, { thenFailing: 'history(path' });
+  await b.post('auto-merge', { notYet: true });
+  await b.post('auto-merge', { position: 'all' });
+  await b.post('pause', { paused: false });
+  const card = await until(async () => { const x = await b.card(); return reasons(x).includes('again') && x; }, 'the reason');
+  assert.match(card.autoMerge.blocks.find((x) => x.id === 'again').text, /could not read this pull request/);
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+});
+
 /* ---------- what is written down ---------- */
 async function temp(t) {
   const dir = await mkdtemp(join(tmpdir(), 'auto-merge-'));

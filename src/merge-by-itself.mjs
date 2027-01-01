@@ -34,6 +34,8 @@ export async function mergeByItself(server, project, { number, tickets }) {
       // Only here, right before a merge: GitHub is asked sparingly. What was read stays with this look.
       if (wide) {
         const rollouts = await readRollouts(project.repo, project.account);
+        // What was merged not known: the card says so, and a later look tries again.
+        if (rollouts?.error) throw new Error(rollouts.error);
         asked = { ...asked, data: { ...asked.data, releases: rollouts && attachCompares(rollouts, new Map()), releasesUnread: null } };
       }
     } catch (e) {
