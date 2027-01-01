@@ -11,6 +11,7 @@ import { starsOf } from './stars.mjs';
 import { accounts, split } from './writers.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
 import { applyPriority } from './priority.mjs';
+import { noReviewBlocks, noReviewListOf, wordFor } from './no-review.mjs';
 
 export const COLUMNS = [
   { id: 'brief', title: 'Brief', hint: 'Agree what it is, and what it is not' },
@@ -371,7 +372,7 @@ export const sensitiveSays = (issue) => ticketSays(issue).sensitive;
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => sensitiveSays(issue) === 'yes';
 
-export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = null, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, testRuns = [], mapText = null, securityRole = false, memory = {}, priority = null }) {
+export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = null, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, testRuns = [], mapText = null, securityRole = false, memory = {}, priority = null, conventions = null, noReviewWords = {}, own }) {
   const about = mapWithModules(mapText);
   // What is not the user's is left out before there is a card, so nothing below has to remember it: no card, no epic,
   // no key and no ticket of a pull request. Only whether such an issue is closed is still looked at (`stateOf`).
@@ -603,6 +604,15 @@ export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = n
   const noneSays = open.length && open.every((c) => c.sensitiveUnsaid) ? open.length : 0;
   for (const c of cards) if (c.sensitiveUnsaid && !noneSays) c.unsaidMark = true;
   holdTogether(cards, startKeysOf);
+  // The word of the lead takes the place of a report, where the limit allows it (D346). Only from Pre-review: a report about
+  // the newest commit goes before it, and a request or a draft holds the card where it is.
+  const noReviewList = noReviewListOf(conventions);
+  for (const card of cards) {
+    const word = card.column === 'prereview' && wordFor(noReviewWords, card.pr);
+    if (!word || noReviewBlocks(card, { cards, list: noReviewList, writers, own }).length) continue;
+    card.column = 'review';
+    card.noReview = { why: word.why, at: word.at };
+  }
   // Before the turns: who has it goes by this too.
   for (const card of cards) {
     const wait = card.pr && checksWaitOf(card.pr, { prs, runs: testRuns, now });

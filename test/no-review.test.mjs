@@ -1,0 +1,251 @@
+// A small change without a review (D346): the list of the project, the limit, the word of the lead for one commit, the
+// change as it is shown, and the column of the card. Every project and file here is invented.
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { MERGING_FILES } from '../src/actions.mjs';
+import { buildBoard } from '../src/board.mjs';
+import { changeArgs, changeReader } from '../src/github.mjs';
+import { MAX_LINES, MAX_WHY, noReviewBlocks, noReviewListOf, readNoReview, saveNoReview, shownChange, wordFor } from '../src/no-review.mjs';
+import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
+
+const HEAD = 'a'.repeat(40);
+const NEXT = 'b'.repeat(40);
+const LIST = ['README.md', 'docs/guide'];
+const doc = (line) => `# How we work\n\n## This project\n\n- Language: English\n${line}\n\n## Learned\n\n- Something.\n`;
+const LINE = '- No review for: `README.md` and `docs/guide/`.';
+const word = (over = {}) => ({ pr: 5, headSha: HEAD, why: 'A heading.', at: '2026-01-02T00:00:00Z', ...over });
+
+// ---------- the list ----------
+
+test('the list is the names between backticks of one line under “This project”', () => {
+  assert.deepEqual(noReviewListOf(doc(LINE)), LIST);
+  assert.deepEqual(noReviewListOf(doc('- **No review for:** `README.md`, `docs/guide`')), LIST);
+  assert.deepEqual(noReviewListOf(doc(LINE).replaceAll('\n', '\r\n')), LIST);
+});
+
+test('no line, or one the board can’t read, means no file', () => {
+  for (const line of [
+    '',
+    '- No review for:',
+    '- No review for: README.md',
+    '- No review for: `docs/` except `docs/rules.md`',
+    '- No review for: `docs/*.md`',
+    '- No review for: `docs/<name>.md`',
+    '- No review for: `../elsewhere`',
+    '- No review for: `/README.md`',
+    '- No review for: `.`',
+    '- No review for: `a b`',
+    '- No review for: `README.md`\n  but not its first part.',
+    '- No review for: `README.md`\nbut not its first part.',
+    `${LINE}\n${LINE}`,
+  ]) assert.deepEqual(noReviewListOf(doc(line)), [], line);
+  assert.deepEqual(noReviewListOf(`# How we work\n\n## Learned\n\n${LINE}\n`), [], 'under another heading');
+  assert.deepEqual(noReviewListOf(`## This project\n\n<!--\n${LINE}\n-->\n`), [], 'in a comment');
+  assert.deepEqual(noReviewListOf(`## This project\n\n\`\`\`\n${LINE}\n\`\`\`\n`), [], 'in an example');
+  for (const nothing of [null, undefined, { unread: 'too large' }]) assert.deepEqual(noReviewListOf(nothing), []);
+});
+
+// ---------- the limit ----------
+
+const ofPull = (over = {}) => pull(5, 'A-1 · A heading', { closes: [1], headSha: HEAD, files: ['README.md'], changedFiles: 1, additions: 1, deletions: 1, ...over });
+const WRITERS = { viewer: ofPull().author, isPrivate: false, list: [] };
+const cardOf = (over = {}, card = {}) => ({ number: 1, pr: ofPull(over), ...card });
+const blocks = (over, card, facts = {}) => noReviewBlocks(cardOf(over, card), { list: LIST, writers: WRITERS, ...facts }).map((b) => b.id);
+const files = (...names) => ({ files: names, changedFiles: names.length });
+
+test('a small change to a file on the list, on the user’s own small ticket, may go without a review', () => {
+  assert.deepEqual(blocks(), []);
+  assert.deepEqual(blocks(files('README.md', 'docs/guide/start.md', 'docs/guide/more/next.md')), []);
+});
+
+test('every changed file is on the list, and GitHub gave all of them', () => {
+  assert.deepEqual(blocks(files('README.md', 'src/shop.js')), ['off-list']);
+  assert.deepEqual(blocks(files('docs/guidelines.md')), ['off-list'], 'a folder is not a prefix of a name');
+  assert.deepEqual(blocks(files('readme.md')), ['off-list'], 'another case is another file');
+  assert.deepEqual(blocks({ filesComplete: false }), ['files']);
+  assert.deepEqual(blocks({ filesComplete: undefined }), ['files']);
+  assert.deepEqual(blocks({ changedFiles: 2 }), ['files']);
+  assert.deepEqual(blocks(files()), ['files']);
+  assert.deepEqual(blocks({}, {}, { list: [] }), ['list']);
+});
+
+test(`at most ${MAX_LINES} lines added and removed together, and no file is moved`, () => {
+  assert.deepEqual(blocks({ additions: MAX_LINES - 10, deletions: 10 }), []);
+  assert.deepEqual(blocks({ additions: MAX_LINES - 10, deletions: 11 }), ['lines']);
+  assert.deepEqual(blocks({ additions: MAX_LINES + 1, deletions: 0 }), ['lines']);
+  assert.deepEqual(blocks({ additions: undefined }), ['lines']);
+  assert.deepEqual(blocks({ filesMoved: true }), ['moved']);
+  assert.deepEqual(blocks({ filesMoved: undefined }), ['moved']);
+});
+
+test('never the conventions, .github/ or a file that decides about merging, also when the list names it', () => {
+  const never = ['docs/conventions.md', 'Docs/Conventions.md', '.github/workflows/test.yml', 'CODEOWNERS', 'docs/CODEOWNERS', 'src/no-review.mjs', ...MERGING_FILES];
+  for (const path of never) assert.deepEqual(blocks(files(path), {}, { list: [path] }), ['never'], path);
+  assert.deepEqual(blocks(files('docs/conventions-for-readers.md', '.githubbed'), {}, { list: ['docs', '.githubbed'] }), [], 'just beside them');
+  // In another project those paths are files like any other; the conventions and the checks never are.
+  assert.deepEqual(blocks(files('src/auto.mjs'), {}, { list: ['src'], own: false }), []);
+  assert.deepEqual(blocks(files('docs/conventions.md'), {}, { list: ['docs'], own: false }), ['never']);
+});
+
+test('the ticket isn’t sensitive or large, and never was', () => {
+  for (const flag of ['sensitive', 'prSensitive', 'large', 'prLarge']) assert.deepEqual(blocks({}, { [flag]: true }), ['flagged'], flag);
+  assert.deepEqual(blocks({}, { ticketDoubts: ['unsaid'] }), ['doubt']);
+  assert.deepEqual(blocks({ closes: [1, 9] }), ['doubt'], 'it closes one that has no card here');
+  assert.deepEqual(blocks({ closes: [] }, { number: null }), ['no-ticket']);
+  // A second ticket of the same pull request counts as much as the first.
+  const one = cardOf();
+  assert.deepEqual(noReviewBlocks(one, { cards: [one, { number: 2, pr: one.pr, large: true }], list: LIST, writers: WRITERS }).map((b) => b.id), ['flagged']);
+  assert.deepEqual(noReviewBlocks(one, { cards: [one, { number: 2, pr: null, otherPrs: [{ number: 5 }], sensitive: true }], list: LIST, writers: WRITERS }).map((b) => b.id), ['flagged']);
+});
+
+test('a pull request with a part for the security specialist gets a review', () => {
+  for (const over of [{ securityReview: true }, { securityReport: {} }, { securityUnreadable: true }, { securitySessions: [{}] }]) assert.deepEqual(blocks({}, over), ['security'], JSON.stringify(over));
+});
+
+test('the pull request is the user’s own work and open, and the board could read all it needs', () => {
+  assert.deepEqual(blocks({ author: 'someone-else' }), ['writer']);
+  assert.deepEqual(blocks({ author: null }), ['writer']);
+  assert.deepEqual(blocks({ fromFork: null }), ['writer']);
+  assert.deepEqual(blocks({ fromFork: true, headOwner: 'someone-else' }), ['writer']);
+  assert.deepEqual(blocks({}, {}, { writers: null }), ['writer']);
+  assert.deepEqual(blocks({ state: 'MERGED' }), ['closed']);
+  assert.deepEqual(blocks({}, {}, { unread: true }), ['unread']);
+});
+
+// ---------- the word of the lead ----------
+
+async function folder(t) {
+  const root = await mkdtemp(join(tmpdir(), 'no-review-'));
+  t.after(() => removeTempDir(root));
+  return root;
+}
+
+test('the word is saved for one commit and never replaced; the newest counts', async (t) => {
+  const root = await folder(t);
+  await saveNoReview(root, 'demo', word());
+  await saveNoReview(root, 'demo', word({ why: 'Two headings.', at: '2026-01-03T00:00:00Z' }));
+  assert.deepEqual((await readdir(join(root, 'data', 'demo', 'no-review'))).sort(), [`5-${HEAD}-2.json`, `5-${HEAD}.json`]);
+  const { words, notices } = await readNoReview(root, 'demo');
+  assert.deepEqual(notices, []);
+  assert.equal(wordFor(words, ofPull()).why, 'Two headings.');
+});
+
+test('a new commit takes the word away', async (t) => {
+  const root = await folder(t);
+  await saveNoReview(root, 'demo', word());
+  const { words } = await readNoReview(root, 'demo');
+  assert.equal(wordFor(words, ofPull({ headSha: NEXT })), null);
+  assert.equal(wordFor(words, ofPull({ number: 6 })), null);
+  assert.equal(wordFor(words, { number: 6, headSha: HEAD }), null);
+});
+
+test('a word needs one line that says why, and a whole commit', async (t) => {
+  const root = await folder(t);
+  await saveNoReview(root, 'demo', word({ why: 'x'.repeat(MAX_WHY) }));
+  for (const over of [{ why: '' }, { why: '  ' }, { why: 'a\nb' }, { why: 'x'.repeat(MAX_WHY + 1) }, { headSha: 'abc123' }, { pr: '5' }]) await assert.rejects(saveNoReview(root, 'demo', word(over)), JSON.stringify(over));
+});
+
+test('a file that can’t be read counts for nothing and gets one line', async (t) => {
+  const root = await folder(t);
+  const dir = join(root, 'data', 'demo', 'no-review');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, `5-${HEAD}.json`), '{ half');
+  await writeFile(join(dir, `6-${HEAD}.json`), JSON.stringify(word({ pr: 6, why: '' })));
+  const { words, notices } = await readNoReview(root, 'demo');
+  assert.deepEqual(words, {});
+  assert.equal(notices.length, 2);
+  assert.match(notices[0], /no-review\/5-a+\.json/);
+});
+
+// ---------- the change ----------
+
+const patch = '@@ -1 +1 @@\n-# Shop\n+# The shop';
+const changed = (over = {}) => ({ path: 'README.md', status: 'modified', patch, ...over });
+
+test('the change is shown when every file is there with all its lines', () => {
+  assert.deepEqual(shownChange([changed()], ofPull()), [changed()]);
+  for (const [what, got, over] of [
+    ['nothing', null, {}],
+    ['a file is missing', [], {}],
+    ['another file', [changed({ path: 'GUIDE.md' })], {}],
+    ['a file too many', [changed(), changed({ path: 'GUIDE.md' })], {}],
+    ['a file too many without a changed line', [changed(), changed({ path: 'GUIDE.md', patch: '@@ -1 +1 @@\n same' })], {}],
+    ['one file twice', [changed(), changed()], { ...files('README.md', 'GUIDE.md'), additions: 2, deletions: 2 }],
+    ['no lines given', [changed({ patch: undefined })], {}],
+    ['a moved file', [changed({ status: 'renamed' })], {}],
+    ['a copied file', [changed({ status: 'copied' })], {}],
+    ['fewer lines added than GitHub counts', [changed()], { additions: 2 }],
+    ['fewer lines removed than GitHub counts', [changed()], { deletions: 2 }],
+  ]) assert.equal(shownChange(got, ofPull(over)), null, what);
+});
+
+test('the change is asked once per commit, and a failed question again', async () => {
+  const asked = [];
+  let fail = true;
+  const read = changeReader(async (args, account) => {
+    asked.push([args[1], account]);
+    if (fail) throw new Error('GitHub did not answer.');
+    return JSON.stringify([changed()]);
+  });
+  const pr = ofPull();
+  await assert.rejects(read('example/demo', pr, 'me'));
+  fail = false;
+  assert.deepEqual(await read('example/demo', pr, 'me'), [changed()]);
+  assert.deepEqual(await read('example/demo', pr, 'me'), [changed()]);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[1], [`repos/example/demo/compare/main...${HEAD}?per_page=1`, 'me']);
+  await read('example/demo', ofPull({ headSha: NEXT }), 'me');
+  assert.equal(asked.length, 3);
+});
+
+test('the question for a change only reads, and takes nothing but a commit', () => {
+  const args = changeArgs({ repo: 'example/demo', base: 'release/1.0', head: HEAD });
+  assert.deepEqual([args[0], args[2], args.length], ['api', '--jq', 4]);
+  for (const over of [{ repo: 'demo' }, { base: 'a..b' }, { base: 'main?x=1' }, { head: 'main' }]) assert.throws(() => changeArgs({ repo: 'example/demo', base: 'main', head: HEAD, ...over }), JSON.stringify(over));
+});
+
+// ---------- the board ----------
+
+const CONVENTIONS = doc(LINE);
+const built = (over = {}, { pr = {}, body = '**Sensitive:** no' } = {}) =>
+  buildBoard({ repo: 'example/demo', sessions: [], issues: [issue(1, 'A-1 · A heading', { body })], prs: [ofPull(pr)], reports: {}, writers: WRITERS, conventions: CONVENTIONS, noReviewWords: { 5: [word()] }, own: false, ...over }).cards.find((c) => c.pr?.number === 5);
+
+test('with the word of the lead the card is in “Your review”, with the reason', () => {
+  const card = built();
+  assert.equal(card.column, 'review');
+  assert.deepEqual(card.noReview, { why: 'A heading.', at: '2026-01-02T00:00:00Z' });
+});
+
+test('without a word, a list or room in the limit the card stays where it was', () => {
+  for (const [what, card] of [
+    ['no word', built({ noReviewWords: {} })],
+    ['a new commit', built({}, { pr: { headSha: NEXT } })],
+    ['no list', built({ conventions: null })],
+    ['a list the board can’t read', built({ conventions: { unread: 'too large' } })],
+    ['a sensitive ticket', built({}, { body: '**Sensitive:** yes, rights' })],
+    ['a ticket that was sensitive', built({ memory: { 1: { sensitive: 'rights' } } })],
+    ['too many lines', built({}, { pr: { additions: MAX_LINES + 1 } })],
+  ]) {
+    assert.equal(card.column, 'prereview', what);
+    assert.equal(card.noReview, undefined, what);
+  }
+  assert.equal(built({}, { pr: { isDraft: true } }).column, 'building');
+  assert.equal(built({ fixes: { 5: { pr: 5, headSha: HEAD, status: 'new' } } }).column, 'building');
+});
+
+test('a pull request that adds its own file to the list gets nothing', () => {
+  // The list is that of the main branch, and the conventions themselves never go without a review.
+  const added = built({}, { pr: files('src/shop.js', 'docs/conventions.md') });
+  assert.equal(added.column, 'prereview');
+  assert.deepEqual(noReviewBlocks(added, { list: noReviewListOf(CONVENTIONS), writers: WRITERS }).map((b) => b.id), ['off-list', 'never']);
+});
+
+test('a report about the newest commit goes before the word', () => {
+  const card = built({ reports: { 5: { headSha: HEAD, createdAt: '2026-01-01T00:00:00Z', summary: 'S', findings: [] } } });
+  assert.equal(card.column, 'review');
+  assert.equal(card.noReview, undefined);
+});
