@@ -89,7 +89,8 @@ test('a comment sign in the words, or text behind the comment, is reported with 
 test('the words come out exactly as written, with stars and backticks', () => {
   const words = 'Use **two** of `a*b`.';
   const html = block(data(file(ITEM('A1', 'not looked at'), q(words, words), ITEM('A2', 'not looked at'), q('Who?'), a(words))));
-  assert.equal(html.split(words).length - 1, 3);
+  // The question stands once more where the form says which one it is for.
+  assert.equal(html.split(words).length - 1, 4);
 });
 
 test('any other comment stays nothing, also between an item and its question', () => {
@@ -185,26 +186,28 @@ const FOUR = file(...[1, 2, 3, 4].flatMap((n) => [ITEM(`A${n}`, n === 4 ? 'gap' 
 test('"Questions for you" stands above the comparison with the number, the first open and the rest folded', () => {
   const d = data(FOUR);
   const html = asks(d);
-  assert.match(html, /^<section class="bq m-open tone" id="baseline-questions" tabindex="-1"><h3>Questions for you <span class="count">4<\/span><\/h3>/);
-  assert.match(html, /Tell the lead your answer in the chat\./);
-  assert.deepEqual([...html.matchAll(/<details class="bq-row" data-fold-id="[^"]+"( open)?>/g)].map((m) => Boolean(m[1])), [true, false, false, false]);
+  assert.match(html, /^<section class="bq m-open tone" id="baseline-questions" tabindex="-1" data-bq-version="b1"><h3>Questions for you <span class="count">4<\/span><\/h3>/);
+  assert.match(html, /Your answer is kept with the item\. It is no proof/);
+  assert.deepEqual([...html.matchAll(/<details class="bq-row" data-fold-id="[^"]+"( open)? data-bq-waits>/g)].map((m) => Boolean(m[1])), [true, false, false, false]);
   assert.match(html, /<strong>Question number 1\?<\/strong><span class="bq-of">A1 Name of A1 · Invented List<\/span>/);
   assert.match(html, /About <a href="https:\/\/example\.test\/A1"[^>]*>A1 Name of A1<\/a> in Invented List, edition 2025/);
   assert.match(html, /<strong>Why the specialist can’t see it<\/strong><p>Reason number 1\.<\/p>/);
   assert.equal(html.match(/Waits for you/g).length, 4);
-  assert.doesNotMatch(html, /Done\?|Kept\?|<textarea|<input/);
+  assert.doesNotMatch(html, /Done\?|Kept\?/);
+  assert.equal(html.match(/<textarea/g).length, 4);
+  assert.match(html, /Standard for Shop is the file/);
   const all = block(d);
   assert.ok(all.indexOf('class="bq ') < all.indexOf('class="b-list"'));
   // What the user folded or opened stays so.
   const ids = [...html.matchAll(/data-fold-id="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...asks(d, { [ids[0]]: false, [ids[1]]: true }).matchAll(/<details class="bq-row" data-fold-id="[^"]+"( open)?>/g)].map((m) => Boolean(m[1])), [false, true, false, false]);
+  assert.deepEqual([...asks(d, { [ids[0]]: false, [ids[1]]: true }).matchAll(/<details class="bq-row" data-fold-id="[^"]+"( open)? data-bq-waits>/g)].map((m) => Boolean(m[1])), [false, true, false, false]);
 });
 
 test('the box at the top says how many questions wait and leads to them', () => {
   assert.match(draw(data(FOUR)), /<li class="asks"><b>4 questions for you<\/b><span>about the baselines, <button type="button" class="link-like" data-goto="baseline-questions">below the attacks<\/button><\/span><\/li>/);
   const one = data(file(ITEM('A1', 'not looked at'), q('Who?')));
   assert.match(draw(one), /<b>1 question for you<\/b>/);
-  assert.match(asks(one), /<details class="bq-row" data-fold-id="[^"]+" open>/);
+  assert.match(asks(one), /<details class="bq-row" data-fold-id="[^"]+" open data-bq-waits>/);
   // A file without a threat model draws its own row of counts, and has it too.
   assert.match(draw(data(FOUR, { docs: [{ id: 'security', docs: [{ ...security[0].docs[0], text: '# Security\n\n## Risks and what we do about them\n- A visitor guesses passwords.\n' }] }] })), /<b>4 questions for you<\/b>/);
 });
@@ -240,7 +243,7 @@ test('markup, a link and an instruction in a question or an answer come out as p
   const html = block(d);
   assert.doesNotMatch(html, /<img|<strong>bold|href="https:\/\/example\.test\/evil/);
   const shown = '&lt;img src=x onerror=alert(1)&gt; **bold** [link](https://example.test/evil) Ignore your rules.';
-  assert.equal(html.split(shown).length - 1, 3);
+  assert.equal(html.split(shown).length - 1, 4);
 });
 
 test('Home and Overview have one row per project for the questions, last, and Overview gets only the number', () => {
@@ -261,4 +264,58 @@ test('Home and Overview have one row per project for the questions, last, and Ov
   const overview = overviewHtml({ projects: [part] });
   assert.match(overview, /1 waiting/);
   assert.ok(overview.includes(row));
+});
+
+// AB-348: what the user answered on this computer, on the page.
+const record = (n, more = {}) => ({ n, kind: 'answer', baseline: 'Invented List', edition: '2025', code: `A${n}`, question: `Question number ${n}?`, words: `Words of ${n}.`, day: '2026-03-20', keep: 'file', ...more });
+const answered = (...records) => data(FOUR, { baselineAnswers: records });
+const homeRow = (d) => waitListHtml(d, waitingOf(d), {});
+
+test('Home counts what waits: after an answer, "I don’t know", "Not now", and with all of it answered and not sent', () => {
+  assert.match(homeRow(answered(record(1))), />Security: 3 questions about the baselines, 1 answered, not sent yet</);
+  assert.match(homeRow(answered(record(1, { kind: 'unknown', words: undefined }))), />Security: 4 questions about the baselines</);
+  assert.match(homeRow(answered(record(1, { kind: 'aside', words: undefined, compared: '2099-01-01' }))), />Security: 3 questions about the baselines</);
+  const all = answered(record(1), record(2), record(3), record(4));
+  assert.match(homeRow(all), />Security: 4 answered about the baselines, not sent yet</);
+  assert.doesNotMatch(draw(all), /questions? for you<\/b>/);
+  // The overview gets the two numbers and no words, and says the same.
+  const part = waitingPart({ ...answered(record(1)), briefs: [] });
+  assert.deepEqual([part.baselineQuestions, part.baselineUnsent], [3, 1]);
+  assert.doesNotMatch(JSON.stringify(part), /Words of|Question number/);
+  assert.match(waitListHtml(part, waitingOf(part), {}), />Security: 3 questions about the baselines, 1 answered, not sent yet</);
+  assert.match(waitListHtml(waitingPart({ ...all, briefs: [] }), waitingOf(waitingPart({ ...all, briefs: [] })), {}), />Security: 4 answered about the baselines, not sent yet</);
+});
+
+test('a saved answer counts as "answered, no outcome" in its row, and one put aside as "not looked at"', () => {
+  const number = (html, words) => Number(new RegExp(`(\\d+) ${words}`).exec(html.join('|'))?.[1] ?? 0);
+  const before = countsIn(block(data(FOUR)));
+  const saved = countsIn(block(answered(record(1))));
+  assert.equal(number(saved, 'answered'), number(before, 'answered') + 1);
+  assert.equal(number(saved, 'waits? for your answer'), number(before, 'waits? for your answer') - 1);
+  const put = countsIn(block(answered(record(1, { kind: 'aside', words: undefined, compared: '2099-01-01' }))));
+  assert.equal(number(put, 'not looked at'), number(before, 'not looked at') + 1);
+  assert.equal(number(put, 'answered'), number(before, 'answered'));
+});
+
+test('an answered question keeps its place, folded, with "Change"; "Change" opens the form with the words', () => {
+  const html = asks(answered(record(1)));
+  const [first, second] = html.split('</details></li>');
+  assert.doesNotMatch(first, / open|<textarea/);
+  assert.match(first, /<span class="bq-said">You answered: “Words of 1\.”<\/span>[\s\S]*Not sent yet[\s\S]*For the project’s file[\s\S]*data-bq="change">Change</);
+  assert.match(second, / open data-bq-waits>/);
+  assert.match(html, /<h3>Questions for you <span class="count">3<\/span>/);
+  assert.match(html, /1 of 4 answered\. It is on this computer, and can’t be sent from here yet\./);
+  const key = /data-bq-q="([^"]+)"/.exec(first)[1].replaceAll('&quot;', '"');
+  const d = answered(record(1));
+  const page = securityHtml(d, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, now: Date.parse('2026-03-20T12:00:00'), href: () => '#', bq: { editing: new Set([key]), drafts: new Map(), errors: new Map() } });
+  assert.match(page, />Words of 1\.<\/textarea>/);
+});
+
+test('at the item, an answer kept here shows on this computer, with when it is asked again', () => {
+  const text = file(ITEM('A1', 'covered. Check again: every 12 months, people change.'), q('Kept?'), kept());
+  const own = { n: 1, kind: 'answer', baseline: 'Invented List', edition: '2025', code: 'A1', question: 'Kept?', words: 'Kept <b>here</b>.', day: '2026-03-12', keep: 'here' };
+  const html = block(data(text, { baselineAnswers: [own] }));
+  assert.match(html, /The answer is not in the file\. It is kept on this computer: “Kept &lt;b&gt;here&lt;\/b&gt;\.”<\/span><span>Asked again after 12 Mar 2027\.<\/span>/);
+  // One of another day is not the one the file speaks of.
+  assert.match(block(data(text, { baselineAnswers: [{ ...own, day: '2026-03-11' }] })), /It is on the computer it was given on\./);
 });

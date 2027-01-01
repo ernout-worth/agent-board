@@ -2,6 +2,7 @@
 // is kept on this computer, and the markup of the form and what stands around it. An answer is somebody's words: plain text.
 // Nothing here is saved and nothing is sent: text in, text out.
 import { day } from './baseline-row.js';
+import { termDue } from './baselines-again.js';
 import { inUse, waitsFor } from './baselines.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
@@ -26,6 +27,7 @@ export const stillAside = (record, list) => (list.compared ?? '') <= record.comp
  *   `answer`) or 'aside' (with `aside`).
  *   `earlier`: a question asked again, with { day, months, words } of the answer before.
  * `stray`: words that were not sent and whose question changed, went away or was answered by somebody else.
+ * `here`: for an item whose answer the file does not hold, the words kept on this computer.
  */
 export function answersOf(model, records = []) {
   const places = model ? inUse(model).flatMap((list) => list.items.map((item) => ({ list, item }))) : [];
@@ -52,7 +54,13 @@ export function answersOf(model, records = []) {
     else if (waits) entries.push({ ...entry, state: 'waits', unknown: live?.kind === 'unknown' ? live : null, kept: live?.words ? live : null });
   }
   const stray = [...latest].filter(([key, r]) => r.words && !used.has(key) && !inTheFile(r, placeOf(r)?.item)).map(([, r]) => r);
-  return { entries, stray };
+  const here = new Map();
+  for (const { item } of places) {
+    if (item.answer?.words !== null) continue;
+    const own = records.findLast((r) => placeOf(r)?.item === item && inTheFile(r, item));
+    if (own) here.set(item, own.words);
+  }
+  return { entries, stray, here };
 }
 
 /** The numbers of a row and of the line under the questions: what waits for the user, what was answered and not sent. */
@@ -76,7 +84,7 @@ export function answerFormHtml(entry, { id, name, draft = null, error = '', busy
   const own = entry.answer ?? entry.kept;
   const words = draft?.words ?? own?.words ?? entry.earlier?.words ?? '';
   const keep = draft?.keep ?? own?.keep ?? 'file';
-  const e = entry.earlier;
+  const e = entry.answer ? null : entry.earlier;
   const earlier = e ? `<p class="bq-earlier">You answered this on ${esc(day(e.day))}${e.months ? `, for ${e.months === 1 ? '1 month' : `${e.months} months`}` : ''}. ${e.words ? 'Your answer of then is filled in below. Save it again if it is still right.' : 'The words of then are not here.'}</p>` : '';
   const option = (value) => `<label class="bq-keep-opt${keep === value ? ' on' : ''}"><input type="radio" id="${esc(id)}-keep-${value}" name="${esc(id)}-keep" value="${value}"${keep === value ? ' checked' : ''}><span><strong>${KEEPS[value][0]}</strong>${value === 'file' ? ' <span class="tag">Standard here</span>' : ''}<small>${KEEPS[value][1]}</small></span></label>`;
   const button = (action, label, quiet) => `<button type="button" id="${esc(id)}-${action}" data-bq="${action}" data-bq-id="${esc(id)}"${quiet ? ' class="quiet"' : ''}${busy ? ' disabled' : ''}>${label}</button>`;
@@ -99,11 +107,20 @@ export function answerStandHtml(entry) {
   return { said: '', side: `${markHtml('you', 'Waits for you')}${unknown}` };
 }
 
+/**
+ * For what stands at an item and in the counts of a row: `local` is where its question stands on this computer, and `here`
+ * the words the file does not hold, with `askedAgain` the day its term ends.
+ */
+export function markKept({ entries, here }) {
+  for (const e of entries) e.item.local = e.state;
+  for (const [item, words] of here) Object.assign(item, { here: words, askedAgain: item.term ? termDue(item.answer.day, item.term.months) : null });
+}
+
 /** The questions put aside, folded, each with "Put back". */
 export function asideHtml(entries, { open = false, busy = false } = {}) {
   const aside = entries.filter((e) => e.state === 'aside');
   if (!aside.length) return '';
-  return `<details class="bq-aside" data-fold-id="security:questions-aside"${open ? ' open' : ''}><summary>Put aside until the next comparison <span class="count">${aside.length}</span></summary><ul class="bq-list">${aside.map((e, i) => `<li><strong>${esc(e.item.question.text)}</strong> <span class="bq-of">${esc(e.item.code)} ${esc(e.item.name)} · ${esc(e.list.name)}</span> <button type="button" class="quiet" id="bq-back-${e.aside.n}" data-bq="back" data-bq-n="${e.aside.n}" aria-label="Put back: ${esc(e.item.question.text)}"${busy ? ' disabled' : ''}>Put back</button></li>`).join('')}</ul></details>`;
+  return `<details class="bq-aside" data-fold-id="security:questions-aside"${open ? ' open' : ''}><summary>Put aside until the next comparison <span class="count">${aside.length}</span></summary><ul class="bq-list">${aside.map((e) => `<li data-bq-q="${esc(e.key)}"><strong>${esc(e.item.question.text)}</strong> <span class="bq-of">${esc(e.item.code)} ${esc(e.item.name)} · ${esc(e.list.name)}</span> <button type="button" class="quiet" id="bq-back-${e.aside.n}" data-bq="back" data-bq-n="${e.aside.n}" aria-label="Put back: ${esc(e.item.question.text)}"${busy ? ' disabled' : ''}>Put back</button></li>`).join('')}</ul></details>`;
 }
 
 /** Answers whose question changed or went away: they stand apart and are not sent. */

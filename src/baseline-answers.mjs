@@ -51,6 +51,19 @@ export function cleanAnswer(words, keep) {
 
 const busy = new Set();
 
+/** The records of a project on disk. The demo gives another one, that keeps them while it runs. */
+const onDisk = (root, id) => ({
+  read: () => readBaselineAnswers(root, id),
+  async replace(n, record) {
+    await saveJson(join(folder(root, id), `${n}.json`), record);
+  },
+  async add(n, record) {
+    await mkdir(folder(root, id), { recursive: true });
+    await saveNext(folder(root, id), n, record);
+  },
+  drop: (n) => rm(join(folder(root, id), `${n}.json`), { force: true }),
+});
+
 const SAID = { save: 'Answer saved.', unknown: 'Noted that you don’t know.', aside: 'Put aside.', back: 'Put back.' };
 
 /**
@@ -58,7 +71,7 @@ const SAID = { save: 'Answer saved.', unknown: 'Noted that you don’t know.', a
  * words, keep }, as the page showed the question. `load` gives what the board last read; nothing is asked of GitHub.
  * Throws `Refused` with the reason, and then nothing is saved.
  */
-export async function answerClick({ root, project, body, securityRole, load, now = new Date() }) {
+export async function answerClick({ root, project, body, securityRole, load, now = new Date(), store = onDisk(root, project.id) }) {
   const no = (why) => new Refused(`Nothing was saved: ${why}`);
   if (!Object.hasOwn(SAID, body?.action)) throw no('that is not something you can do here.');
   if (!securityRole) throw no('the security specialist is not on for this project.');
@@ -78,20 +91,18 @@ export async function answerClick({ root, project, body, securityRole, load, now
   if (busy.has(lock)) throw no('another click on this question is being saved.');
   busy.add(lock);
   try {
-    const records = await readBaselineAnswers(root, project.id);
+    const records = await store.read();
     // It waits, or it has an answer that was not sent and can still be changed.
     if (!answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
-    const dir = folder(root, project.id);
     const latest = records.filter((r) => keyOf(r) === key).at(-1);
     // One that is in the file stays; the new one comes next to it.
     const replaced = latest && !inTheFile(latest, item) ? latest : null;
-    const fileOf = (r) => join(dir, `${r.n}.json`);
     if (body.action === 'back') {
       if (replaced?.kind !== 'aside') throw no('that question was not put aside.');
       // The words written before stay, for the field.
       const { n: _, compared: __, ...rest } = replaced;
-      if (rest.words) await saveJson(fileOf(replaced), { ...rest, kind: 'kept' });
-      else await rm(fileOf(replaced), { force: true });
+      if (rest.words) await store.replace(replaced.n, { ...rest, kind: 'kept' });
+      else await store.drop(replaced.n);
       return { message: SAID.back };
     }
     const record = {
@@ -102,9 +113,8 @@ export async function answerClick({ root, project, body, securityRole, load, now
       ...(body.action !== 'save' && replaced?.words && { words: replaced.words, keep: replaced.keep }),
       ...(body.action === 'aside' && { compared: list.compared ?? '' }),
     };
-    await mkdir(dir, { recursive: true });
-    if (replaced) await saveJson(fileOf(replaced), record);
-    else await saveNext(dir, (records.at(-1)?.n ?? 0) + 1, record);
+    if (replaced) await store.replace(replaced.n, record);
+    else await store.add((records.at(-1)?.n ?? 0) + 1, record);
     return { message: SAID[body.action] };
   } finally {
     busy.delete(lock);

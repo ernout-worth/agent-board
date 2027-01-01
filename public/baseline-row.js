@@ -38,8 +38,9 @@ const kindOf = (outcome) => OUTCOMES[outcome] ?? SPLIT[outcome] ?? NOT_KNOWN;
 const rowCounts = (items) => countsOf(items).flatMap((c) => {
   if (c.outcome !== 'not looked at') return [c];
   const of = items.filter((x) => x.outcome === c.outcome);
-  const asks = of.filter(waitsFor).length;
-  const answered = of.filter(isAnswered).length;
+  // Answered on this computer counts as answered, also before it is sent; a question put aside was not looked at (AB-348).
+  const asks = of.filter((x) => waitsFor(x) && (x.local ?? 'waits') === 'waits').length;
+  const answered = of.filter((x) => isAnswered(x) || x.local === 'answered').length;
   return [{ outcome: 'asks', n: asks }, { outcome: 'answered', n: answered }, { outcome: c.outcome, n: c.n - asks - answered }].filter((x) => x.n);
 });
 export const markOf = (outcome) => markHtml(kindOf(outcome).mark, kindOf(outcome).words);
@@ -199,7 +200,10 @@ function termText(x, at, today) {
 /** What the user answered at an item. Somebody's words: plain text, no markdown and no link. */
 function answerText(x) {
   if (!x.answer) return [];
-  if (x.answer.words === null) return [`Answered by the user, ${esc(day(x.answer.day))}. The answer is not in the file. It is on the computer it was given on.`];
+  if (x.answer.words === null) {
+    const where = x.here === undefined ? 'It is on the computer it was given on.' : `It is kept on this computer: “${esc(x.here)}”`;
+    return [`Answered by the user, ${esc(day(x.answer.day))}. The answer is not in the file. ${where}`, x.askedAgain ? `Asked again after ${esc(day(x.askedAgain))}.` : ''];
+  }
   return [`Answered by the user, ${esc(day(x.answer.day))}: “${esc(x.answer.words)}”`, 'An answer, no proof: nobody saw it in the software.'];
 }
 

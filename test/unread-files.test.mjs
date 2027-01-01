@@ -40,6 +40,7 @@ const naming = (lines, name) => lines.filter((line) => line.includes(name));
 const FOLDERS = {
   'answers/*': { good: { 'briefs/shop.md': '# Shop\nStatus: draft\n', 'answers/shop/1.json': { n: 1, question: 'q', status: 'new', at: later() } }, bad: 'answers/shop/61.json' },
   'auto-merge': { bad: 'auto-merge/fix-62-1.json' },
+  'baseline-answers': { bad: 'baseline-answers/76.json' },
   'choice-answers/*': { good: { 'choice-answers/1/1.json': { n: 1, question: 'Which?', status: 'new', choice: 'A', at: later() } }, bad: 'choice-answers/1/63.json' },
   choices: { good: { 'choices/1.json': { n: 1, at: later(), status: 'open', item: 'Which?', q: 'Which?', options: [{ text: 'A' }, { text: 'B' }] } }, bad: 'choices/64.json' },
   fixes: { good: { 'fixes/5.json': { pr: 5, headSha: SHA(5), status: 'new', kind: 'reviewed', requestedAt: later() } }, bad: 'fixes/65.json' },

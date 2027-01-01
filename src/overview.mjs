@@ -28,7 +28,8 @@ export function waitingPart(d) {
     // Only the number: the map stays with the project.
     specQuestions: waiting.find((x) => x.specs)?.specs ?? 0,
     // Only the number: a question is somebody's text and stays with the project.
-    baselineQuestions: waiting.find((x) => x.baselineQuestions)?.baselineQuestions ?? 0,
+    baselineQuestions: waiting.find((x) => x.baselineQuestions !== undefined)?.baselineQuestions ?? 0,
+    ...(waiting.some((x) => x.baselineUnsent) && { baselineUnsent: waiting.find((x) => x.baselineUnsent).baselineUnsent }),
     // The first thing that could not be read and could hold work, in one line. The rows that could be read still show.
     problem: unreadOf(d),
   };

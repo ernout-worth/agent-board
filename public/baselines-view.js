@@ -3,7 +3,8 @@
 // never a word that all is fine. Text in, text out.
 import { baselineHtml, baselineId, day, editionOf, foldOf, isUnclear, listed, many, markOf, needsTicket, out, outcomesHtml, plain, riskSpan, ticketSpan } from './baseline-row.js';
 import { trendFoldHtml, trendSideHtml } from './baselines-trend.js';
-import { parseBaselines, questionsOf } from './baselines.js';
+import { parseBaselines } from './baselines.js';
+import { answersOf, markKept } from './baseline-questions-tab.js';
 import { baselineQuestionsHtml } from './baseline-questions.js';
 import { adviceOf } from './baselines-advice.js';
 import { againOf, localDay } from './baselines-again.js';
@@ -32,7 +33,10 @@ export function baselinesOf(d, risks, now = Date.now()) {
   // Only those of the text that is shown: the places in the file would not be the same in another one.
   const trends = doc?.trends && doc.trends.version === doc.version ? doc.trends.lists : [];
   const advice = adviceOf({ lists: model?.lists, releases: d.releases, requests: d.requests, putAside: d.baselinesAside });
-  return { advice, questions: questionsOf(model), doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks, today: localDay(now) };
+  // The user's own answers, kept on this computer (AB-348): a question they answered or put aside does not wait.
+  const answers = answersOf(model, d.baselineAnswers);
+  markKept(answers);
+  return { advice, answers, questions: answers.entries.filter((e) => e.state === 'waits'), doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks, today: localDay(now) };
 }
 
 /** What is not compared yet, in a sentence for each newer edition and one for the rest. */
@@ -231,6 +235,6 @@ export function baselinesHtml(d, b, ui) {
   }
   // A baseline without items says so itself.
   const none = model.state !== 'compared' && b.items.length ? `<p class="not-read"><strong>${b.used.some(isUnclear) ? 'Not known if it was compared.</strong> No outcome in it could be read.' : 'Not compared yet.</strong> The file has no date, or no item in it was looked at.'} That does not mean all is fine.</p>` : '';
-  return block(head, `${baselineQuestionsHtml(b, ui)}<p class="source-line">Where ${esc(d.name)} stands next to the lists of what a product like this should have in order. One square is one item of the list. The security specialist compares and the board only shows it: no seal and no score.</p>
+  return block(head, `${baselineQuestionsHtml(b, ui, d.name)}<p class="source-line">Where ${esc(d.name)} stands next to the lists of what a product like this should have in order. One square is one item of the list. The security specialist compares and the board only shows it: no seal and no score.</p>
     ${problems}${none}${adviceHtml(d, b, ui)}${outcomesHtml(ui)}${list}${b.items.length || b.gaps.length ? gapsHtml(d, b) : ''}${before}`);
 }

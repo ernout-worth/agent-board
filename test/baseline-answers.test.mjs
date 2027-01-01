@@ -328,7 +328,8 @@ test('only the board’s server may use the answers, and no other code names the
     if (name === 'src/baseline-answers.mjs') continue;
     const text = await readFile(new URL(name, root), 'utf8');
     if (/from '[^']*baseline-answers\.mjs'|import\([^)]*baseline-answers\.mjs/.test(text)) using.push(name);
-    if (!['src/store.mjs', 'src/setup-points.mjs'].includes(name)) assert.doesNotMatch(text, /['"`/]baseline-answers['"`/]/, name);
+    // A path with the folder in it, or its name as one part of a path: the route and the names on the page are something else.
+    if (!['src/store.mjs', 'src/setup-points.mjs'].includes(name)) assert.doesNotMatch(text, /baseline-answers\/|join\([^)]*['"`]baseline-answers['"`]|\/baseline-answers['"`]/, name);
   }
   assert.deepEqual(using.filter((n) => n !== 'server.mjs'), []);
 });
