@@ -40,7 +40,7 @@ test('one row per agent in the order given, with its role, state, work and since
   assert.match(now(page({ agents: [agent('a', { state: 'waits' }), agent('b', { state: 'waits' }), agent('c', { state: 'quiet' })] })), /^Now No agent is at work , 2 wait for you, 1 is quiet /);
 });
 
-test('a ticket opens on top of Team, a brief on Home and a design on Designs, each link with an id of its own', () => {
+test('a ticket and a brief open on top of Team and a design on Designs, each link with an id of its own', () => {
   const html = page({ agents: [
     agent('a', { work: items(ticket(1), ticket(2)) }),
     agent('b', { work: items({ kind: 'brief', id: 'gifts', key: null, name: 'Gifts' }) }),
@@ -51,7 +51,7 @@ test('a ticket opens on top of Team, a brief on Home and a design on Designs, ea
   assert.deepEqual(links, [
     ['team-a-0', '#/lemon/team/1', 'LS-1 Ticket 1'],
     ['team-a-1', '#/lemon/team/2', 'LS-2 Ticket 2'],
-    ['team-b-0', '#/lemon/home/brief-gifts', 'Brief Gifts'],
+    ['team-b-0', '#/lemon/team/brief-gifts', 'Brief Gifts'],
     ['team-c-0', '#/lemon/designs/gift-look', 'Design Gift look'],
     ['team-d-0', '#/lemon/team/9', 'Without a key'],
   ]);

@@ -44,7 +44,9 @@ export function doesOf(point) {
 }
 
 function buttonsHtml(point) {
-  const buttons = doesOf(point).map((x) => `<button type="button" class="quiet" data-setup-do="${x}" data-point="${esc(point.id)}">${DOES[x]}<span class="visually-hidden">: ${esc(point.name)}</span></button>`);
+  // A role that is not needed has "Turn on" beside it: taking "Not needed" away leaves it off, and the button says so.
+  const says = (x) => (x === 'open' && point.state === 'not-needed' && ROLES.includes(point.id) ? 'Put back, still off' : DOES[x]);
+  const buttons = doesOf(point).map((x) => `<button type="button" class="quiet" data-setup-do="${x}" data-point="${esc(point.id)}">${says(x)}<span class="visually-hidden">: ${esc(point.name)}</span></button>`);
   return buttons.length ? `<p class="setup-do">${buttons.join(' ')}</p>` : '';
 }
 

@@ -89,7 +89,9 @@ function findingsSays(p) {
   const left = [f.noReport && `${plural(f.noReport, 'ticket')} had no report`, f.unread && `the board can’t read a report of ${plural(f.unread, 'ticket')}`].filter(Boolean).join(', and ');
   const note = left ? ` <span class="muted">${capital(left)}: not counted.</span>` : '';
   const what = f.points ? `${f.points}${so(p)}, in ${plural(f.tickets, 'ticket')}.` : `None${so(p)}.`;
-  const became = p.outcomes ? ` ${OUTCOME_KEYS.map((k) => `${OUTCOMES[k]}: ${p.outcomes[k]}`).join(', ')}.` : '';
+  // What the architect did with some of the points: a sentence of its own, which says so (AB-356).
+  const written = OUTCOME_KEYS.reduce((n, k) => n + (p.outcomes?.[k] ?? 0), 0);
+  const became = written ? ` The architect wrote down what became of ${plural(written, 'point')}. ${OUTCOME_KEYS.map((k) => `${OUTCOMES[k]}: ${p.outcomes[k]}.`).join(' ')}` : '';
   // What the architect wrote down of them stands without any report too.
   if (!f.of) return `${notMeasured('the board has no report of these tickets that it can read')}${became}`;
   return `${what}${became}${note}${f.shared ? SHARED : ''}`;

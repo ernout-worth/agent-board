@@ -27,7 +27,7 @@ test('a finished plan shows its numbers next to what the architect learned, and 
   const text = words(html);
   assert.match(text, /22 June\. 2 tickets, from 2 June to 22 June\./);
   assert.match(text, /Most on you: 2 days of the 2 days of waiting\. Longest: SH-1, 1 day\./);
-  assert.match(text, /Findings 4, in 2 tickets\. Only here: 3, Across the project: 1, Learned from: 0\./);
+  assert.match(text, /Findings 4, in 2 tickets\. The architect wrote down what became of 4 points\. Only here: 3\. Across the project: 1\. Learned from: 0\./);
   assert.match(text, /Merge conflicts None seen\./);
   assert.match(text, /Bugs found None found by the tester\. A bug report from the app names no plan, so it is not here\./);
   assert.match(text, /written together with 2 other plans: its tokens stand here once, and are not divided\./);
@@ -144,7 +144,7 @@ test('shared pull requests, an unknown look-back session, gone and missing sessi
   assert.match(text, /could not read every session just now/);
   assert.match(text, /repair can stand under Building\./);
   assert.match(words(page(project([numbers({ tokens: { why: 'missing', missing: 1 } })]))), /Not measured: the board has no numbers of 1 session of this project\./);
-  assert.match(words(page(project([numbers({ findings: { of: 0 } })]))), /that it can read\. Only here: 3, Across the project: 1, Learned from: 0\./);
+  assert.match(words(page(project([numbers({ findings: { of: 0 } })]))), /that it can read\. The architect wrote down what became of 4 points\. Only here: 3\. Across the project: 1\. Learned from: 0\./);
 });
 
 test('under a plan on Home one link goes to its numbers and look-back, and the text is gone there', () => {
@@ -207,4 +207,11 @@ test('closing a ticket gives the address of the same plan, also after a reload a
   // And the keyboard goes back to the ticket that was opened, in that plan.
   draw('#/shop/plans?plan=mails');
   assert.ok(looked.some((selector) => selector.startsWith('a[href="#/shop/plans/1?plan=mails"]')), looked.join(' '));
+});
+
+test('what the architect did with points is a sentence of its own under "Findings", and absent where nothing was written down', () => {
+  const says = (outcomes) => /Findings (.*?) New tokens/.exec(words(page(project([numbers({ outcomes })]))))[1];
+  assert.equal(says({ here: 0, broad: 1, learn: 0 }), '4, in 2 tickets. The architect wrote down what became of 1 point. Only here: 0. Across the project: 1. Learned from: 0.');
+  assert.match(says({ here: 1, broad: 1, learn: 1 }), /what became of 3 points\. Only here: 1\./);
+  for (const none of [null, { here: 0, broad: 0, learn: 0 }]) assert.equal(says(none), '4, in 2 tickets.');
 });

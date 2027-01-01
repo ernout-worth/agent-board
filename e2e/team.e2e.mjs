@@ -27,14 +27,34 @@ test('every ticket of an agent opens on top of Team with the keyboard, and closi
   }
 });
 
-test('the brief of an agent opens on Home, and Back brings you to Team again', async ({ page }) => {
+test('the brief of an agent opens on top of Team, and closing it in any way brings you back to its row', async ({ page }) => {
   await page.goto('/#/demo/team');
-  await press(page, page.locator('.tm-work a[href*="/home/"]'));
-  await expect(page).toHaveURL(/#\/demo\/home\/brief-gift-wrapping$/);
+  const link = page.locator('.tm-work a[href*="/brief-"]');
+  const panel = page.locator('#panel');
+  const ways = {
+    button: () => press(page, panel.getByRole('button', { name: 'Close', exact: true })),
+    escape: () => page.keyboard.press('Escape'),
+    beside: () => page.mouse.click(2, 2),
+  };
+  for (const [way, close] of Object.entries(ways)) {
+    await press(page, link);
+    await expect(page, way).toHaveURL(/#\/demo\/team\/brief-gift-wrapping$/);
+    await expect(panel.locator('h2').first()).toContainText('Gift wrapping');
+    await close();
+    await expect(page, way).toHaveURL(/#\/demo\/team$/);
+    await expect(panel).toBeHidden();
+    await expect(link, way).toBeFocused();
+    await expect(link, way).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  }
+});
+
+test('a brief opened through an address of Home closes to Home', async ({ page }) => {
+  await page.goto('/#/demo/home/brief-gift-wrapping');
   await expect(page.locator('#panel h2').first()).toContainText('Gift wrapping');
-  await page.goBack();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#panel')).toBeHidden();
-  await expect(page.locator('.tm-agents')).toBeVisible();
+  await expect(page).toHaveURL(/#\/demo\/home$/);
 });
 
 test('the number at work is the same on Team and on Overview, and where nobody works Team says who was last', async ({ page }) => {
