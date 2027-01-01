@@ -171,18 +171,19 @@ export function outcomeOf(due, hold, now) {
 }
 
 /** The ask to write down. `deployments` and `rows` are those just read: what comes after them belongs to this ask. */
-export function makeAsk({ n, by, now, commit = null, tickets = null, reports, deployments, rows, moment = null, late = false, reason = null }) {
+export function makeAsk({ n, by, now, commit = null, tickets = null, reports, deployments, rows, top, moment = null, late = false, reason = null }) {
   return {
     n,
     by,
     at: new Date(now).toISOString(),
     commit,
     tickets,
-    ...(reports && { after: Math.max(0, ...(deployments ?? []).map((d) => d.databaseId)) || null }),
-    // The latest build at the ask, also with reports (AB-315): one merged since is this release already. The time is
-    // GitHub's own, so it is only compared with that of other builds.
-    build: builds(rows)[0]?.commit ?? null,
-    buildAt: builds(rows)[0]?.at ?? null,
+    ...(reports
+      ? { after: Math.max(0, ...(deployments ?? []).map((d) => d.databaseId)) || null }
+      // The time is GitHub's own, so it is only compared with that of other builds.
+      : { build: builds(rows)[0]?.commit ?? null, buildAt: builds(rows)[0]?.at ?? null }),
+    // The newest commit under the path at the ask (AB-315): another one on top of it may be this release already.
+    ...(top !== undefined && { top }),
     ...(moment && { moment, ...(late && { late }) }),
     ...(reason && { reason }),
   };
@@ -256,8 +257,8 @@ export function notNow({ sw, paused, ask, n, facts, now = Date.now() }) {
   return going ? 'busy' : null;
 }
 
-/** Whether a build was merged under this path since the ask, or may have been: an ask that did not keep the latest one. */
-export const builtSince = (ask, rows) => ask.build === undefined || !rows || builds(rows).some((r) => (ask.buildAt ? Date.parse(r.at) > Date.parse(ask.buildAt) : r.commit !== ask.build));
+/** Whether anything was merged under this path since the ask, or may have been: also what GitHub shows as no build. */
+export const mergedSince = (ask, top) => ask.top === undefined || top === undefined || ask.top !== top;
 
 /**
  * May the lead merge this pull request as the release to `environment` (AB-315): { no: <why> }, or { commit, checks }:

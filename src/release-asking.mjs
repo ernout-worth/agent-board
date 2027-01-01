@@ -46,6 +46,7 @@ export function factsOf(base, name, now) {
     deployments: reports && base.reports?.readAt ? base.reports.environments?.[name] : undefined,
     readAt: base.reports?.readAt ?? undefined,
     rows: unread ? undefined : env.rows,
+    top: unread ? undefined : env.top,
     checks: checksOf(base.main, now),
     unread,
   };

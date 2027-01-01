@@ -14,7 +14,7 @@ const deployment = (databaseId, state) => {
   return { databaseId, createdAt: iso(-1), commitOid: 'b'.repeat(40), description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
 };
 const pull = { state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEABLE', fromFork: false, body: 'Built from: bbbbbbb', mergeQueue: false, restComplete: true, checks: [], files: ['env/sandbox/app'], filesComplete: true, filesMoved: false, headSha: 'c'.repeat(40) };
-const ask = { n: 3, by: 'you', at: iso(-5), after: 1, commit: 'b'.repeat(40), build: null, buildAt: null };
+const ask = { n: 3, by: 'you', at: iso(-5), after: 1, commit: 'b'.repeat(40), top: null };
 const said = { environment: 'sandbox', on: true, since: iso(-60), ask };
 
 const green = { name: 'main', at: iso(-1), checks: [], came: false, last: null, usual: [], complete: true, mergedAt: null };
@@ -64,8 +64,12 @@ test('every doubt is a no', async () => {
   // One ask, one merge: a build merged since it was asked, also while the project has said nothing of a deployment yet.
   const built = { oid: 'd'.repeat(40), committedDate: iso(-2), messageHeadline: 'Build', associatedPullRequests: { nodes: [{ number: 6, title: 'Build', url: 'https://example.test/6', body: 'Built from: bbbbbbb', state: 'MERGED', mergedAt: iso(-2), mergeCommit: { oid: 'd'.repeat(40) } }] } };
   const since = { ...history, target: { ...history.target, e0: { pageInfo: { hasNextPage: false }, nodes: [built] } } };
-  no.push([{ pr: 7, read: { history: since }, got: { history: since } }, /built|merged here since/]);
-  no.push([{ pr: 7, board: { ...said, ask: { ...ask, build: undefined } } }, /merged here since/]);
+  no.push([{ pr: 7, read: { history: since }, got: { history: since } }, /merged under this folder since/]);
+  no.push([{ pr: 7, board: { ...said, ask: { ...ask, top: undefined } } }, /merged under this folder since/]);
+  // A commit with no pull request, so no build: it counts all the same.
+  const loose = { oid: 'e'.repeat(40), committedDate: iso(-90), messageHeadline: 'By hand', associatedPullRequests: { nodes: [] } };
+  const pushed = { ...history, target: { ...history.target, e0: { pageInfo: { hasNextPage: false }, nodes: [loose] } } };
+  no.push([{ pr: 7, read: { history: pushed }, got: { history: pushed } }, /merged under this folder since/]);
   // The commit the pull request was built from: the one asked or a newer one, and on the default branch.
   const other = { pr: 7, prs: { body: 'Built from: fffffff' } };
   no.push([{ ...other, compare: (from) => (from === ask.commit ? 'behind' : 'ahead') }, /older commit/]);

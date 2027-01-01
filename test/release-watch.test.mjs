@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { board, sleep } from './board-on-fake.mjs';
 import { pull } from './fake-gh.mjs';
+import { writeIdeaRequest } from '../src/idea-requests.mjs';
+import { startServer } from './free-port.mjs';
 import { runWatch } from './ports.mjs';
 
 const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `env/sandbox/`\n  - reports: deployments\n- `live`: x\n  - kind: production\n  - path: `env/live/`\n';
@@ -68,6 +70,9 @@ test('an ask wakes the lead once, may-release says yes, and the lead’s words c
   assert.deepEqual(await team(['may-release', 'p', 'sandbox', '1']), { code: 0, stdout: 'yes.\n', stderr: '' });
   const merge = await team(['may-release', 'p', 'sandbox', '1', '--pr', '7']);
   assert.equal(merge.stdout, `yes, at commit ${'7'.repeat(40)}. No check ran on it: the project’s own checks decide.\n`);
+  // A commit that is pushed after the yes: the next question names that one, and the merge is held to the commit it names.
+  await b.fake.set({ prs: [{ ...release, headRefOid: '9'.repeat(40) }] });
+  assert.match((await team(['may-release', 'p', 'sandbox', '1', '--pr', '7'])).stdout, new RegExp(`^yes, at commit ${'9'.repeat(40)}\\.`));
   assert.deepEqual([(await team(['may-release', 'p', 'sandbox', '2'])).stdout, (await team(['may-release', 'p', 'live', '1'])).code], ['no: it is not the last one that was asked.\n', 1]);
 
   const folder = join(b.dir, 'data', 'p', 'auto-merge');
@@ -167,4 +172,68 @@ test('the lead’s own moment asks with the lead’s reason; the address only re
   b.server.kill();
   await gone;
   assert.equal((await team(['may-release', 'p', 'sandbox', '1'])).stdout, 'no: the board does not answer.\n');
+});
+
+const pauseOn = async (base, paused) => assert.equal((await fetch(`${base}/api/projects/p/pause`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ paused }) })).status, 200);
+const kill = async (server) => {
+  if (server.exitCode !== null || server.signalCode !== null) return;
+  const gone = new Promise((resolve) => server.once('exit', resolve));
+  server.kill();
+  await gone;
+};
+const releasesIn = (found) => (found ?? []).filter((one) => one.kind?.startsWith('release')).map((one) => [one.kind, one.n]);
+
+test('asked, then on pause: nothing is handed out or counted as told; after Play once, and not again after a restart', async (t) => {
+  const { b, team, until, watch } = await opened(t);
+  const told = join(b.dir, 'data', 'p', 'release-told.json');
+  let { server } = b;
+  let running;
+  t.after(() => running && kill(running));
+  const restart = async () => {
+    await kill(server);
+    const next = await startServer({ cwd: b.dir, env: b.env });
+    server = running = next.server;
+    const base = `http://127.0.0.1:${next.port}`;
+    // The board says nothing of releases before it has read GitHub since its start.
+    await (await fetch(`${base}/api/projects/p`)).json();
+    return base;
+  };
+  assert.equal((await b.post('release-now', { environment: 'sandbox' })).status, 200);
+  await until((s) => s.events.length);
+  await pauseOn(b.base, true);
+  await until((s) => !s.events.length);
+  assert.equal(await watch(6000), null);
+  assert.equal(existsSync(told), false);
+
+  const base = await restart();
+  assert.equal(await watch(6000), null, 'still on pause after a restart');
+  await pauseOn(base, false);
+  await until((s) => s.events.length);
+  const afterPlay = await watch();
+  assert.deepEqual(releasesIn(afterPlay), [['release', 1]]);
+  const [play] = afterPlay;
+  assert.equal(play.kind, 'play', 'Play comes first');
+  assert.equal((await team(play.after.split(' ').slice(2))).code, 0);
+  assert.equal(await watch(6000), null, 'once');
+
+  await restart();
+  await until((s) => s.events.length);
+  assert.equal(await watch(6000), null, 'nor after a restart of the board');
+});
+
+test('Pause clicked while watch is still reading GitHub: the release is not handed out and not counted as told', async (t) => {
+  const { b, until, watch } = await opened(t);
+  assert.equal((await b.post('release-now', { environment: 'sandbox' })).status, 200);
+  await until((s) => s.events.length);
+  // The board stands still, so what it said stays, and a new idea makes `watch` read a GitHub that takes its time.
+  await kill(b.server);
+  await writeIdeaRequest(b.dir, 'p', { number: 9, title: 'Invented', url: 'https://example.test/o/r/issues/9' });
+  await b.fake.set({ slow: 3000 });
+  const before = (await b.fake.calls()).length;
+  const watching = watch(15_000);
+  for (let i = 0; i < 300 && (await b.fake.calls()).length === before; i++) await sleep(50);
+  assert.ok((await b.fake.calls()).length > before, 'watch reads GitHub');
+  await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'pause.json'), JSON.stringify({ paused: true, changedAt: new Date().toISOString() }));
+  assert.equal(await watching, null);
+  assert.equal(existsSync(join(b.dir, 'data', 'p', 'release-told.json')), false);
 });

@@ -1,7 +1,7 @@
 // When a release may be asked (AB-314): what holds it, the daily moment, and how far an ask is. Everything is invented.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BEGIN_WAIT, checksOf, dueMoment, holdOf, lastMoment, LATE, makeAsk, newsOf, outcomeOf, PATIENCE, progressOf, sinceCommit, standingOf, tendedAsk, dueWant, NOT_NOW, notNow, prMayGo } from '../src/release-round.mjs';
+import { BEGIN_WAIT, checksOf, dueMoment, holdOf, lastMoment, LATE, makeAsk, mergedSince, newsOf, outcomeOf, PATIENCE, progressOf, sinceCommit, standingOf, tendedAsk, dueWant, NOT_NOW, notNow, prMayGo } from '../src/release-round.mjs';
 
 // Local parts, so the moments are the same in every time zone.
 const at = (day, h, m = 0) => new Date(2026, 4, day, h, m).getTime();
@@ -311,9 +311,9 @@ test('an ask names the newest deployment, or without reports the newest build', 
   const made = makeAsk({ n: 3, by: 'daily', now: at(3, 9), reports: true, deployments: [old, deployment(9, 'SUCCESS', iso(2, 7))], moment: iso(3, 7), late: true, commit: sha('1'), tickets: [] });
   assert.deepEqual([made.n, made.by, made.at, made.after, made.late, made.moment], [3, 'daily', iso(3, 9), 9, true, iso(3, 7)]);
   assert.equal(makeAsk({ n: 1, by: 'you', now: 0, reports: true, deployments: [] }).after, null);
-  // Also with reports the latest build is kept: one merged since is this release already.
-  const withRows = makeAsk({ n: 1, by: 'you', now: 0, reports: true, deployments: [], rows: [build(sha('2'), sha('1'), iso(2, 7))] });
-  assert.deepEqual([withRows.build, withRows.buildAt], [sha('2'), iso(2, 7)]);
+  // The newest commit under the path is kept with the ask, also when nothing is there yet.
+  assert.equal(makeAsk({ n: 1, by: 'you', now: 0, reports: true, deployments: [], top: sha('4') }).top, sha('4'));
+  assert.equal(makeAsk({ n: 1, by: 'you', now: 0, reports: false, rows: [], top: null }).top, null);
   assert.deepEqual([made.commit, made.tickets, made.reason], [sha('1'), [], undefined]);
   assert.equal(makeAsk({ n: 1, by: 'lead', now: 0, reports: true, deployments: [], reason: 'Done.' }).reason, 'Done.');
   assert.equal(makeAsk({ n: 1, by: 'you', now: 0, reports: false, rows: [{ kind: 'change', commit: sha('3'), prs: [] }, build(sha('2'), sha('1'))] }).build, sha('2'));
@@ -441,4 +441,10 @@ test('--pr: production, a folder that is another’s too, or no folder at all is
   assert.match(merge({}, [{ name: 'sandbox', kind: 'sandbox', reports: true, path: null }]).no, /no one folder/);
   // A name that stands twice names two folders.
   assert.match(merge({}, [environments[0], { ...environments[0], path: 'env/other/' }]).no, /no one folder/);
+});
+
+test('merged since the ask: another commit on top, and in doubt also without one to compare', () => {
+  assert.equal(mergedSince({ top: sha('1') }, sha('1')), false);
+  assert.equal(mergedSince({ top: null }, null), false);
+  for (const [ask, top] of [[{ top: sha('1') }, sha('2')], [{ top: null }, sha('2')], [{}, undefined], [{}, sha('1')], [{ top: sha('1') }, undefined]]) assert.equal(mergedSince(ask, top), true, JSON.stringify([ask, top]));
 });

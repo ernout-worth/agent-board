@@ -289,3 +289,24 @@ test('the lead hears that a merged ticket was sensitive or large, and on which p
   assert.equal(said({ position: 'all', tickets: [one({ sensitive: true, large: true }), one({ number: 2, key: null, large: true })] }), `${plain} A-1 was sensitive and large, #2 was large, and auto-merge was on “Almost all tickets”: tell the user that in the chat.`);
   assert.equal(said({ position: 'ordinary', tickets: [one()] }), plain);
 });
+
+// AB-315 lets the lead merge the pull request of a release. What the board merges by itself did not change with it: these
+// are the reasons to wait as they were before, written out, for pull requests that roll out and that do not.
+test('a fixed table: what auto-merge waits for is the same as before the lead could merge a release', () => {
+  const { environments } = releasesOf({ repo: 'o/r', doc: { text: '## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `env/sandbox/`\n- `live`: x\n  - kind: production\n  - path: `env/live/`\n' } });
+  const built = { body: 'Built from: abcdef1' };
+  const table = [
+    [{}, {}, ['incomplete']],
+    [{ files: ['env/sandbox/app'], ...built }, {}, ['incomplete', 'build', 'environment']],
+    [{ files: ['env/live/app'], ...built }, {}, ['incomplete', 'build', 'environment']],
+    [{ files: ['env/sandbox/app', 'src/a.js'] }, {}, ['incomplete', 'environment']],
+    [{ files: ['env/sandbox-old/app'] }, {}, ['incomplete']],
+    [{ files: ['docs/releases.md'] }, {}, ['incomplete']],
+    [{ files: ['team/rules.md'] }, { own: true }, ['incomplete', 'rules']],
+    [{ mergeQueue: true }, {}, ['queue', 'incomplete']],
+    [{ intoMain: false, baseRefName: 'next' }, {}, ['branch', 'incomplete']],
+    [{ checks: [run('SKIPPED')] }, {}, ['checks-skipped', 'incomplete']],
+    [{ files: ['env/sandbox/app'] }, { position: 'ordinary' }, ['incomplete', 'environment']],
+  ];
+  for (const [over, more, waits] of table) assert.deepEqual(ids(card({}, over), { environments, ...more }), waits, JSON.stringify([over, more]));
+});

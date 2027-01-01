@@ -176,7 +176,8 @@ export function releasesOf({ doc, repo, history = null, error = null }) {
   const branch = history?.name ?? doc.branch ?? 'HEAD';
   const environments = environmentsOf(doc.text).map((e, i) => {
     const part = history?.target?.[`e${i}`];
-    return { ...e, rows: e.path && part ? rowsOf(part.nodes, repo) : [], more: Boolean(part?.pageInfo?.hasNextPage), error: null };
+    // `top`: the newest commit under the path as git has it, null for a path without one; not there when it wasn't read.
+    return { ...e, ...(e.path && part && { top: part.nodes?.[0]?.oid ?? null }), rows: e.path && part ? rowsOf(part.nodes, repo) : [], more: Boolean(part?.pageInfo?.hasNextPage), error: null };
   });
   const unreadable = strayItemsOf(doc.text);
   return { doc: { path: doc.path, url: doc.url, title: doc.title, text: doc.text }, branch, head: history?.target?.oid ?? null, environments, ...(unreadable.length && { unreadable }), error };

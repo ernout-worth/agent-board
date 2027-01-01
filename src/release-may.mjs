@@ -2,7 +2,7 @@
 // switch is on and what it asked, and GitHub is read at this moment for the rest. Every doubt is a no. It only reads.
 import { readBeforeAsk, readCompare, readPull, readReleases } from './github.mjs';
 import { factsOf, freshBase, questionOf } from './release-asking.mjs';
-import { builtSince, NOT_NOW, notNow, prMayGo } from './release-round.mjs';
+import { mergedSince, NOT_NOW, notNow, prMayGo } from './release-round.mjs';
 import { mayRelease } from './release-switches.mjs';
 import { builtFrom } from './releases.mjs';
 
@@ -70,7 +70,7 @@ export async function mayReleaseNow({ project, environment, n, pr = null, board,
     go = prMayGo(pull, environment, facts.environments);
     if (go.no) return go;
     // With reports only a deployment says it began, and the build is merged before that: one ask, one merge.
-    if (builtSince(said.ask, facts.rows)) return no('a build was merged here since it was asked, or the ask can’t tell');
+    if (mergedSince(said.ask, facts.top)) return no('something was merged under this folder since it was asked, or the ask can’t tell');
     try {
       const held = await builtHolds({ project, github, built: builtFrom(pull.body), asked: said.ask.commit, head: releases.head });
       if (held) return no(held);
