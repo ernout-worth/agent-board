@@ -152,7 +152,8 @@ export function pickClick(e, env = page) {
   const change = e.target.closest('[data-pt-change]');
   if (change) return confirm(env, change.dataset.ptChange);
   const keep = e.target.closest('[data-pt-keep]');
-  if (keep) return choose(env, keep.dataset.ptKeep, true);
+  // Also not a double click: "Keep" comes where "Cancel" was, and it saves without a question.
+  if (keep && !(e.detail > 1)) return choose(env, keep.dataset.ptKeep, true);
   if (e.target.closest('[data-pt-change-no]')) return confirm(env, null);
   const yes = e.target.closest('[data-pt-change-yes]');
   // As for "Make a plan": a double click may not answer the question that comes up under the pointer.

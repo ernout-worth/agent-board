@@ -1088,7 +1088,7 @@ export function demoProject() {
     askStories: (stories, now = new Date(), changed = {}) => {
       const ask = { n: prototypeChosen.asks.length + 1, kind: 'build', stories, changed, version: 2, status: 'new', free: [], at: now.toISOString() };
       prototypeChosen.asks.push(ask);
-      for (const id of Object.keys(changed)) delete prototypeChosen.kept[id];
+      for (const id of Object.keys(changed)) if (changed[id] <= prototypeChosen.kept[id]?.version) delete prototypeChosen.kept[id];
       return ask;
     },
     keepStory: (story, now = new Date()) => {

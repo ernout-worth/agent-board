@@ -72,10 +72,11 @@ function withChange(s, { asks, kept }) {
   if (!lines.length) return s;
   const open = openChange(s, { asks, kept });
   if (open.length) return { ...s, change: { lines: open, at: open.at(-1).at } };
-  const latest = lines.at(-1).in;
-  const ask = asks.find((a) => a.changed && Object.hasOwn(a.changed, s.id) && !a.free.includes(s.id) && a.version >= latest);
-  if (ask) return (s.changeTickets ?? []).some((t) => Date.parse(t.createdAt) > Date.parse(ask.at)) ? s : { ...s, changing: { n: ask.n, at: ask.at } };
-  return kept[s.id]?.version >= latest ? { ...s, keptAt: kept[s.id].at } : s;
+  // A plan that is still being made is said, also when the user kept the product as it is for a later line.
+  const ticketed = (ask) => (s.changeTickets ?? []).some((t) => Date.parse(t.createdAt) > Date.parse(ask.at));
+  const ask = asks.find((a) => a.changed && Object.hasOwn(a.changed, s.id) && !a.free.includes(s.id) && !ticketed(a));
+  if (ask) return { ...s, changing: { n: ask.n, at: ask.at } };
+  return kept[s.id]?.version >= lines.at(-1).in ? { ...s, keptAt: kept[s.id].at } : s;
 }
 
 /**

@@ -49,3 +49,9 @@ test('the link of the row opens the epic and the story when you arrive', (t) => 
   assert.deepEqual(JSON.parse(kept.get('lanes:shop')), { 'prototype/epic:Delivery days': true, 'prototype/P1': true, 'prototype/gone': true, 'prototype/P4': true });
   assert.equal(openFolds({ target: { closest: () => null } }), null);
 });
+
+test('a title is text of someone else: the row shows it as text', () => {
+  const html = listed(data([story('P1', { ...change, title: '<img src=x>' })]));
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /&lt;img src=x&gt;/);
+});

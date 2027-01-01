@@ -4,7 +4,7 @@ import { esc } from './markdown.js';
 import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
 import { designsHtml, fit, keepDesign } from './designs.js';
-import { drawDocs, drawReleases, drawSpecs, partChosen } from './docs-tab.js';
+import { drawDocs, drawReleases, drawSpecs, forgetPart, partChosen } from './docs-tab.js';
 import { drawAway, drawFeedback, inputShown } from './feedback-tab.js';
 import { homeHtml } from './home.js';
 import './drawing-point.js';
@@ -270,7 +270,9 @@ $('view').addEventListener('click', wantSpot);
 // The row of a changed prototype: its stories are open and shown when you arrive.
 $('view').addEventListener('click', (e) => {
   const project = openFolds(e);
-  if (project) storyShown.delete(project);
+  if (!project) return;
+  storyShown.delete(project);
+  forgetPart(project);
 });
 // Team: a line of "Next to the 14 days before" goes to its block, and opens it, without leaving the screen (AB-132).
 $('view').addEventListener('click', (e) => {

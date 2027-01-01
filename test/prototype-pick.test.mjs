@@ -108,7 +108,7 @@ test('decisions that can\'t be read are named, stop a click and stay as they are
     await writeFile(decisionsFile(root, 'demo'), text);
     const unread = [];
     assert.equal(await readDecisions(root, 'demo', unread), null);
-    assert.match(unread[0], /decisions\.json of the prototype .*so no story counts as left out\./);
+    assert.match(unread[0], /decisions\.json of the prototype .*so no story counts as left out or as kept as it is\./);
     for (const click of [() => leave(root, 'P1'), () => bringBack(root, project, 'P1'), () => choose(root, ['P1'])]) {
       await assert.rejects(click(), (e) => e instanceof Refused && /decisions about the prototype can't be read/.test(e.message));
     }

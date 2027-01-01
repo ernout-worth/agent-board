@@ -271,3 +271,9 @@ test('the question before a plan is drawn when it opens and when it closes', () 
   about(env, 'change-no', {});
   assert.equal(env.drawn, 2);
 });
+
+test('a double click on "Cancel" does not keep the product: "Keep" comes where it was', async () => {
+  const env = changedPage();
+  await about(env, 'keep', { ptKeep: 'P1' }, { detail: 2 });
+  assert.deepEqual(env.sent, []);
+});
