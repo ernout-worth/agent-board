@@ -1,4 +1,6 @@
 // The screen Security in the demo: what only a browser shows, the clicks and where the keyboard stays.
+import { day } from '../public/baseline-row.js';
+import { localDay, termDue } from '../public/baselines-again.js';
 import { expect, test } from './test.mjs';
 
 /** The next look at the data gets another name for the project, so the page is drawn again. */
@@ -83,7 +85,8 @@ test('the baseline of 168 items reads closed and open with the keyboard alone, a
   await expect(group.locator('.r > li').first()).toContainText('Gap');
   await group.locator('> .g-in > .sub > summary').filter({ hasText: 'Arranged elsewhere' }).press('Enter');
   const place = group.locator('.sub .sub > summary').filter({ hasText: 'Contract with the hosting party' });
-  await expect(place).toContainText('until 1 Jul 2027');
+  // The demo counts this end from the day it is run.
+  await expect(place).toContainText(`until ${day(termDue(localDay(Date.now()), 7))}`);
   await place.press('Enter');
   await expect(group.locator('.sub .sub .r > li').filter({ visible: true }).first()).toContainText('Checked 28 Aug 2026');
   expect(await fits()).toBe(true);

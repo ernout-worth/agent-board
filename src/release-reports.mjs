@@ -106,7 +106,7 @@ export function releaseOf(deployment, { takes = TAKES, at }) {
 }
 
 /** Newest first, by the time each was made. GitHub gives whole seconds: then the higher id is the newer one. */
-const newestFirst = (deployments) => [...(deployments ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.databaseId - a.databaseId);
+export const newestFirst = (deployments) => [...(deployments ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.databaseId - a.databaseId);
 
 /** The release that counts, the one the card shows: the newest, or null when the project made none. */
 export const currentRelease = (deployments) => newestFirst(deployments)[0] ?? null;

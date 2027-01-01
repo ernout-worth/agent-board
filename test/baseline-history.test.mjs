@@ -581,6 +581,15 @@ async function settledPage(get) {
   throw new Error('The older versions were never read.');
 }
 const keptIn = (dir) => readFile(historyFile(dir, 'p'), 'utf8');
+/** The kept file once it holds `wanted`, or as it is after some seconds: the page has what was read before it is on disk. */
+async function keptWith(dir, wanted) {
+  let kept = '';
+  for (let i = 0; i < 200 && !wanted.test(kept); i++) {
+    if (i) await sleep(25);
+    kept = await keptIn(dir).catch((e) => (e.code === 'ENOENT' ? '' : Promise.reject(e)));
+  }
+  return kept;
+}
 
 test('the server gives the page the trend and no text of an older version, and asks once', async (t) => {
   const { fake, dir, get } = await board(t, onFake());
@@ -590,7 +599,7 @@ test('the server gives the page the trend and no text of an older version, and a
   assert.deepEqual([list.state, list.since, list.counts.forward], ['changed', '2026-01-12', 1]);
   assert.ok(!JSON.stringify(page).includes('Wording of an older text'));
   // Kept on this computer, so the next look and the next start ask nothing.
-  assert.match(await keptIn(dir), /Wording of an older text/);
+  assert.match(await keptWith(dir, /Wording of an older text/), /Wording of an older text/);
   await get();
   assert.deepEqual(await questions(fake), { versions: 1, texts: 1 });
 });
@@ -634,6 +643,10 @@ test('nothing is asked on what was saved before the board started', async (t) =>
   assert.ok(page.baselines.text, 'the saved reading is shown');
   assert.equal(page.baselines.trends, undefined);
   assert.deepEqual(await questions(first.fake), before);
+  // Gone before the test ends: `board` then removes the stand-in, and a server that still runs asks the next `gh` on PATH.
+  const ended = new Promise((resolve) => server.once('exit', resolve));
+  server.kill();
+  await ended;
 });
 
 test('the texts are asked by their ids, and one that GitHub does not have is left out', async (t) => {

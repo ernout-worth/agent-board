@@ -14,5 +14,7 @@
 
 Full run: <on this computer, on GitHub, or both (which run where), and why. A run on this computer goes through the board's queue.>
 
+Before every push: <one command for the quick checks that read the whole repository, such as that every test cleans up after itself, or `None.`>
+
 ## Never
 <What the tester never opens or uses: a test environment, production, real data, a port that is the user's own. Set by the user with the project's lead; nobody else makes it up.>

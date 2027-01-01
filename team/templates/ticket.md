@@ -5,7 +5,7 @@
 **Depends on:** #1, #2
 **Prototype:** <only in a ticket that comes from a prototype: the ids of the stories it is for, with commas. Otherwise leave the line out>
 **Part:** <the modules of the map it is about, `Whole product`, or nothing when you are not sure>
-**Sensitive:** <no, or yes with the reason, such as "yes, it changes who may sign in". Yes for login, rights, data, integrations, the rules for merging: see "Two lines in every ticket" in team/roles/architect.md>
+**Sensitive:** <no, or yes with the reason, such as "yes, it changes who may sign in". Yes for login, rights, data, integrations, the rules for merging, and an idea from someone else: see "Two lines in every ticket" in team/roles/architect.md>
 **Large:** <leave the line out, or yes with the reason, such as "yes, it touches 17 files of code", for more than about twelve files of code>
 **Touches:** `src/orders.mjs`, `test/orders.test.mjs`, `public/shop/`
 

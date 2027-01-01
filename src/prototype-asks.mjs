@@ -1,15 +1,18 @@
 // The stories of a prototype the user chose to have built: data/<project>/prototype/asks/<n>.json, on this computer only.
 // { n, kind: "build", stories, version, commit, at, status: "new" | "taken" | "dropped", free }: `free` has the stories
-// that were given free again. A choice is the user's go for one thing only, a plan for these stories.
+// that were given free again. A choice is the user's go for one thing only, a plan for these stories. With all of them
+// given free the plan stops: the choice is dropped (`droppedAt`) and its brief is no longer one for the board.
+// Here the user also leaves a story out and brings it back (prototype-decisions.mjs keeps that).
 // The titles and lines of a story are text of someone else: they are only ever written as quoted text.
-import { link, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { readBrief } from '../public/brief.js';
 import { buildBoard } from './board.mjs';
 import { readRepo } from './github.mjs';
 import { readBriefs } from './local.mjs';
+import { decisionsFile, readDecisions } from './prototype-decisions.mjs';
 import { readStories, readVersion, storyState } from './prototype.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, readJsonDir, saveJson } from './store.mjs';
@@ -54,21 +57,23 @@ async function numbersIn(dir, pattern) {
 
 const storiesIn = (data) => new Map(data.epics.flatMap((e) => e.stories).map((s) => [s.id, s]));
 
-/**
- * Makes a choice of `ids` and saves it, or refuses with a sentence and saves nothing. Everything is looked at again:
- * `stories` gives what `readStories` gives, `tickets` gives { issues, stillWork } as GitHub has them now and throws when
- * it can't be read. `version` is the version of the stories the user saw, when they saw one.
- */
-export async function makeAsk(root, project, ids, { tickets, stories = () => readStories(root, project.id), version = null, now = new Date() }) {
-  if (!project.prototype) throw new Refused(`${project.name} has no prototype.`);
+const numbered = (ids) => {
   const chosen = [...new Set(ids.map((id) => String(id).toUpperCase()))];
   if (!chosen.length) throw new Refused('No story is chosen. Name them as P1, P2 and so on.');
   const odd = chosen.find((id) => !STORY_ID.test(id));
   if (odd) throw new Refused(`"${odd.replace(/[^\w-]/g, ' ')}" is not the number of a story. Name them as P1, P2 and so on.`);
+  return chosen;
+};
 
+/**
+ * Looks at everything again for stories the user wants to act on, and refuses unless each one is there and nothing of it
+ * is on the board or built: the newest stories, and the tickets as GitHub has them now. `nothing` says what did not
+ * happen. Gives { read, issues, stillWork }.
+ */
+async function stillToDo(project, ids, { tickets, stories, version, nothing }) {
   const read = await stories();
   if (!read?.stories) throw new Refused(read?.note ?? `${project.name} has no stories of the prototype yet.`);
-  if (read.note) throw new Refused(`The newest stories can't be used, so nothing was chosen. ${read.note}`);
+  if (read.note) throw new Refused(`The newest stories can't be used, so ${nothing}. ${read.note}`);
   if (version !== null && version !== read.n) throw new Refused('There is a newer version of the stories. Read them again and choose again.');
 
   let github;
@@ -76,12 +81,12 @@ export async function makeAsk(root, project, ids, { tickets, stories = () => rea
     github = await tickets();
   } catch (e) {
     if (!isGitHubTrouble(e)) throw e;
-    throw new Refused('GitHub can\'t be read, so the board does not know what is there already. Nothing was chosen.');
+    throw new Refused(`GitHub can't be read, so the board does not know what is there already. ${nothing[0].toUpperCase()}${nothing.slice(1)}.`);
   }
   const { issues, stillWork = [] } = github;
 
   const known = storiesIn(read.stories);
-  for (const id of chosen) {
+  for (const id of ids) {
     const story = known.get(id);
     if (!story) throw new Refused(`There is no story ${id}.`);
     if (story.gone) throw new Refused(`Story ${id} is not in the prototype any more.`);
@@ -89,24 +94,120 @@ export async function makeAsk(root, project, ids, { tickets, stories = () => rea
     if (state === 'board') throw new Refused(`Story ${id} is on the board already.`);
     if (state === 'built') throw new Refused(`Story ${id} is built already.`);
   }
+  return { read, issues, stillWork };
+}
+
+/** The choices as they are now, or a refusal: with one that can't be read, nobody knows what waits. */
+async function allAsks(root, id, nothing) {
+  const unread = [];
+  const asks = await readAsks(root, id, unread);
+  if (unread.length) throw new Refused(`${nothing}, because an earlier choice can't be read. ${unread.join(' ')}`);
+  return asks;
+}
+
+const runningWith = (asks, id, issues) => asks.find((a) => openStories(a, issues).includes(id));
+
+/** The stories left out, or a refusal: a file that can't be read is never written over. */
+async function leftOutNow(root, id, nothing) {
+  const unread = [];
+  const decisions = await readDecisions(root, id, unread);
+  if (!decisions) throw new Refused(`${nothing}, because the decisions about the prototype can't be read. ${unread.join(' ')}`);
+  return decisions;
+}
+
+/**
+ * One command at a time runs `work` for the same lock file: it reads and writes, so two at the same moment would lose
+ * one. `what` names what is being changed.
+ */
+async function withLock(lock, what, work) {
+  for (let tries = 0; ; tries++) {
+    try {
+      await writeFile(lock, '', { flag: 'wx' });
+      break;
+    } catch (e) {
+      // Windows says EPERM for a file that another command is just taking away.
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e;
+      if (tries === 100) {
+        if (e.code !== 'EEXIST') throw e;
+        throw new Refused(`${what} is being changed by another command. Try again. If none runs, delete ${lock.replaceAll('\\', '/')}.`);
+      }
+      await sleep(50);
+    }
+  }
+  try {
+    return await work();
+  } finally {
+    await rm(lock, { force: true });
+  }
+}
+
+/** Making a choice and leaving a story out look at each other's file, so they take turns. */
+async function withStories(root, id, work) {
+  const file = decisionsFile(root, id);
+  await mkdir(dirname(file), { recursive: true });
+  return withLock(join(dirname(file), 'decisions.lock'), 'The list of stories', work);
+}
+
+/**
+ * Makes a choice of `ids` and saves it, or refuses with a sentence and saves nothing. Everything is looked at again:
+ * `stories` gives what `readStories` gives, `tickets` gives { issues, stillWork } as GitHub has them now and throws when
+ * it can't be read. `version` is the version of the stories the user saw, when they saw one.
+ */
+export async function makeAsk(root, project, ids, { tickets, stories = () => readStories(root, project.id), version = null, now = new Date() }) {
+  if (!project.prototype) throw new Refused(`${project.name} has no prototype.`);
+  const chosen = numbered(ids);
+  const { read, issues } = await stillToDo(project, chosen, { tickets, stories, version, nothing: 'nothing was chosen' });
 
   const dir = asksDir(root, project.id);
   await mkdir(dir, { recursive: true });
-  // Two commands at once: both take the number after the highest, only one gets it, and the other looks again.
-  for (;;) {
-    // A brief that is there keeps its number, so it is never taken for the brief of a new choice.
-    const used = [...await numbersIn(dir, /^(\d+)\.json$/i), ...await numbersIn(briefsDir(root, project.id), /^from-prototype-(\d+)\.md$/i)];
-    const n = Math.max(0, ...used) + 1;
-    const unread = [];
-    const asks = await readAsks(root, project.id, unread);
-    if (unread.length) throw new Refused(`Nothing was chosen, because an earlier choice can't be read. ${unread.join(' ')}`);
-    for (const id of chosen) {
-      const running = asks.find((a) => openStories(a, issues).includes(id));
-      if (running) throw new Refused(`Story ${id} is in choice ${running.n} already.`);
+  return withStories(root, project.id, async () => {
+    const { leftOut } = await leftOutNow(root, project.id, 'Nothing was chosen');
+    const out = chosen.find((id) => Object.hasOwn(leftOut, id));
+    if (out) throw new Refused(`Story ${out} was left out. Bring it back first.`);
+    // Two commands at once: both take the number after the highest, only one gets it, and the other looks again.
+    for (;;) {
+      // A brief that is there keeps its number, so it is never taken for the brief of a new choice.
+      const used = [...await numbersIn(dir, /^(\d+)\.json$/i), ...await numbersIn(briefsDir(root, project.id), /^from-prototype-(\d+)\.md$/i)];
+      const n = Math.max(0, ...used) + 1;
+      const asks = await allAsks(root, project.id, 'Nothing was chosen');
+      for (const id of chosen) {
+        const running = runningWith(asks, id, issues);
+        if (running) throw new Refused(`Story ${id} is in choice ${running.n} already.`);
+      }
+      const ask = { n, kind: 'build', stories: chosen, version: read.n, commit: read.stories.commit, at: now.toISOString(), status: 'new', free: [] };
+      if (await createJson(join(dir, `${n}.json`), ask)) return ask;
     }
-    const ask = { n, kind: 'build', stories: chosen, version: read.n, commit: read.stories.commit, at: now.toISOString(), status: 'new', free: [] };
-    if (await createJson(join(dir, `${n}.json`), ask)) return ask;
-  }
+  });
+}
+
+/**
+ * Leaves a story out: it stays readable and no longer counts. Refused with a sentence when something of it is on the
+ * board, built or in a choice that still waits. `tickets`, `stories`, `version` and `now` are as in `makeAsk`.
+ */
+export async function leaveOut(root, project, id, { tickets, stories = () => readStories(root, project.id), version = null, now = new Date() }) {
+  if (!project.prototype) throw new Refused(`${project.name} has no prototype.`);
+  const [story] = numbered([id]);
+  const { issues } = await stillToDo(project, [story], { tickets, stories, version, nothing: 'nothing was left out' });
+  return withStories(root, project.id, async () => {
+    const { leftOut } = await leftOutNow(root, project.id, 'Nothing was left out');
+    if (Object.hasOwn(leftOut, story)) throw new Refused(`Story ${story} is left out already.`);
+    const running = runningWith(await allAsks(root, project.id, 'Nothing was left out'), story, issues);
+    if (running) throw new Refused(`Story ${story} is in choice ${running.n}, so it can't be left out. The lead can give it free first.`);
+    await saveJson(decisionsFile(root, project.id), { leftOut: { ...leftOut, [story]: now.toISOString() } });
+    return story;
+  });
+}
+
+/** Brings a story back that was left out. Asks nothing of GitHub or the stories: it only counts again. */
+export async function bringBack(root, project, id) {
+  const [story] = numbered([id]);
+  return withStories(root, project.id, async () => {
+    const { leftOut } = await leftOutNow(root, project.id, 'Nothing was brought back');
+    if (!Object.hasOwn(leftOut, story)) throw new Refused(`Story ${story} was not left out.`);
+    const { [story]: _, ...rest } = leftOut;
+    await saveJson(decisionsFile(root, project.id), { leftOut: rest });
+    return story;
+  });
 }
 
 async function findAsk(root, id, n) {
@@ -119,41 +220,17 @@ async function findAsk(root, id, n) {
 
 const saveAsk = (root, id, ask) => saveJson(join(asksDir(root, id), `${ask.n}.json`), ask);
 
-/**
- * Changes a choice, one command at a time: a change reads the choice and writes the whole file back, so two at the same
- * moment would lose one. `change` gets the choice as it is once it is this command's turn.
- */
-async function changeAsk(root, id, n, change) {
-  const lock = join(asksDir(root, id), `${n}.lock`);
-  for (let tries = 0; ; tries++) {
-    try {
-      await writeFile(lock, '', { flag: 'wx' });
-      break;
-    } catch (e) {
-      // Windows says EPERM for a file that another command is just taking away.
-      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e;
-      if (tries === 100) {
-        if (e.code !== 'EEXIST') throw e;
-        throw new Refused(`Choice ${n} is being changed by another command. Try again. If none runs, delete ${lock.replaceAll('\\', '/')}.`);
-      }
-      await sleep(50);
-    }
-  }
-  try {
-    return await change(await findAsk(root, id, n));
-  } finally {
-    await rm(lock, { force: true });
-  }
-}
+/** Changes a choice, one command at a time. `change` gets the choice as it is once it is this command's turn. */
+const changeAsk = (root, id, n, change) => withLock(join(asksDir(root, id), `${n}.lock`), `Choice ${n}`, async () => change(await findAsk(root, id, n)));
 
 /** Gives stories of a choice free, without `ids` all of them. With none left the choice is dropped. */
-export async function dropAsk(root, id, n, ids = []) {
+export async function dropAsk(root, id, n, ids = [], { now = new Date() } = {}) {
   // Looked up first, so a number without a choice is refused and gets no lock.
   const { n: number } = await findAsk(root, id, n);
-  return changeAsk(root, id, number, (ask) => freeStories(root, id, ask, ids));
+  return changeAsk(root, id, number, (ask) => freeStories(root, id, ask, ids, now));
 }
 
-async function freeStories(root, id, ask, ids) {
+async function freeStories(root, id, ask, ids, now) {
   if (ask.status === 'dropped') throw new Refused(`Choice ${ask.n} was dropped already.`);
   const asked = ids.length ? [...new Set(ids.map((s) => String(s).toUpperCase()))] : ask.stories.filter((s) => !ask.free.includes(s));
   for (const s of asked) {
@@ -161,9 +238,44 @@ async function freeStories(root, id, ask, ids) {
     if (ask.free.includes(s)) throw new Refused(`Story ${s} was given free already.`);
   }
   const free = [...ask.free, ...asked];
-  const changed = { ...ask, free, status: ask.stories.every((s) => free.includes(s)) ? 'dropped' : ask.status };
+  const dropped = ask.stories.every((s) => free.includes(s));
+  const changed = { ...ask, free, ...(dropped && { status: 'dropped', droppedAt: now.toISOString() }) };
+  // The brief first: when saving the choice then fails, the same command does both again.
+  await tellBrief(root, id, changed);
   await saveAsk(root, id, changed);
   return changed;
+}
+
+const FREED = '## Given free';
+
+/**
+ * Writes in the brief of a choice which stories were given free, so a plan goes on for the others only. With none left
+ * the brief gets "Status: dropped", and then the board has no brief and no architect starts on it (`readBriefs`). A brief
+ * with an epic stays as it is: its tickets are there. No brief yet: nothing to do, `writeBrief` leaves the stories out.
+ */
+async function tellBrief(root, id, ask) {
+  if (!ask.free.length) return;
+  const file = join(briefsDir(root, id), `${briefName(ask.n)}.md`);
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return;
+    throw e;
+  }
+  if (/^Epic:[ \t]*#?\d/im.test(text)) return;
+  // Only a story that the brief names: one that was free before it was written is not in it.
+  const lines = ask.free.filter((s) => text.includes(`### Story ${s}\n`)).map((s) => `- Story ${s} was given free: leave it out of the plan, also where this brief names it.`);
+  let told = lines.length ? `${text.split(`\n${FREED}\n`)[0].trimEnd()}\n\n${FREED}\n${lines.join('\n')}\n` : text;
+  if (ask.status === 'dropped') told = told.replace(/^Status:.*$/im, 'Status: dropped');
+  if (told === text) return;
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, told);
+    await rename(tmp, file);
+  } finally {
+    await rm(tmp, { force: true });
+  }
 }
 
 /** Text of a story as one piece of quoted code: on one line, so it is never a heading, a "Status:" line, a link or a comment. */
@@ -292,10 +404,13 @@ export async function writeBrief(root, project, n, { stories = (v) => readVersio
     noMusts = written && !musts.length;
   }
   // The choice as it is now: stories may have been given free meanwhile.
+  let dropped = false;
   await changeAsk(root, project.id, ask.n, async (now) => {
+    await tellBrief(root, project.id, now);
+    dropped = now.status === 'dropped';
     if (now.status === 'new') await saveAsk(root, project.id, { ...now, status: 'taken' });
   });
-  return { file: file.replaceAll('\\', '/'), written, noMusts };
+  return { file: file.replaceAll('\\', '/'), written, noMusts, dropped };
 }
 
 /** The choices nobody picked up yet: what `watch` hands out. */
@@ -325,7 +440,11 @@ export function askInstructions({ project, ask, stories, boardDir }) {
 /** The tickets as GitHub has them now, and the closed ones that still have an open pull request (as on Board). */
 export async function freshTickets(project) {
   if (!project.repo) return { issues: [] };
-  const read = await readRepo(project.repo, project.account);
+  return ticketsIn(project, await readRepo(project.repo, project.account));
+}
+
+/** The same from a reading `readRepo` already gave: only the user's own tickets count (src/writers.mjs). */
+export function ticketsIn(project, read) {
   const writers = writersOf(project, read);
   const { cards } = buildBoard({ repo: project.repo, ...read, writers, sessions: [], reports: {} });
   return { issues: split(read.issues, [], writers).issues, stillWork: cards.filter((c) => c.closedOpenPr).map((c) => c.number) };
@@ -347,11 +466,15 @@ export async function askCommand(command, root, project, words) {
   const brief = command === 'prototype-brief';
   if (!/^[1-9]\d*$/.test(n ?? '') || (brief && ids.length)) throw new Error(`Use: node team.mjs ${command} <project> <n>${brief ? '' : ' [P12 …]'}`);
   if (brief) {
-    const { file, written, noMusts } = await writeBrief(root, project, n);
+    const { file, written, noMusts, dropped } = await writeBrief(root, project, n);
+    if (dropped) return `Choice ${n} was dropped just now: its stories are back and no architect starts on it.`;
     const none = noMusts ? '\nIt has no non-negotiables: none were found under "## Non-negotiables" in an approved brief.' : '';
     return `${written ? 'The brief is written' : 'The brief was there already and is not changed'}: ${file}${none}\nNext: node team.mjs start architect ${project.id} ${briefName(n)}`;
   }
   const ask = await dropAsk(root, project.id, n, ids);
   const left = ask.stories.filter((s) => !ask.free.includes(s));
-  return left.length ? `Given free. Choice ${ask.n} still has ${left.join(', ')}.` : `Choice ${ask.n} is dropped. Its stories can be chosen again.`;
+  const at = 'Is an architect at work on it already?';
+  return left.length
+    ? `Given free. Choice ${ask.n} still has ${left.join(', ')}: the plan goes on for ${left.length === 1 ? 'that story' : 'those'}. ${at} Tell it to leave out ${ask.free.join(', ')}.`
+    : `Choice ${ask.n} is dropped: its stories are back, and no architect starts on it. ${at} Tell it to stop. The stories can be chosen again.`;
 }

@@ -35,6 +35,8 @@ export const ASKS = {
   answer: { button: 'Answer', verb: 'answer', label: 'Your own answer', empty: 'Choose an option, or write your own answer first.' },
   // One click on a measure of the threat model that has no ticket (public/security-view.js).
   ticket: { button: 'Make ticket', verb: 'make a ticket for', label: null, empty: null },
+  // Items of a baseline that are past their date (public/baselines-view.js).
+  check: { button: 'Ask to check again', verb: 'check again', label: null, empty: null },
 };
 /** What can be asked on a tab: an ADR or a decision in the specs is changed or withdrawn, a design rule is changed or deleted. */
 export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'], specs: ['change', 'withdraw'] };
@@ -80,6 +82,12 @@ export function requestsOnDecision(requests, decision) {
 export function requestsOnMeasure(requests, risk, measure) {
   const mine = (requests ?? []).filter((r) => r.kind === 'ticket' && r.risk === risk && r.measure === measure).sort((a, b) => b.n - a.n);
   return { running: mine.find((r) => RUNNING.includes(r.state)) ?? null, closed: mine[0]?.state === 'closed' ? mine[0] : null };
+}
+
+/** Per code of one baseline the latest request to check it again, with its state. */
+export function requestsOnItems(requests, baseline, edition) {
+  const mine = (requests ?? []).filter((r) => r.kind === 'check' && r.baseline === baseline && r.edition === edition).sort((a, b) => a.n - b.n);
+  return new Map(mine.flatMap((r) => r.codes.map((code) => [code, r])));
 }
 
 /** The request that answers an open question of the map, and the one that ended without a merge (the latest one on that question, when it is not running). */

@@ -51,8 +51,17 @@ function stateHtml(release, now) {
   return `<p>${line}</p>`;
 }
 
-function factsHtml({ release, takes, takesNamed }, now) {
+const WHO = { daily: 'the daily moment', you: 'you', lead: 'the lead' };
+/** "Asked at 07:00 by the daily moment", with the moment it stands for when the board was not running then. */
+function askedWords(ask, now) {
+  const late = ask.late ? ` of ${clock(ask.moment)}: the board was not running then` : '';
+  return `Asked ${dayOf(now) === dayOf(ask.at) ? 'at ' : ''}${timeWords(ask.at, now).replace(/^today at /, '')} by ${WHO[ask.by]}${late}`;
+}
+const leadSays = (text) => (text ? ` The lead: “${esc(text)}”` : '');
+
+function factsHtml({ release, takes, takesNamed }, now, asked) {
   const facts = [
+    asked,
     release.began && !release.quiet && `began at ${at(release.began, now)}`,
     release.tookMinutes !== null && `took ${release.tookMinutes ? count(release.tookMinutes, 'minute') : 'less than a minute'}`,
     release.quiet && (takesNamed ? `this project says a release takes at most ${count(takes, 'minute')}` : `the project names no time for a release, so the board counts ${count(takes, 'minute')}`),
@@ -79,6 +88,45 @@ function ticketsHtml(release, along, ticketLink, fold) {
   return `<p>${count(tickets.length, 'ticket')} ${tickets.length === 1 ? one : many}${loose ? `, and ${count(loose, 'pull request')} without a ticket` : ''}.${more}</p>${list(tickets.map((t) => `<li>${ticketLink(t)}</li>`), fold)}`;
 }
 
+/** The tickets an ask wrote down, told as those of a release. Null: there was no earlier release to count from. */
+function askedTicketsHtml(tickets, state, ticketLink, fold) {
+  if (!tickets) return '';
+  return ticketsHtml({ state }, { withLines: [{ tickets }], withoutLines: [], noTicket: [], more: false }, ticketLink, fold);
+}
+
+/** An ask the project said nothing about (yet): asked, not begun, merged without reports, or withdrawn. */
+function askHtml({ record, progress, reports }, { report, notRead, now, ticketLink, fold }) {
+  const { stage } = progress;
+  const who = `${askedWords(record, now)}`;
+  let kind = ['turn', 'Asked'];
+  let text = `${esc(who)}${record.reason ? `: “${esc(record.reason)}”` : ''}.${record.note ? leadSays(record.note) : record.by === 'lead' ? '' : ' The lead picks it up.'}`;
+  let when = reports ? 'Not begun yet' : 'This project does not report how far a release is, so the next thing you see here is that it was merged.';
+  if (stage === 'not-begun') {
+    kind = ['later', 'Asked, not begun'];
+    const since = reports ? '' : ', and no build was merged since';
+    text = `${esc(who)}, ${ago(record.at, now)} ago${since}.${record.note ? leadSays(record.note) : reports ? ' The lead has not said why. Is a session of the lead open?' : ''}`;
+    when = reports ? 'The board has heard nothing from the project yet' : 'This project does not report how far a release is';
+  } else if (stage === 'merged') {
+    kind = ['holds', 'Merged'];
+    const merged = timeWords(progress.row.at, now);
+    text = `${esc(merged[0].toUpperCase() + merged.slice(1))}. Whether it is there, the board does not know: this project does not report that.`;
+    when = who;
+  } else if (stage === 'withdrawn') {
+    kind = ['later', 'Withdrawn'];
+    text = 'The switch was turned off before it began, so the ask was withdrawn.';
+    when = who;
+  }
+  // Not read: that the project said nothing is then not known either.
+  if (report?.error && (stage === 'asked' || stage === 'not-begun')) {
+    kind = ['later', 'Asked'];
+    text = `${esc(who)}.${record.note ? leadSays(record.note) : ''}`;
+    when = 'Whether it has begun, the board does not know';
+  }
+  const tickets = stage === 'withdrawn' ? '' : askedTicketsHtml(record.tickets, stage === 'merged' ? 'done' : 'going', ticketLink, fold);
+  const title = stage === 'merged' || stage === 'withdrawn' ? 'The last release' : 'This release';
+  return cell(title, `${notRead}<p>${markHtml(...kind)}</p><p>${text}</p><p class="muted">${esc(when)}</p>${tickets}`);
+}
+
 /** The first tickets by name, and the rest in a fold, as for what is in no build. */
 function list(lines, { id, open }) {
   const shown = lines.length > FIRST + 1 ? FIRST : lines.length;
@@ -96,15 +144,20 @@ const cell = (title, html) => `<div class="env-cell release"><h3>${title}</h3>${
  * `withReports` put on the environment (`report`, with `along` as for `ticketsHtml`), or null where the project does not
  * report.
  */
-export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releases/release', open: false } }) {
-  if (!report) return '';
-  const { release, readAt, error } = report;
+export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releases/release', open: false }, ask = null }) {
+  // `ask`, where the board asks releases (AB-314): { record, progress, reports }, of `standingOf`.
+  const { release, readAt, error } = report ?? {};
   const notRead = error ? `<p class="notice">${readAt ? `GitHub could not say how the release is now. What stands here was read ${esc(timeWords(readAt, now))}.` : 'How the release went could not be read, so it is not known.'}</p>` : '';
+  if (ask?.record && ['asked', 'not-begun', 'merged', 'withdrawn'].includes(ask.progress.stage)) return askHtml(ask, { report, notRead, now, ticketLink, fold });
+  if (!report) return '';
   if (!release) return cell('The last release', notRead || '<p class="muted">The project has reported no release here yet.</p>');
   const going = (release.state === 'going' || release.state === 'waiting') && !release.quiet;
   const wrote = release.description ? `<p class="muted">The project wrote: “${esc(release.description)}”</p>` : '';
   const log = safeUrl(release.logUrl) ? `<p><a href="${esc(release.logUrl)}" target="_blank" rel="noopener noreferrer">What the project reported<span class="visually-hidden"> (opens in a new window)</span></a></p>` : '';
-  return cell(going ? 'This release' : 'The last release', `${notRead}${stateHtml(release, now)}${wrote}${factsHtml(report, now)}${ticketsHtml(release, report.along, ticketLink, fold)}${log}`);
+  // The release that was asked for is the first one after the ask: any other one was started outside the board.
+  const its = ask && ask.progress.release?.databaseId === release.id ? ask.record : null;
+  const asked = ask && (its ? askedWords(its, now) : 'Not asked by the board');
+  return cell(going ? 'This release' : 'The last release', `${notRead}${stateHtml(release, now)}${its?.note ? `<p>${leadSays(its.note).trim()}</p>` : ''}${wrote}${factsHtml(report, now, asked)}${ticketsHtml(release, report.along, ticketLink, fold)}${log}`);
 }
 
 /** What each environment with a release says now, as a short line by name: the page says a changed one quietly (AB-312). */
@@ -127,4 +180,75 @@ export function buildWordHtml(release, now) {
   if (release.state === 'unknown') return markHtml('later', 'How the release went is not known');
   const [kind, words] = SAYS[release.state];
   return markHtml(kind, `${words}, ${at(release.since, now)}`);
+}
+
+/** The next daily moment in words: today or tomorrow. */
+const momentWords = (next, now) => `${dayOf(next) === dayOf(now) ? 'today' : 'tomorrow'} at ${clock(next)}`;
+
+/** The id of one part of the block "By itself" of an environment. A name can have a space, and an id can't. */
+export const partId = (env, part) => `rs-${encodeURIComponent(env)}-${part}`;
+
+/** Why nothing went at a daily moment, for a card that no longer holds by that reason. */
+const WENT_WHY = {
+  busy: 'a release was asked or going on then',
+  nothing: 'there was nothing new then',
+  fails: 'the tests of the main branch failed then',
+  running: 'the tests of the main branch were not done then',
+  'tests-unknown': 'GitHub could not say then whether the tests pass',
+  'news-unknown': 'what was new could not be read then',
+  stands: 'the release before had not got through then',
+  clock: 'the clock of this computer stood wrong then',
+};
+
+/** Why nothing is asked, or what comes next: the words in the block "By itself", with what came of today’s moment. */
+function holdWords(view, now) {
+  const { hold, moment, stands, again } = view;
+  const words = nowWords(view, now);
+  if (moment?.result !== 'held' || dayOf(now) !== dayOf(moment.moment) || !WENT_WHY[moment.why]) return words;
+  // Some of the words of now name the moment themselves.
+  const named = (moment.why === hold && ['nothing', 'fails', 'tests-unknown', 'news-unknown'].includes(hold))
+    || (moment.why === 'stands' && !hold && !again && stands && stands !== 'quiet');
+  return named ? words : `Nothing went today at ${clock(moment.moment)}, because ${WENT_WHY[moment.why]}. ${words}`.trim();
+}
+
+function nowWords({ hold, at, next, reports, moment, checksUrl, stands, again }, now) {
+  const today = moment && moment.result !== 'asked' && dayOf(now) === dayOf(moment.moment);
+  const went = today && moment.result === 'held' && moment.why === hold ? `Nothing went today at ${clock(moment.moment)}` : null;
+  const then = next ? ` Next try: ${momentWords(next, now)}.` : '';
+  // A moment that is still waited for goes by its time, which can be the day after it.
+  const looks = moment?.result === 'waiting' && now < Date.parse(moment.until) ? ` The board looks again until ${clock(moment.until)}.` : then;
+  if (hold === 'paused') return `On pause: nothing is asked, also not at ${esc(at)}. It goes on at the first daily moment after Play.`;
+  if (hold === 'busy') return `One release at a time. The button comes back when this one is ${reports ? 'done' : 'merged'}.`;
+  if (hold === 'nothing') return `Nothing new since the last release${went ? `, so ${went[0].toLowerCase()}${went.slice(1)}` : ''}.${next ? ` Next: ${momentWords(next, now)}.` : ''}`;
+  if (hold === 'fails') {
+    const link = safeUrl(checksUrl) ? ` <a href="${esc(checksUrl)}" target="_blank" rel="noopener noreferrer">See the tests<span class="visually-hidden"> (opens in a new window)</span></a>` : '';
+    return `${markHtml('open', 'Tests fail')} ${went ? `${went}, because the tests of the main branch fail.` : 'The tests of the main branch fail.'}${looks} The button comes back as soon as they pass.${link}`;
+  }
+  if (hold === 'running') return `${markHtml('later', 'Tests still running')} The tests of the main branch are not done yet.${looks} The button comes back as soon as they pass.`;
+  if (hold === 'tests-unknown') return `${markHtml('later', 'Tests not known')} ${went ? `${went}: GitHub could not say whether the tests pass.` : 'GitHub could not say whether the tests pass.'}${looks} The button comes back as soon as it is known.`;
+  if (hold === 'news-unknown') return `${markHtml('later', 'Not known')} What is new could not be read from GitHub${went ? `, so ${went[0].toLowerCase()}${went.slice(1)}` : ''}.${looks} The button comes back as soon as it is known.`;
+  if (again) return reports ? 'This one has not begun, so you can ask again.' : 'Nothing more is asked by itself until this one is merged. You can ask again.';
+  if (stands === 'quiet') return `${markHtml('later', 'Stands still')} The board waits for word from the project. “Release now” asks again.`;
+  if (stands) {
+    const because = today && moment.why === 'stands' ? `Nothing went today at ${clock(moment.moment)}, because the last release ${stands === 'failed' ? 'failed' : 'ended in a way that is not known'}. It waits for your click on “Release now”, or for a release that is done.` : 'No daily moment until you click “Release now” or a release is done.';
+    return `${markHtml('later', 'Stands still')} ${because}`;
+  }
+  return next ? `Next: ${momentWords(next, now)}, with what is new by then.` : '';
+}
+
+/**
+ * What the block "By itself" says under a switch that is on, with the quiet button "Release now" (AB-314). `view` is
+ * { hold, at, next, reports, checks, checksUrl, moment, stands, again, notice }: `hold` is what `holdOf` says for your
+ * click, `moment` what came of the last daily moment, `notice` why the file of asks can't be read. The server decides
+ * again at the click.
+ */
+export function releaseNowHtml(name, view, { now, busy = false }) {
+  const id = partId(name, 'why');
+  const words = view.notice ? '' : holdWords(view, now);
+  const why = view.notice ? `<p class="notice" id="${esc(id)}" role="alert">${esc(view.notice)}</p>` : words ? `<p id="${esc(id)}">${words}</p>` : '';
+  const none = view.checks === 'none' ? '<p class="muted">GitHub runs no tests on the main branch. The project’s own checks decide.</p>' : '';
+  const held = Boolean(view.notice || view.hold);
+  const skipped = view.moment?.why === 'no-record' && now - Date.parse(view.moment.moment) < 86_400_000 ? `<p class="muted">The board has no record of the daily moment of ${esc(timeWords(view.moment.moment, now))}, so it asked nothing then.</p>` : '';
+  const attrs = `${held || busy ? ' disabled' : ''}${held && why ? ` aria-describedby="${esc(id)}"` : ''}`;
+  return `${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(partId(name, 'release'))}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
 }

@@ -58,7 +58,7 @@ node team.mjs play-taken <project> [time of the Play]   the lead sent every agen
 node team.mjs priority-told <project> <epic|none>         the lead heard which epic has priority now
 node team.mjs turn [--light] <project> <ticket> -- <command>   runs a test command when it is its turn (team/pause.md)
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard]
-node team.mjs start <architect|designer> <project> request <number>
+node team.mjs start <architect|designer|security> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
 node team.mjs start coder <project> <ticket> <ticket> [...]   one coder builds a bundle
 node team.mjs check-report <project> <PR number> [security] [--in <folder of the reviewer>]
@@ -373,7 +373,7 @@ async function main() {
     const mapJob = role === 'architect' && ref?.toLowerCase() === 'map';
     const contextJob = role === 'architect' && ref?.toLowerCase() === 'context';
     const request = forRequest ? (await readRequests(here, project.id)).find((r) => r.n === Number(requestN)) ?? null : null;
-    if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
+    if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer|security> <project> request <number>`);
     const threatModel = role === 'security' && ref?.toLowerCase() === 'threat-model';
     const baselines = role === 'security' && ref?.toLowerCase() === 'baselines';
     const securityJob = threatModel || baselines;

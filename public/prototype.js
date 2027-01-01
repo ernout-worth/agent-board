@@ -3,10 +3,11 @@
 import { esc } from './markdown.js';
 import { markHtml, partTagHtml } from './marks.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, WHOLE } from './parts.js';
+import { askedHtml, askHtml, notAskedHtml, stripHtml } from './prototype-pick.js';
 import { screenHeadHtml } from './screen-head.js';
 import { ago, href, refTo, sayHtml } from './shared.js';
 
-/** Which stories are asked for, per project, as long as the page is: 'all', 'todo', 'board' or 'built'. */
+/** Which stories are asked for, per project, as long as the page is: 'all', 'todo', 'plan', 'board' or 'built'. */
 export const storyShown = new Map();
 
 /** With more stories than this every epic starts closed. */
@@ -14,10 +15,11 @@ export const OPEN_UP_TO = 60;
 
 const STATES = {
   todo: { kind: 'later', name: 'Not brought over', bar: 'b-todo' },
+  plan: { kind: 'making', name: 'In a plan', bar: 'b-todo' },
   board: { kind: 'making', name: 'On the board', bar: 'b-busy' },
   built: { kind: 'holds', name: 'Built', bar: 'b-done' },
 };
-const SHOWS = [['all', 'All'], ['todo', 'Not brought over'], ['board', 'On the board'], ['built', 'Built']];
+const SHOWS = [['all', 'All'], ['todo', 'Not brought over'], ['plan', 'In a plan'], ['board', 'On the board'], ['built', 'Built']];
 
 const stateMark = (state) => (Object.hasOwn(STATES, state) ? markHtml(STATES[state].kind, STATES[state].name) : markHtml('later', 'Not known'));
 const notice = (head, html) => `<p class="notice" role="alert"><strong>${head}</strong> ${html}</p>`;
@@ -26,8 +28,13 @@ const day = (at) => {
   return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 };
 const inState = (list, state) => list.filter((s) => s.state === state).length;
+const shortDay = (at) => {
+  const t = Date.parse(at);
+  return t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+};
+// In the bar a story in a plan is still one that is not brought over.
 const barHtml = (list) => `<span class="pt-bar" aria-hidden="true">${['built', 'board', 'todo'].map((s) => {
-  const n = inState(list, s);
+  const n = inState(list, s) + (s === 'todo' ? inState(list, 'plan') : 0);
   return n ? `<i class="${STATES[s].bar}" style="flex:${n}"></i>` : '';
 }).join('')}</span>`;
 
@@ -41,6 +48,7 @@ export function farOf(view) {
   if (!view.epics) return view.note ? { why: view.note } : unwritten;
   // A broken file of stories is named before GitHub: that one you can have repaired.
   if (view.unread) return { why: view.note ?? 'The board could not read GitHub' };
+  if (!view.total && view.leftOut) return { none: ['Every story is left out', 'So there is nothing to count'] };
   if (!view.total) return view.gone.length ? { none: ['No story is in the prototype any more', 'So there is nothing to count'] } : unwritten;
   const share = Math.floor((view.built * 100) / view.total);
   return {
@@ -68,6 +76,7 @@ export function prototypeLineHtml(d, { above = false } = {}) {
   else {
     body = `${barHtml(view.epics.flatMap((e) => e.stories))}<span>${far.percent}, ${far.count}</span>${view.note ? under('The newest version of the stories can’t be read') : ''}${far.older ? under(far.older) : ''}`;
   }
+  if (view.leftOut) body += under(`${view.leftOut} left out`);
   // Grey: a prototype changes often, and nothing waits for the user.
   if (changed(view)) body += under('The prototype changed since the stories were written');
   const rule = above ? ';padding-bottom:1rem;border-bottom:1px solid var(--line)' : '';
@@ -95,64 +104,122 @@ function productHtml(d, s) {
     s.seen ? `<p>The architect saw it in the product: ${esc(s.seen)}</p>` : '',
     s.state === 'built' && !s.seen && !s.tickets.length ? '<p>The architect saw it in the product, and didn’t say where.</p>' : '',
   ].join('');
+  // A plan changes nothing in what the product has already.
+  if (s.state === 'plan') return `${lines}<p>${lines ? 'You' : 'Nothing yet. You'} asked for a plan${shortDay(s.plan.at) ? ` on ${shortDay(s.plan.at)}` : ''}, and the architect is writing it.</p>`;
   return lines || '<p class="muted">Nothing yet.</p>';
 }
 
-function storyHtml(d, s, folds, gone = false, marked = []) {
+/** The tick box of a story that can go in a plan, or an empty place so the titles stay under each other. */
+const tickHtml = (s, ticks) => (ticks && s.state === 'todo'
+  ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-${esc(s.id)}" data-pt-tick="${esc(s.id)}" aria-label="${esc(`${s.id} ${s.title}`)}"${ticks.has(s.id) ? ' checked' : ''}></label>`
+  : '<span></span>');
+
+/** Why a "Leave out" or "Bring back" was refused, where you clicked: the keyboard can go to it. */
+const failedHtml = (failed) => `<p id="pt-failed" tabindex="-1" role="alert"><strong>${failed.back ? 'Not brought back.' : 'Not left out.'}</strong> ${esc(failed.text)}</p>`;
+
+/** "Leave out", in an open story that is not brought over and where nothing is on the way. */
+const leaveHtml = (s, pick) => `<div class="wide"><h4>Not for your product?</h4><p><button type="button" class="quiet" id="pt-leave-${esc(s.id)}" data-pt-leave="${esc(s.id)}"${pick.busy ? ' disabled' : ''}>Leave out</button></p><p class="muted">It then no longer counts. You can bring it back.</p>${pick.failed?.id === s.id ? failedHtml(pick.failed) : ''}</div>`;
+
+/** `pick`: what the user chose on the page, or null where nothing can be chosen (a story that is gone, no GitHub). */
+function storyHtml(d, s, folds, gone = false, marked = [], pick = null, failed = null) {
+  const leaves = pick && !gone && s.state === 'todo';
+  // The story moved on, so the button is gone: the reason stays with the story.
+  const why = !leaves && failed?.id === s.id ? `<div class="wide">${failedHtml(failed)}</div>` : '';
   const id = `prototype/${s.id}`;
   const went = [s.since && day(s.since) ? `The architect no longer found it on ${day(s.since)}` : '', s.state === 'built' ? 'The product still does it' : ''].filter(Boolean).join('. ');
-  const sub = gone ? went : s.state === 'todo' && s.missing ? 'The product has a piece of this already' : '';
-  const keys = s.tickets.map((t) => t.key ?? `#${t.number}`).join(', ');
+  const sub = gone ? went : (s.state === 'todo' || s.state === 'plan') && s.missing ? 'The product has a piece of this already' : '';
+  const keys = s.state === 'plan' ? shortDay(s.plan.at) : s.tickets.map((t) => t.key ?? `#${t.number}`).join(', ');
   const files = s.files.length ? `<details><summary>${s.files.length === 1 ? '1 file' : `${s.files.length} files`}</summary><ul class="plain">${s.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>` : '';
-  return `<li class="pt-story"><details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">
+  return `<li class="pt-story">${gone ? '<span></span>' : tickHtml(s, pick?.ticks)}<details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">
     <div><h3>What the prototype does</h3><ul>${s.does.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>
-    <div><h3>Where you find it in the prototype</h3><p class="path">${esc(s.where)}</p>${files}<h4>In the product</h4>${productHtml(d, s)}${s.part ? `<p><span class="muted">Part</span> ${partTagHtml(s.part)}</p>` : ''}</div>
+    <div><h3>Where you find it in the prototype</h3><p class="path">${esc(s.where)}</p>${files}<h4>In the product</h4>${productHtml(d, s)}${s.part ? `<p><span class="muted">Part</span> ${partTagHtml(s.part)}</p>` : ''}</div>${leaves ? leaveHtml(s, pick) : ''}${why}
   </div></details></li>`;
 }
 
-const storiesList = (d, list, folds, gone, marked) => `<ul class="pt-stories">${list.map((s) => storyHtml(d, s, folds, gone, marked)).join('')}</ul>`;
+const storiesList = (d, list, folds, gone, marked, pick, more = '', failed = null) => `<ul class="pt-stories">${list.map((s) => storyHtml(d, s, folds, gone, marked, pick, failed)).join('')}${more}</ul>`;
+
+/** The folded group of the stories of an epic that the user left out. */
+function leftHtml(epic, list, folds, pick) {
+  if (!list.length) return '';
+  const id = `prototype/out:${epic.name}`;
+  const today = new Date().toDateString();
+  const when = (at) => (new Date(at).toDateString() === today ? 'today' : shortDay(at) ? `on ${shortDay(at)}` : '');
+  const rows = list.map((s) => `<li><span class="ref">${esc(s.id)}</span><span>${esc(s.title)} <span class="muted">· you left it out ${when(s.at)}</span>${pick?.failed?.id === s.id ? `<span id="pt-failed" tabindex="-1" role="alert"><strong>Not brought back.</strong> ${esc(pick.failed.text)}</span>` : ''}</span><button type="button" class="quiet" id="pt-back-${esc(s.id)}" data-pt-back="${esc(s.id)}" aria-label="${esc(`Bring back ${s.id} ${s.title}`)}"${pick?.busy ? ' disabled' : ''}>Bring back</button></li>`).join('');
+  return `<li class="pt-left"><details class="pt-out" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>Left out ${list.length} · ${list.length === 1 ? 'it doesn’t' : 'they don’t'} count</summary><ul>${rows}</ul></details></li>`;
+}
 
 /** An epic with the stories that are asked for. With a filter on, it is open and that is not remembered. */
-function epicHtml(d, epic, list, { folds, filtered, open, marked }) {
+function epicHtml(d, epic, list, { folds, filtered, open, marked, pick, rows, left, at }) {
   const id = `prototype/epic:${epic.name}`;
   const fold = filtered ? 'data-filter-fold' : 'data-fold-id';
   const busy = inState(epic.stories, 'board');
-  const far = epic.built === null ? '<span class="muted">How far: not known</span>' : `${barHtml(epic.stories)}<span class="muted">${epic.built} of ${epic.total} built${busy ? `, ${busy} on the board` : ''}</span>`;
-  return `<section class="pt-epic"><details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked)}</section>`;
+  const planned = inState(epic.stories, 'plan');
+  let far = '<span class="muted">How far: not known</span>';
+  if (epic.built !== null) far = !epic.total && left.length ? '<span class="muted">All left out: nothing to count</span>' : `${barHtml(epic.stories)}<span class="muted">${epic.built} of ${epic.total} built${busy ? `, ${busy} on the board` : ''}${planned ? `, ${planned} in a plan` : ''}</span>`;
+  // One tick for all that can go in a plan, of the stories that are shown.
+  const free = pick ? list.filter((s) => s.state === 'todo').map((s) => s.id) : [];
+  const ticked = free.filter((s) => pick.ticks.has(s)).length;
+  const tick = free.length
+    ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-epic-${at}" data-pt-tick-epic="${esc(free.join(' '))}" aria-label="${esc(`All ${free.length === 1 ? '1 story' : `${free.length} stories`} of ${epic.name} that ${free.length === 1 ? 'is' : 'are'} not brought over`)}"${ticked === free.length ? ' checked' : ''}${ticked && ticked < free.length ? ' data-some class="some"' : ''}></label>`
+    : '<span></span>';
+  return `<section class="pt-epic">${tick}<details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked, pick, leftHtml(epic, left, folds, rows), rows?.failed)}</section>`;
 }
 
+/** The strip under the stories, the question in its place, or what was said after it. */
+function chosenHtml(d, view, pick) {
+  const ticked = view.epics.flatMap((e) => e.stories.filter((s) => s.state === 'todo' && pick.ticks.has(s.id)).map((s) => ({ id: s.id, title: s.title, epic: e.name })));
+  // A tick on a story that got a ticket or was left out meanwhile is not seen any more, and would keep the page from reloading.
+  for (const id of pick.ticks) if (!ticked.some((s) => s.id === id)) pick.ticks.delete(id);
+  if (pick.asked) return askedHtml(pick.asked, href({ project: d.id, view: 'board' }));
+  const refused = pick.refused ? notAskedHtml(pick.refused.reason, { ticked: ticked.length, dropped: ticked.length < pick.refused.had }) : '';
+  if (pick.asking && ticked.length) return `${refused}${askHtml(ticked, { paused: Boolean(d.pause?.paused), busy: pick.busy })}`;
+  return `${refused}${stripHtml(ticked)}`;
+}
+
+/** That the stories of a plan that stopped are back. Grey: nothing waits for the user. */
+const backHtml = (back = []) => back.map((b) => `<p class="muted">No plan is made for ${esc(both(b.ids))}: ${b.ids.length === 1 ? 'it is' : 'they are'} back since ${shortDay(b.at)}. You can choose ${b.ids.length === 1 ? 'it' : 'them'} again.</p>`).join('');
+
 /** The count, the filters and the epics. `shownPart` is the choice of the filter Part, `show` the state that is asked for. */
-function mainHtml(d, view, { folds, part, show }) {
+function mainHtml(d, view, { folds, part, show, pick }) {
   // Without the folder there is no card to jump to.
   const jump = view.there ? '<button type="button" class="quiet pt-jump" data-pt-jump>How you open it</button>' : '';
   const about = mapWithModules(d.map?.text);
   const on = about ? choiceFor(part, about.modules) : '';
   const partsOfStory = (s) => ({ parts: s.part && s.part !== WHOLE ? [s.part] : [], whole: s.part === WHOLE, unknown: [] });
   const ofPart = (s) => !on || inChoice(partsOfStory(s), on, about.modules);
-  const asked = !view.unread && Object.hasOwn(STATES, show) ? show : 'all';
   const all = view.epics.flatMap((e) => e.stories);
+  const planned = inState(all, 'plan');
+  // "In a plan" is there as long as there are such stories, also as a filter.
+  const asked = !view.unread && Object.hasOwn(STATES, show) && (show !== 'plan' || planned) ? show : 'all';
+  // Without the tickets nobody knows what can be chosen.
+  const can = view.unread ? null : pick;
 
   const far = farOf(view);
   const number = far.percent ? `<span class="num">${far.percent}</span><strong>${far.count}</strong>` : `<strong>${far.none?.[0]}</strong>`;
-  const total = view.unread ? '' : `<section class="pt-total"><div class="pt-far">${number}<span class="muted">${inState(all, 'board')} on the board, ${inState(all, 'todo')} not brought over</span>${jump}</div>${barHtml(all)}${far.older ? `<p class="muted">${far.older}.</p>` : ''}</section>`;
+  const total = view.unread ? '' : `<section class="pt-total"><div class="pt-far">${number}<span class="muted">${inState(all, 'board')} on the board, ${planned ? `${planned} in a plan, ` : ''}${inState(all, 'todo')} not brought over${view.leftOut ? `, ${view.leftOut} left out` : ''}</span>${jump}</div>${barHtml(all)}${far.older ? `<p class="muted">${far.older}.</p>` : ''}</section>`;
 
   const inPart = all.filter(ofPart);
-  const buttons = view.unread ? '' : `<div class="seg" role="group" aria-label="Which stories">${SHOWS.map(([id, name]) => `<button type="button" id="story-show-${id}" data-story-show="${id}" aria-pressed="${id === asked}">${name} <span class="count">${id === 'all' ? inPart.length : inState(inPart, id)}</span></button>`).join('')}</div>`;
+  const buttons = view.unread ? '' : `<div class="seg" role="group" aria-label="Which stories">${SHOWS.filter(([id]) => id !== 'plan' || planned).map(([id, name]) => `<button type="button" id="story-show-${id}" data-story-show="${id}" aria-pressed="${id === asked}">${name} <span class="count">${id === 'all' ? inPart.length : inState(inPart, id)}</span></button>`).join('')}</div>`;
   const select = about ? partFilterHtml([...all, ...view.gone].map(partsOfStory), about.modules, on) : '';
 
   const keeps = (s) => ofPart(s) && (asked === 'all' || s.state === asked);
   const filtered = Boolean(on) || asked !== 'all';
-  const epics = view.epics.map((e) => {
+  const epics = view.epics.map((e, at) => {
     const list = e.stories.filter(keeps);
+    const left = asked === 'all' ? (e.leftOut ?? []).filter(ofPart) : [];
     // An epic whose stories are all gone has nothing left to show: they stand under "No longer in the prototype".
-    return !list.length && (filtered || !e.total) ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO, marked: view.change?.stories });
+    return !list.length && !left.length && (filtered || !e.total) ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO, marked: view.change?.stories, pick: can, rows: pick, left, at });
   }).join('');
   const none = filtered && !epics ? `<p class="muted">No story is like this. <button type="button" class="quiet" data-story-show="all" data-part-show="" data-then="${view.unread ? 'part-filter' : 'story-show-all'}">Show all stories</button></p>` : '';
 
   const gone = view.gone.filter(keeps);
   const rest = gone.length ? `<details class="pt-rest" data-fold-id="prototype/gone"${folds['prototype/gone'] ? ' open' : ''}><summary><strong>No longer in the prototype</strong> <span class="count">${gone.length}</span> <span class="muted">· they don’t count</span></summary>${storiesList(d, gone, folds, true)}</details>` : '';
 
-  return `${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}`;
+    // A filter, or the state the story has now, can keep it off the page: then the reason stands under the list.
+  const f = pick?.failed;
+  const unseen = f && !`${epics}`.includes('id="pt-failed"') ? `<div class="not-read" id="pt-failed" tabindex="-1" role="alert"><p><strong>${esc(f.id)} was not ${f.back ? 'brought back' : 'left out'}.</strong> ${esc(f.text)}</p></div>` : '';
+
+  return `${backHtml(view.back)}${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}${unseen}${can ? chosenHtml(d, view, can) : ''}`;
 }
 
 const COUNTS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
@@ -228,8 +295,8 @@ function aboutHtml(view) {
   return `<section class="pt-card"><h2>These stories</h2><p class="small">The architect wrote them on ${esc(day(view.createdAt))}${from}.${view.note && view.version ? ` This is version ${esc(view.version)}.` : ''}</p>${fitHtml(view)}${view.unseen ? `<p class="small"><strong>What the architect couldn’t see:</strong> ${esc(view.unseen)}</p>` : ''}<p class="muted small">Is a story wrong? Tell the lead its number. The architect corrects it.</p></section>`;
 }
 
-/** `folds`: what was open before, as `foldsOf` gives it. `part`: the chosen part. `show`: the chosen state. */
-export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all' } = {}) {
+/** `folds`: what was open before, as `foldsOf` gives it. `part`: the chosen part. `show`: the chosen state. `pick`: `pickOf` of prototype-act.js. */
+export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all', pick = null } = {}) {
   const page = (inner) => `<div class="proto">${screenHeadHtml('prototype', d)}${HOW}${inner}</div>`;
   const view = d.prototypeView;
   if (!view) return page('<p class="muted">Reading the stories…</p>');
@@ -243,5 +310,5 @@ export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all' } = {}
   }
   const broken = view.note ? notice('The newest version of the stories can’t be read.', `${esc(view.note)} Tell the lead; the architect repairs it.`) : '';
   const unread = view.unread ? notice('The board could not read GitHub.', 'So it doesn’t know which stories are built, and gives no number. You can read the stories.') : '';
-  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${changeHtml(view, folds)}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
+  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${changeHtml(view, folds)}${mainHtml(d, view, { folds, part, show, pick })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
 }
