@@ -1,9 +1,10 @@
 // The stories of a prototype the user chose to have built: data/<project>/prototype/asks/<n>.json, on this computer only.
 // { n, kind: "build", stories, version, commit, at, status: "new" | "taken" | "dropped", free }: `free` has the stories
-// that were given free again. A choice is the user's go for one thing only, a plan for these stories.
+// that were given free again. A choice is the user's go for one thing only, a plan for these stories. With all of them
+// given free the plan stops: the choice is dropped (`droppedAt`) and its brief is no longer one for the board.
 // Here the user also leaves a story out and brings it back (prototype-decisions.mjs keeps that).
 // The titles and lines of a story are text of someone else: they are only ever written as quoted text.
-import { link, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
@@ -225,13 +226,13 @@ const saveAsk = (root, id, ask) => saveJson(join(asksDir(root, id), `${ask.n}.js
 const changeAsk = (root, id, n, change) => withLock(join(asksDir(root, id), `${n}.lock`), `Choice ${n}`, async () => change(await findAsk(root, id, n)));
 
 /** Gives stories of a choice free, without `ids` all of them. With none left the choice is dropped. */
-export async function dropAsk(root, id, n, ids = []) {
+export async function dropAsk(root, id, n, ids = [], { now = new Date() } = {}) {
   // Looked up first, so a number without a choice is refused and gets no lock.
   const { n: number } = await findAsk(root, id, n);
-  return changeAsk(root, id, number, (ask) => freeStories(root, id, ask, ids));
+  return changeAsk(root, id, number, (ask) => freeStories(root, id, ask, ids, now));
 }
 
-async function freeStories(root, id, ask, ids) {
+async function freeStories(root, id, ask, ids, now) {
   if (ask.status === 'dropped') throw new Refused(`Choice ${ask.n} was dropped already.`);
   const asked = ids.length ? [...new Set(ids.map((s) => String(s).toUpperCase()))] : ask.stories.filter((s) => !ask.free.includes(s));
   for (const s of asked) {
@@ -239,9 +240,44 @@ async function freeStories(root, id, ask, ids) {
     if (ask.free.includes(s)) throw new Refused(`Story ${s} was given free already.`);
   }
   const free = [...ask.free, ...asked];
-  const changed = { ...ask, free, status: ask.stories.every((s) => free.includes(s)) ? 'dropped' : ask.status };
+  const dropped = ask.stories.every((s) => free.includes(s));
+  const changed = { ...ask, free, ...(dropped && { status: 'dropped', droppedAt: now.toISOString() }) };
+  // The brief first: when saving the choice then fails, the same command does both again.
+  await tellBrief(root, id, changed);
   await saveAsk(root, id, changed);
   return changed;
+}
+
+const FREED = '## Given free';
+
+/**
+ * Writes in the brief of a choice which stories were given free, so a plan goes on for the others only. With none left
+ * the brief gets "Status: dropped", and then the board has no brief and no architect starts on it (`readBriefs`). A brief
+ * with an epic stays as it is: its tickets are there. No brief yet: nothing to do, `writeBrief` leaves the stories out.
+ */
+async function tellBrief(root, id, ask) {
+  if (!ask.free.length) return;
+  const file = join(briefsDir(root, id), `${briefName(ask.n)}.md`);
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return;
+    throw e;
+  }
+  if (/^Epic:[ \t]*#?\d/im.test(text)) return;
+  // Only a story that the brief names: one that was free before it was written is not in it.
+  const lines = ask.free.filter((s) => text.includes(`### Story ${s}\n`)).map((s) => `- Story ${s} was given free: leave it out of the plan, also where this brief names it.`);
+  let told = lines.length ? `${text.split(`\n${FREED}\n`)[0].trimEnd()}\n\n${FREED}\n${lines.join('\n')}\n` : text;
+  if (ask.status === 'dropped') told = told.replace(/^Status:.*$/im, 'Status: dropped');
+  if (told === text) return;
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(tmp, told);
+    await rename(tmp, file);
+  } finally {
+    await rm(tmp, { force: true });
+  }
 }
 
 /** Text of a story as one piece of quoted code: on one line, so it is never a heading, a "Status:" line, a link or a comment. */
@@ -370,10 +406,13 @@ export async function writeBrief(root, project, n, { stories = (v) => readVersio
     noMusts = written && !musts.length;
   }
   // The choice as it is now: stories may have been given free meanwhile.
+  let dropped = false;
   await changeAsk(root, project.id, ask.n, async (now) => {
+    await tellBrief(root, project.id, now);
+    dropped = now.status === 'dropped';
     if (now.status === 'new') await saveAsk(root, project.id, { ...now, status: 'taken' });
   });
-  return { file: file.replaceAll('\\', '/'), written, noMusts };
+  return { file: file.replaceAll('\\', '/'), written, noMusts, dropped };
 }
 
 /** The choices nobody picked up yet: what `watch` hands out. */
@@ -424,11 +463,15 @@ export async function askCommand(command, root, project, words) {
   const brief = command === 'prototype-brief';
   if (!/^[1-9]\d*$/.test(n ?? '') || (brief && ids.length)) throw new Error(`Use: node team.mjs ${command} <project> <n>${brief ? '' : ' [P12 …]'}`);
   if (brief) {
-    const { file, written, noMusts } = await writeBrief(root, project, n);
+    const { file, written, noMusts, dropped } = await writeBrief(root, project, n);
+    if (dropped) return `Choice ${n} was dropped just now: its stories are back and no architect starts on it.`;
     const none = noMusts ? '\nIt has no non-negotiables: none were found under "## Non-negotiables" in an approved brief.' : '';
     return `${written ? 'The brief is written' : 'The brief was there already and is not changed'}: ${file}${none}\nNext: node team.mjs start architect ${project.id} ${briefName(n)}`;
   }
   const ask = await dropAsk(root, project.id, n, ids);
   const left = ask.stories.filter((s) => !ask.free.includes(s));
-  return left.length ? `Given free. Choice ${ask.n} still has ${left.join(', ')}.` : `Choice ${ask.n} is dropped. Its stories can be chosen again.`;
+  const at = 'Is an architect at work on it already?';
+  return left.length
+    ? `Given free. Choice ${ask.n} still has ${left.join(', ')}: the plan goes on for ${left.length === 1 ? 'that story' : 'those'}. ${at} Tell it to leave out ${ask.free.join(', ')}.`
+    : `Choice ${ask.n} is dropped: its stories are back, and no architect starts on it. ${at} Tell it to stop. The stories can be chosen again.`;
 }

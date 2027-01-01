@@ -7,7 +7,7 @@ import { after, test } from 'node:test';
 import './no-github.mjs';
 import { askedHtml, askHtml, notAskedHtml, stripHtml } from '../public/prototype-pick.js';
 import { bringBack, dropAsk, leaveOut, makeAsk, readAsks } from '../src/prototype-asks.mjs';
-import { decisionsFile, readDecisions, withoutLeftOut } from '../src/prototype-decisions.mjs';
+import { decisionsFile, readDecisions, withoutLeftOut, withChoices } from '../src/prototype-decisions.mjs';
 import { prototypeView, storiesDir } from '../src/prototype.mjs';
 import { Refused } from '../src/requests.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -168,4 +168,27 @@ test('after the yes it says where the plan stands, after a no why and what is st
   assert.match(notAskedHtml('Story P13 is on the board already.', { ticked: 4, dropped: true }), /No plan was asked\.<\/strong> Story P13 is on the board already\.<\/p><p>The other 4 stories are still ticked\./);
   assert.match(notAskedHtml('It could not be saved.', { ticked: 1 }), /Your 1 story is still ticked\./);
   assert.doesNotMatch(notAskedHtml('It could not be saved.'), /ticked/);
+});
+
+test('the view gets "in a plan" for a story that waits in a choice, and only for that', () => {
+  const s = (id, state = 'todo') => ({ id, state });
+  const epics = [{ name: 'Orders', stories: [s('P1'), s('P2'), s('P3', 'board'), s('P4')], built: 0, total: 4 }];
+  const asks = [
+    { n: 1, status: 'taken', at: 'a', stories: ['P1', 'P2', 'P3'], free: ['P2'] },
+    { n: 2, status: 'dropped', at: 'b', droppedAt: '2026-03-01T00:00:00Z', stories: ['P4'], free: ['P4'] },
+  ];
+  const done = withChoices({ epics }, { asks, now: Date.parse('2026-03-02T00:00:00Z') });
+  assert.deepEqual(done.epics[0].stories.map((x) => [x.id, x.state, x.plan?.n]), [['P1', 'plan', 1], ['P2', 'todo', undefined], ['P3', 'board', undefined], ['P4', 'todo', undefined]]);
+  assert.deepEqual(done.back, [{ ids: ['P4'], at: '2026-03-01T00:00:00Z' }]);
+});
+
+test('that stories are back is said for a week, and not for one that is chosen again or left out', () => {
+  const epics = [{ name: 'Orders', stories: [{ id: 'P1', state: 'todo' }, { id: 'P2', state: 'todo' }], built: 0, total: 2 }];
+  const dropped = { n: 1, status: 'dropped', droppedAt: '2026-03-01T00:00:00Z', stories: ['P1', 'P2'], free: ['P1', 'P2'] };
+  const at = (now, more = {}) => withChoices({ epics }, { asks: [dropped], now: Date.parse(now), ...more });
+  assert.deepEqual(at('2026-03-07T00:00:00Z').back.map((b) => b.ids), [['P1', 'P2']]);
+  assert.deepEqual(at('2026-03-09T00:00:00Z').back, []);
+  assert.deepEqual(at('2026-03-02T00:00:00Z', { leftOut: { P2: 'x' } }).back.map((b) => b.ids), [['P1']]);
+  assert.deepEqual(at('2026-03-02T00:00:00Z', { asks: [dropped, { n: 2, status: 'new', at: 'c', stories: ['P1', 'P2'], free: [] }] }).back, []);
+  assert.equal(withChoices({ note: 'x' }).note, 'x');
 });

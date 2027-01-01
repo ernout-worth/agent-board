@@ -32,7 +32,7 @@ export function askHtml(ticked, { paused = false, busy = false } = {}) {
 }
 
 /** After the yes. `board` is the address of the tab Board. */
-export const askedHtml = (n, board) => `<div class="pt-said" role="status"><p><strong>Asked. The architect writes a plan for ${stories(n)}.</strong></p><p>When it is ready, the lead asks for your yes in the chat. Until then it stands on <a href="${esc(board)}">Board, under Brief</a>.</p><p class="muted">Changed your mind? Tell the lead which stories to take out.</p></div>`;
+export const askedHtml = (n, board) => `<div class="pt-said" id="pt-said" tabindex="-1" role="status"><p><strong>Asked. The architect writes a plan for ${stories(n)}.</strong></p><p>When it is ready, the lead asks for your yes in the chat. Until then it stands on <a href="${esc(board)}">Board, under Brief</a>.</p><p class="muted">Changed your mind? Tell the lead which stories to take out.</p></div>`;
 
 /**
  * When no plan was asked: the reason as the board gave it, and what is still ticked. `dropped`: a story left the ticks

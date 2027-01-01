@@ -1,5 +1,20 @@
-/* The tab Prototype: the strip under the stories, the question in its place and what is said after the yes. The strip
-   stays at the foot of the window while the list goes on. */
+/* The tab Prototype: the tick boxes, the stories that are left out, the strip under the stories, the question in its
+   place and what is said after the yes. The strip stays at the foot of the window while the list goes on. */
+.pt-epic { grid-template-columns: 2.4rem minmax(0, 1fr) 13rem; }
+.pt-epic > details > summary { padding-left: 1.6rem; }
+.pt-epic > details > summary::before { left: .4rem; }
+.pt-epic > .pt-stories { grid-column: 1 / -1; }
+.pt-story { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); }
+.pt-story > details { grid-column: 2; }
+.pt-story > details > summary { padding-left: .2rem; }
+.pt-tick { display: grid; place-items: start center; padding: .68rem 0 0 .5rem; min-height: 2.4rem; cursor: pointer; }
+.pt-epic > .pt-tick { padding-top: .95rem; }
+.pt-tick input { margin: 0; width: 1.15rem; height: 1.15rem; accent-color: var(--button); cursor: pointer; }
+.pt-left { border-top: 1px solid var(--line); }
+.pt-out > summary { cursor: pointer; padding: .55rem 1.05rem .55rem 2.6rem; color: var(--soft); font-size: .93rem; }
+.pt-out ul { list-style: none; padding: 0 1.05rem .5rem 2.6rem; display: grid; gap: .4rem; }
+.pt-out li { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: baseline; }
+.pt-out li > span:nth-child(2) { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .pt-go, .pt-ask, .pt-said { background: var(--paper); border-radius: 12px; }
 .pt-go { position: sticky; bottom: .5rem; z-index: 2; border: 1px solid var(--edge); padding: .65rem 1.05rem; display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
 .pt-go > p { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
@@ -13,5 +28,7 @@
 .pt-said { box-shadow: inset 5px 0 0 var(--edge); padding: .75rem 1.1rem .8rem 1.3rem; display: grid; gap: .2rem; justify-items: start; }
 @media (max-width: 60rem) {
   .pt-two { grid-template-columns: minmax(0, 1fr); }
+  .pt-epic { grid-template-columns: 2.4rem minmax(0, 1fr); }
+  .pt-epic > .far { grid-column: 2; padding-left: 1.6rem; }
   .pt-go button, .pt-ask .actions button { width: 100%; white-space: normal; }
 }

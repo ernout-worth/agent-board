@@ -513,13 +513,16 @@ export async function readReports(dir) {
 /** data/<project>/briefs/<slug>.md -> [{ slug, name, status, epic, body, path, dir, files, updatedAt }] */
 export async function readBriefs(dir) {
   const names = (await readdir(dir).catch(() => [])).filter((n) => n.endsWith('.md'));
-  return Promise.all(
+  const briefs = await Promise.all(
     names.map(async (file) => {
       const path = join(dir, file);
       const dirOfFiles = path.slice(0, -3);
       const [text, { mtime }, files] = await Promise.all([readFile(path, 'utf8'), stat(path), listFiles(dirOfFiles)]);
       const slug = file.slice(0, -3).toLowerCase();
+      // The brief of a choice of which all stories were given free (src/prototype-asks.mjs): the plan stopped.
+      if (/^from-prototype-\d+$/.test(slug) && /^Status:[ \t]*dropped\b/im.test(text)) return null;
       return { slug, ...parseBrief(text, slug), path: path.replaceAll('\\', '/'), dir: dirOfFiles.replaceAll('\\', '/'), files, updatedAt: mtime.toISOString() };
     }),
   );
+  return briefs.filter(Boolean);
 }

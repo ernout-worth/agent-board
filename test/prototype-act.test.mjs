@@ -1,0 +1,109 @@
+// What the user does on the tab Prototype: what is sent, what stays ticked and what is said. Everything here is invented.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { pickChange, pickClick, pickKey, pickOf } from '../public/prototype-act.js';
+
+const view = (states) => ({ version: 3, epics: [{ name: 'Orders', stories: Object.entries(states).map(([id, state]) => ({ id, title: id, state })) }] });
+
+let n = 0;
+/** A page of one project of its own. `answer` is what the server says; `after` is the view once it is read again. */
+function page({ answer = { ok: true }, after = null, states = { P1: 'todo', P2: 'todo' } } = {}) {
+  const env = { id: `p${++n}`, now: view(states), sent: [], drawn: 0, focused: [] };
+  Object.assign(env, {
+    project: () => env.id,
+    view: () => env.now,
+    render: () => env.drawn++,
+    load: async () => { if (after) env.now = view(after); },
+    focus: (id) => env.focused.push(id),
+    fetch: async (url, options) => {
+      env.sent.push([url, JSON.parse(options.body), options.method]);
+      if (answer instanceof Error) throw answer;
+      return { ok: answer.ok, text: async () => answer.text };
+    },
+  });
+  env.pick = pickOf(env.id);
+  return env;
+}
+const click = (env, data, more = {}) => pickClick({ ...more, target: { closest: (s) => (Object.hasOwn(data, s) ? { dataset: data[s] } : null) } }, env);
+const press = (env, name, more) => click(env, { [`[data-pt-${name}]`]: {} }, more);
+const tick = (env, data, checked) => pickChange({ target: { dataset: data, checked } }, env);
+
+test('a tick and the tick of an epic add and take away, and stay with their project', () => {
+  const env = page();
+  tick(env, { ptTickEpic: 'P1 P2' }, true);
+  assert.deepEqual([...env.pick.ticks], ['P1', 'P2']);
+  tick(env, { ptTick: 'P1' }, false);
+  assert.deepEqual([...env.pick.ticks], ['P2']);
+  assert.equal(page().pick.ticks.size, 0);
+  tick(env, {}, true);
+  assert.deepEqual([env.pick.ticks.size, env.drawn], [1, 2]);
+  press(env, 'untick');
+  assert.equal(env.pick.ticks.size, 0);
+});
+
+test('"Make a plan" asks first; Cancel and Escape send nothing', () => {
+  const env = page();
+  tick(env, { ptTick: 'P1' }, true);
+  press(env, 'plan');
+  assert.equal(env.pick.asking, true);
+  press(env, 'no');
+  assert.equal(env.pick.asking, false);
+  press(env, 'plan');
+  const inQuestion = { closest: (s) => s === '#pt-ask' };
+  pickKey({ key: 'Enter', target: inQuestion }, env);
+  pickKey({ key: 'Escape', target: { closest: () => null } }, env);
+  assert.equal(env.pick.asking, true);
+  pickKey({ key: 'Escape', target: inQuestion }, env);
+  assert.deepEqual([env.pick.asking, env.sent, env.focused.at(-1)], [false, [], 'pt-plan']);
+});
+
+test('the yes sends the ticked stories that are still to do, with the version, and clears the ticks', async () => {
+  const env = page({ states: { P1: 'todo', P2: 'board' } });
+  tick(env, { ptTickEpic: 'P1 P2' }, true);
+  press(env, 'plan');
+  await press(env, 'yes');
+  assert.deepEqual(env.sent, [[`/api/projects/${env.id}/prototype-plan`, { stories: ['P1'], version: 3 }, 'POST']]);
+  assert.deepEqual([env.pick.asked, env.pick.ticks.size, env.pick.asking, env.pick.busy, env.focused.at(-1)], [1, 0, false, false, 'pt-said']);
+});
+
+test('a second click, also a double click, asks nothing twice', async () => {
+  const env = page();
+  tick(env, { ptTick: 'P1' }, true);
+  press(env, 'yes', { detail: 2 });
+  assert.equal(env.sent.length, 0);
+  const first = press(env, 'yes', { detail: 1 });
+  press(env, 'yes');
+  press(env, 'untick');
+  assert.equal(env.pick.ticks.size, 1);
+  await first;
+  assert.equal(env.sent.length, 1);
+});
+
+test('after a refusal the ticks stay, and the reason is kept', async () => {
+  const env = page({ answer: { ok: false, text: 'Story P1 is on the board already.' }, after: { P1: 'board', P2: 'todo' } });
+  tick(env, { ptTickEpic: 'P1 P2' }, true);
+  await press(env, 'yes');
+  assert.deepEqual([env.pick.refused, [...env.pick.ticks], env.pick.asked], [{ reason: 'Story P1 is on the board already.', had: 2 }, ['P1', 'P2'], null]);
+});
+
+test('a server that gives no answer is said in words', async () => {
+  const env = page({ answer: new TypeError('fetch failed') });
+  tick(env, { ptTick: 'P1' }, true);
+  await press(env, 'yes');
+  assert.match(env.pick.refused.reason, /server did not answer/);
+});
+
+test('"Leave out" and "Bring back" send the story, and a refusal stays with it', async () => {
+  const env = page();
+  tick(env, { ptTick: 'P1' }, true);
+  await click(env, { '[data-pt-leave]': { ptLeave: 'P1' } });
+  assert.deepEqual(env.sent, [[`/api/projects/${env.id}/prototype-left-out`, { story: 'P1', out: true, version: 3 }, 'POST']]);
+  assert.equal(env.pick.ticks.size, 0);
+  await click(env, { '[data-pt-back]': { ptBack: 'P1' } });
+  assert.deepEqual(env.sent[1][1], { story: 'P1', out: false });
+
+  const no = page({ answer: { ok: false, text: 'Story P2 is built already.' } });
+  tick(no, { ptTick: 'P2' }, true);
+  await click(no, { '[data-pt-leave]': { ptLeave: 'P2' } });
+  assert.deepEqual([no.pick.failed, no.pick.busy, [...no.pick.ticks]], [{ id: 'P2', text: 'Story P2 is built already.' }, false, ['P2']]);
+});
