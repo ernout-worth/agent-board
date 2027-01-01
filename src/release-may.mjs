@@ -1,9 +1,10 @@
 // May this release begin, or be merged, right now (AB-315)? What `may-release` does: the running board says whether the
 // switch is on and what it asked, and GitHub is read at this moment for the rest. Every doubt is a no. It only reads.
-import { readBeforeAsk, readPull, readReleases } from './github.mjs';
+import { readBeforeAsk, readCompare, readPull, readReleases } from './github.mjs';
 import { factsOf, freshBase, questionOf } from './release-asking.mjs';
-import { NOT_NOW, notNow, prMayGo } from './release-round.mjs';
+import { builtSince, NOT_NOW, notNow, prMayGo } from './release-round.mjs';
 import { mayRelease } from './release-switches.mjs';
+import { builtFrom } from './releases.mjs';
 
 const ANSWER_MS = 10_000;
 
@@ -19,7 +20,22 @@ export async function askBoard(port, id, environment, { timeout = ANSWER_MS } = 
   }
 }
 
-const GITHUB = { readReleases, readBeforeAsk, readPull };
+const GITHUB = { readReleases, readBeforeAsk, readPull, readCompare };
+
+/** Why the tests of the main branch hold a release that was asked before they came to this. */
+const MAIN_HOLDS = { fail: 'the tests of the main branch fail', running: 'the tests of the main branch still run' };
+
+/**
+ * Why the commit the pull request was built from is not the one of this ask, or null: it has to be the commit asked or a
+ * newer one, and on the default branch. A compare that can’t be read throws.
+ */
+async function builtHolds({ project, github, built, asked, head }) {
+  if (!asked || !head) return 'GitHub or the ask does not say which commit is asked';
+  const has = async (from, to) => from.startsWith(to) || to.startsWith(from) || ['ahead', 'identical'].includes((await github.readCompare(project.repo, from, to, project.account))?.status);
+  if (!(await has(asked, built))) return 'it was built from an older commit than the one asked, or from another branch';
+  if (!(await has(built, head))) return 'the commit it was built from is not on the default branch';
+  return null;
+}
 
 /**
  * { no: <why> }, or { yes: true, commit?, checks? }: with `pr` the commit of that pull request it looked at. `ports` are
@@ -48,10 +64,22 @@ export async function mayReleaseNow({ project, environment, n, pr = null, board,
   if (!mayRelease(environment, facts.environments).can) return no('by the releases document this environment can’t release by itself');
   const why = notNow({ sw: said, paused: false, ask: said.ask, n, facts, now });
   if (why) return no(NOT_NOW[why]);
+  if (facts.checks !== 'pass' && facts.checks !== 'none') return no(MAIN_HOLDS[facts.checks] ?? 'GitHub did not say how the tests of the main branch went');
+  let go = {};
+  if (pr !== null) {
+    go = prMayGo(pull, environment, facts.environments);
+    if (go.no) return go;
+    // With reports only a deployment says it began, and the build is merged before that: one ask, one merge.
+    if (builtSince(said.ask, facts.rows)) return no('a build was merged here since it was asked, or the ask can’t tell');
+    try {
+      const held = await builtHolds({ project, github, built: builtFrom(pull.body), asked: said.ask.commit, head: releases.head });
+      if (held) return no(held);
+    } catch (e) {
+      return no(`GitHub could not be read (${String(e.message).split('\n')[0]})`);
+    }
+  }
   // A click on Pause or on the switch while GitHub was being read counts.
   const again = await board(environment);
   if (!again?.on || again.ask?.n !== n || again.ask.withdrawn || again.ask.unproven) return no('the board said something else after GitHub was read');
-  if (pr === null) return { yes: true };
-  const go = prMayGo(pull, environment, facts.environments);
-  return go.no ? go : { yes: true, ...go };
+  return { yes: true, ...go };
 }

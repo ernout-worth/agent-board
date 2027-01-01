@@ -20,7 +20,7 @@ test('picture 1: off, with a button that is not pressed', () => {
 test('picture 2: the question, with the words of the sketch, and the keyboard goes to it and not to "Turn on"', () => {
   const h = html({ waits: 8 }, { asking: 'test' });
   for (const words of ['Let test release by itself?', 'When: once a day, at a moment the lead finds good, and when you click “Release now”. Only when there is something new, the tests pass and the project is not on pause.',
-    'Who does it: the lead, in the project’s own way and with its own checks. The board only says when.', 'What you may notice: it can change while you are testing, and a new version can change or remove test data. The lead says so here first when that is known.',
+    'Who does it: the lead, in the project’s own way and with its own checks. Where releasing is done with a pull request, the lead may merge that one without your click. The board only says when.', 'What you may notice: it can change while you are testing, and a new version can change or remove test data. The lead says so here first when that is known.',
     'What it costs: some tokens for each release.', '8 tickets wait now. They go at the first moment, not at once.',
     'This is a brake against mistakes, not a lock: only your click here moves the switch, but the board can’t stop a release that someone starts outside it.', 'Turn on', 'Cancel']) assert.ok(text(h).includes(words), words);
   assert.match(h, /class="confirm" id="rs-test-ask"[^>]*tabindex="-1"/);

@@ -178,10 +178,11 @@ export function makeAsk({ n, by, now, commit = null, tickets = null, reports, de
     at: new Date(now).toISOString(),
     commit,
     tickets,
-    ...(reports
-      ? { after: Math.max(0, ...(deployments ?? []).map((d) => d.databaseId)) || null }
-      // The time is GitHub's own, so it is only compared with that of other builds.
-      : { build: builds(rows)[0]?.commit ?? null, buildAt: builds(rows)[0]?.at ?? null }),
+    ...(reports && { after: Math.max(0, ...(deployments ?? []).map((d) => d.databaseId)) || null }),
+    // The latest build at the ask, also with reports (AB-315): one merged since is this release already. The time is
+    // GitHub's own, so it is only compared with that of other builds.
+    build: builds(rows)[0]?.commit ?? null,
+    buildAt: builds(rows)[0]?.at ?? null,
     ...(moment && { moment, ...(late && { late }) }),
     ...(reason && { reason }),
   };
@@ -255,6 +256,9 @@ export function notNow({ sw, paused, ask, n, facts, now = Date.now() }) {
   return going ? 'busy' : null;
 }
 
+/** Whether a build was merged under this path since the ask, or may have been: an ask that did not keep the latest one. */
+export const builtSince = (ask, rows) => ask.build === undefined || !rows || builds(rows).some((r) => (ask.buildAt ? Date.parse(r.at) > Date.parse(ask.buildAt) : r.commit !== ask.build));
+
 /**
  * May the lead merge this pull request as the release to `environment` (AB-315): { no: <why> }, or { commit, checks }:
  * the commit it looked at, and whether any check ran. `pr` is as `readPull` gives it, `environments` those of the releases
@@ -280,6 +284,7 @@ export function prMayGo(pr, environment, environments) {
   if (pr.intoMain !== true) return no('it does not go into the default branch');
   if (pr.fromFork !== false) return no('it comes from a fork, or GitHub did not say');
   if (pr.isDraft !== false) return no('it is a draft');
+  if (pr.mergeQueue !== false) return no('GitHub merges there from a queue, on its own time, or did not say');
   if (pr.mergeable !== 'MERGEABLE') return no(pr.mergeable === 'CONFLICTING' ? 'it has a conflict' : 'GitHub has not said yet whether it has a conflict');
   if (!builtFrom(pr.body)) return no('its text has no line “Built from:”');
   if (!pr.restComplete) return no('not all its checks can be seen');

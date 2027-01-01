@@ -311,6 +311,9 @@ test('an ask names the newest deployment, or without reports the newest build', 
   const made = makeAsk({ n: 3, by: 'daily', now: at(3, 9), reports: true, deployments: [old, deployment(9, 'SUCCESS', iso(2, 7))], moment: iso(3, 7), late: true, commit: sha('1'), tickets: [] });
   assert.deepEqual([made.n, made.by, made.at, made.after, made.late, made.moment], [3, 'daily', iso(3, 9), 9, true, iso(3, 7)]);
   assert.equal(makeAsk({ n: 1, by: 'you', now: 0, reports: true, deployments: [] }).after, null);
+  // Also with reports the latest build is kept: one merged since is this release already.
+  const withRows = makeAsk({ n: 1, by: 'you', now: 0, reports: true, deployments: [], rows: [build(sha('2'), sha('1'), iso(2, 7))] });
+  assert.deepEqual([withRows.build, withRows.buildAt], [sha('2'), iso(2, 7)]);
   assert.deepEqual([made.commit, made.tickets, made.reason], [sha('1'), [], undefined]);
   assert.equal(makeAsk({ n: 1, by: 'lead', now: 0, reports: true, deployments: [], reason: 'Done.' }).reason, 'Done.');
   assert.equal(makeAsk({ n: 1, by: 'you', now: 0, reports: false, rows: [{ kind: 'change', commit: sha('3'), prs: [] }, build(sha('2'), sha('1'))] }).build, sha('2'));
@@ -382,7 +385,7 @@ test('an ask the board can’t prove holds nothing and says so', () => {
 });
 
 const environments = [{ name: 'sandbox', path: 'env/sandbox/', kind: 'sandbox' }, { name: 'live', path: 'env/live/', kind: 'production' }, { name: 'test', path: 'env/test/', kind: 'test' }];
-const release = (more = {}) => ({ state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEABLE', body: 'Built from: abcdef1', restComplete: true, checks: [{ result: 'SUCCESS' }], files: ['env/sandbox/app.js', 'env/sandbox/a/b'], filesComplete: true, filesMoved: false, headSha: 'c'.repeat(40), fromFork: false, ...more });
+const release = (more = {}) => ({ state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEABLE', body: 'Built from: abcdef1', restComplete: true, checks: [{ result: 'SUCCESS' }], files: ['env/sandbox/app.js', 'env/sandbox/a/b'], filesComplete: true, filesMoved: false, headSha: 'c'.repeat(40), fromFork: false, mergeQueue: false, ...more });
 const merge = (more, envs = environments, name = 'sandbox') => prMayGo(release(more), name, envs);
 
 test('--pr: yes prints the commit it looked at, and says when no check ran', () => {

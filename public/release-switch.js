@@ -52,7 +52,7 @@ function questionHtml(env, auto, ui, now, off) {
   return `<div class="confirm" id="${esc(idOf(env, 'ask'))}" data-rs-ask data-env="${esc(env)}" tabindex="-1" role="group" aria-labelledby="${esc(idOf(env, 'asks'))}">
     <p id="${esc(idOf(env, 'asks'))}"><strong>Let <code>${esc(env)}</code> release by itself?</strong></p>
     <p><strong>When:</strong> once a day, at a moment the lead finds good, and when you click “Release now”. Only when there is something new, the tests pass and the project is not on pause.</p>
-    <p><strong>Who does it:</strong> the lead, in the project’s own way and with its own checks. The board only says when.</p>
+    <p><strong>Who does it:</strong> the lead, in the project’s own way and with its own checks. Where releasing is done with a pull request, the lead may merge that one without your click. The board only says when.</p>
     <p><strong>What you may notice:</strong> it can change while you are testing, and a new version can change or remove test data. The lead says so here first when that is known.</p>
     <p><strong>What it costs:</strong> some tokens for each release.</p>
     <p><label>Every day at ${timeInput(env, typed, off)}</label> <span class="muted" id="${esc(idOf(env, 'hint'))}">${esc(timeHint(typed, now))}</span></p>
