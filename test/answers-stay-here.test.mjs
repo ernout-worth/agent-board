@@ -65,6 +65,8 @@ test('a word that stays here reaches nothing, and one for the file only the requ
   // Closed without a merge: both are "Not sent yet" again, and are sent again.
   const pr = { ...ready().prs[0], number: 9, state: 'CLOSED', closedAt: later(), updatedAt: later() };
   await b.fake.set({ prs: [...ready().prs, pr] });
+  // The command writes nothing for a request whose pull request was closed.
+  assert.match((await run(process.execPath, ['team.mjs', 'baselines', 'p', own, 'answers', '1'], options).catch((e) => e)).stderr, /closed without a merge/);
   // A pull request that was closed sent nothing.
   assert.deepEqual((await again((page) => page.requests[0]?.state === 'closed')).baselineSentBefore, []);
   await send();

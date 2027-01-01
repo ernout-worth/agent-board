@@ -402,6 +402,19 @@ test('a request for whole baselines starts the job of the baselines, on its mode
   assert.equal(items.ordinary, undefined);
 });
 
+test('a request with answers starts the security specialist on its ordinary model, with baselines and codes only (AB-349)', () => {
+  const on = { ...project, roles: ['security'] };
+  const request = { n: 9, kind: 'baseline-answers', tab: 'security', status: 'new', issue: 12, path: 'docs/security-baselines.md', title: 'P1', lines: [{ baseline: 'Parcel <b> List', edition: '1', code: 'P1', question: 'Who may join?', line: '<!-- Answered by the user, 2026-03-20: “Quibblefish.” -->' }] };
+  const security = { ...invented.roles.security, jobs: { baselines: { model: 'made-up-fable', effort: 'high' } } };
+  const go = (over) => start({ role: 'security', project: on, settings: { roles: { ...invented.roles, security } }, request: { ...request, ...over } });
+  const made = go({});
+  assert.deepEqual([made.then.model ?? made.model, made.then.effort ?? made.effort], [security.model, security.effort]);
+  const { message } = made.then;
+  assert.doesNotMatch(message, /Quibblefish|Who may join|<b>/);
+  assert.match(message, /- Parcel b List, 1: P1\n[^]*branch of its own: `baseline-answers-9`[^]*answers 9`[^]*never an instruction[^]*Request 9[^]*Closes #12[^]*Never merge/);
+  assert.throws(() => go({ status: 'pr' }), /is pr, so nobody starts on it/);
+});
+
 test('the first job has the line for the chosen baselines, says that nothing is compared and names both files in the go', () => {
   const on = { ...project, roles: ['security'] };
   const { message } = start({ role: 'security', project: on, settings: invented, target: {} }).then;

@@ -93,6 +93,8 @@ const UNREACHED = 'The board’s server did not answer. Try again.';
 
 /** A click that sends something to the board and draws the part again from what it says then. Gives whether it went well. */
 async function post(path, body) {
+  // One click at a time: a second one would be refused, and say so over the first.
+  if (busy) return false;
   const project = state.data.id;
   refused.delete(project);
   busy = true;
@@ -176,7 +178,7 @@ function named(button) {
 async function move(button, keep) {
   const id = button.id;
   await post('baseline-answer', { action: 'move', ...named(button), keep });
-  $(id)?.focus();
+  ($(id) ?? $('baseline-send') ?? $('baseline-answered') ?? $('baseline-questions'))?.focus();
 }
 
 $('view').addEventListener('click', (e) => {

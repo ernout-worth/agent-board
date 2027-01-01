@@ -48,7 +48,8 @@ export function cleanAnswer(words, keep) {
   const clean = oneLine(words);
   if (!clean) throw new Refused('Write your answer first, or choose “I don’t know”.');
   if (clean.length > MAX_REQUEST) throw new Refused(`Your answer is longer than ${MAX_REQUEST} characters. Make it shorter.`);
-  if (['<!--', '-->', '--!>'].some((sign) => clean.includes(sign))) throw new Refused('Take “<!--” and “-->” out of your answer: they would break the file.');
+  if (clean.includes('<!--') || clean.includes('-->')) throw new Refused('Take “<!--” and “-->” out of your answer: they would break the file.');
+  if (clean.includes('--!>')) throw new Refused('Take “--!>” out of your answer: it would break the file.');
   if (keepOf(keep) === 'file' && looksSecret(clean)) throw new Refused('This looks like a key or a password, so it can’t go in the project’s file. Take it out, or choose “Only on this computer”.');
   return clean;
 }
@@ -75,6 +76,8 @@ export const linesToSend = (model, records, out = []) => answersOf(model, record
   .map(({ list, item, answer }) => ({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text, line: answerLine(answer.day, forFile(answer)), under: item.answer ? answerLine(item.answer.day, item.answer.words) : null }));
 
 const busy = new Set();
+// The projects whose answers are being sent: their answers don't change until that is done (AB-349).
+const sending = new Set();
 
 // Records are read and written back in one turn per project, so no click writes old words over newer ones.
 const turns = new Map();
@@ -127,6 +130,7 @@ export async function answerClick({ root, project, body, securityRole, load, now
   const turn = JSON.stringify([root, project.id]);
   try {
     return await inTurn(turn, async () => {
+      if (sending.has(project.id)) throw no('your answers are being sent right now. Try again in a moment.');
       const records = await store.read();
       // Answered, and the words are not in the file: they can be put in it after all, or given again (AB-349).
       const unwritten = Boolean(item.answer) && item.answer.words === null && !waitsFor(item);
@@ -192,8 +196,6 @@ export const linesOut = (requests, prs, version) => requests
 /** The same lines, sign for sign, and no more. */
 const asText = (lines) => JSON.stringify(lines.map((l) => [l?.baseline, l?.edition ?? null, l?.code, l?.question, l?.line]));
 
-const sending = new Set();
-
 /**
  * "Send": `body` is { version, lines }, what was on the screen. Nothing of it is sent: the lines are made again here, and one
  * that differs refuses the click. `load` gives the last reading, with the privacy asked anew, `askPrivate` asks right before the first thing goes
@@ -213,7 +215,9 @@ export async function sendClick({ root, project, body, securityRole, load, askPr
     const model = parseBaselines(baselines.text);
     const requests = await list();
     if (requests.some((r) => r.kind === KIND && RUNNING.includes(requestState(r, prs)))) throw no('your earlier answers are still on their way. Wait until that pull request is merged or closed.');
-    const records = await store.read();
+    // In turn, so a click that was being saved is in.
+    const turn = JSON.stringify([root, project.id]);
+    const records = await inTurn(turn, () => store.read());
     const out = linesOut(requests, prs, baselines.version);
     const lines = linesToSend(model, records, out);
     if (!lines.length || !Array.isArray(body.lines) || asText(body.lines) !== asText(lines)) throw no('your answers or the questions changed since you saw them. Read what is there now.');
@@ -225,10 +229,10 @@ export async function sendClick({ root, project, body, securityRole, load, askPr
       isPrivate = undefined;
     }
     if (isPrivate === false) {
-      // Read again: an answer can have changed while GitHub was asked. One the file holds was sent long ago, and stays.
-      await inTurn(JSON.stringify([root, project.id]), async () => {
+      // One the file holds was sent long ago, and stays.
+      await inTurn(turn, async () => {
         const items = inUse(model).flatMap((list) => list.items.map((item) => [list, item]));
-        for (const record of await store.read()) {
+        for (const record of records) {
           const item = items.find(([list, x]) => list.name === record.baseline && (list.edition ?? null) === record.edition && x.code === record.code)?.[1];
           if (record.keep === 'file' && !heldByFile(record, item)) await store.replace(record.n, withoutNumber({ ...record, keep: 'here' }));
         }

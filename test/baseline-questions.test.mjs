@@ -336,4 +336,7 @@ test('“This is what goes out” shows the server’s lines, and the keyboard i
     assert.match(after, /class="bq-sent"/, state);
     assert.match(after, said, state);
   }
+  // With nothing left to send a closed pull request is no news any more.
+  const closed = { n: 1, kind: 'baseline-answers', tab: 'security', state: 'closed', count: 2, at: '2026-03-20T09:00:00Z', pr: { number: 9, url: null } };
+  assert.doesNotMatch(page({ ...answered(), requests: [closed] }, {}), /bq-sent/);
 });

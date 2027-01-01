@@ -23,7 +23,7 @@ import { readAllSessions, readBriefs, readReports, readSessions, sessionStates }
 import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { playWaits, readNotes, readPause, readPlayTaken, removeNote, savePlayTaken, writeNote } from './src/pause.mjs';
-import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests } from './src/requests.mjs';
+import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests, requestState } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
 import { dirOf, mapFile, readMerging, readProject, readSetup } from './src/project.mjs';
@@ -120,8 +120,8 @@ async function ownFolder(usage) {
 
 /** The issues of the project that are the user's (src/writers.mjs), with what GitHub says of the repository. */
 async function readYours(project) {
-  const { isPrivate, viewer, issues } = await readRepo(project.repo, project.account);
-  return { isPrivate, issues: split(issues, [], writersOf(project, { viewer, isPrivate })).issues };
+  const { isPrivate, viewer, issues, prs } = await readRepo(project.repo, project.account);
+  return { isPrivate, prs, issues: split(issues, [], writersOf(project, { viewer, isPrivate })).issues };
 }
 
 /** `turn`: read before the other commands, so no word after `--` is taken for an option of this one. */
@@ -305,7 +305,8 @@ async function main() {
       const request = (await readRequests(here, project.id)).find((r) => r.n === Number(rest[3]) && r.kind === 'baseline-answers' && r.status !== 'dropped');
       if (!request || !file) throw new Error(`There is no request with answers ${rest[3] ?? ''} for ${project.name}. Use: node team.mjs baselines ${project.id} <file> answers <number>`);
       // Hours can pass after the click, so GitHub is asked again.
-      const { isPrivate } = await readYours(project);
+      const { isPrivate, prs } = await readYours(project);
+      if (requestState(request, prs) === 'closed') throw new Error(`Nothing was written: the pull request of request ${request.n} was closed without a merge.`);
       if (isPrivate !== true) throw new Error(`Nothing was written: GitHub does not say that the repository of ${project.name} is private.`);
       const { text, written, gone, other } = withAnswers(await readFile(file, 'utf8'), request.lines);
       if (written.length) await writeFile(file, text);

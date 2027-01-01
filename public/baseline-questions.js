@@ -2,7 +2,7 @@
 // (AB-347), with the form to answer in the user's own words (AB-348, public/baseline-questions-tab.js). A question, its reason
 // and an answer are somebody's words: plain text, no markdown, no links. Text in, text out.
 import { editionOf, many, out } from './baseline-row.js';
-import { answeredLineHtml, answerFormHtml, answerStandHtml, asideHtml, sendPreviewHtml, sentLineHtml, strayAnswersHtml } from './baseline-questions-tab.js';
+import { answeredLineHtml, answerFormHtml, answerStandHtml, asideHtml, sendPreviewHtml, sentLineHtml, strayAnswersHtml, tallyOf } from './baseline-questions-tab.js';
 import { inUse } from './baselines.js';
 import { esc } from './markdown.js';
 import { RUNNING } from './request.js';
@@ -16,7 +16,8 @@ export const QUESTIONS_ID = 'baseline-questions';
  */
 export function baselineQuestionsHtml(b, ui, project) {
   const { entries, stray } = b.answers;
-  const sent = b.sent ?? null;
+  // A closed pull request is only news while something is left to send.
+  const sent = b.sent?.state === 'closed' && !tallyOf(b.answers).unsent ? null : (b.sent ?? null);
   const bq = ui.bq ?? {};
   // "Answer again": an answered item whose words are gone gets its form back.
   const again = inUse(b.model).flatMap((list) => list.items.filter((item) => item.bq && bq.again?.has(item.bq.key)).map((item) => ({ list, item, key: item.bq.key, state: 'waits', again: true })))

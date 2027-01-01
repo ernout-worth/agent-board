@@ -667,7 +667,7 @@ test('the request, the issue and the start text are made of what `linesToSend` g
 });
 
 test('the sign that also ends a comment is refused', () => {
-  assert.throws(() => cleanAnswer('Zanzibar --!> x', 'here'), /Take “<!--” and “-->” out/);
+  assert.throws(() => cleanAnswer('Zanzibar --!> x', 'here'), /Take “--!>” out/);
 });
 
 test('a move changes the place only, and takes no words of the window', async () => {
@@ -682,19 +682,35 @@ test('a move changes the place only, and takes no words of the window', async ()
   await assert.rejects(b.click({ action: 'move', keep: 'file' }), /looks like a key or a password/);
 });
 
-test('a public repository sets to stay here what was not sent, as it is now, and leaves what was sent', async () => {
+test('a public repository sets to stay here what was not sent, and leaves what was sent', async () => {
   const b = await answeredBoth();
   await b.click({ code: 'A2', keep: 'file', words: 'Sent before.' });
   // A2 is in the file now: it was sent.
   b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept()).filter((l) => l.code === 'A2')).text;
-  const lines = linesToSend(model(b.gh.text), await b.kept());
   await assert.rejects(sendClick({
     root: b.root, project, securityRole: true, list: async () => [], create: () => assert.fail('no issue'), save: () => assert.fail('nothing to save'),
     load: async () => ({ data: { isPrivate: true, baselines: { text: b.gh.text, version: 'b1' } } }),
-    askPrivate: async () => (await b.click({ words: 'Changed meanwhile.' }), false),
-    body: { version: 'b1', lines },
+    askPrivate: async () => false,
+    body: { version: 'b1', lines: linesToSend(model(b.gh.text), await b.kept()) },
   }), /is public now/);
-  assert.deepEqual((await b.kept()).map((r) => [r.code, r.keep, r.words.slice(0, 19)]).sort(), [['A1', 'here', 'Changed meanwhile.'], ['A2', 'file', 'Sent before.']]);
+  assert.deepEqual((await b.kept()).map((r) => [r.code, r.keep]).sort(), [['A1', 'here'], ['A2', 'file']]);
+});
+
+test('while answers are being sent none is changed or moved, and afterwards they are again', async () => {
+  const b = await answeredBoth();
+  const refused = [];
+  await sendClick({
+    root: b.root, project, securityRole: true, list: async () => [], create: async () => ({ number: 7 }), save: async () => {},
+    load: async () => ({ data: { isPrivate: true, baselines: { text: b.gh.text, version: 'b1' } } }),
+    askPrivate: async () => {
+      for (const more of [{ words: 'Other.' }, { action: 'move', keep: 'here' }]) refused.push(await b.click(more).catch((e) => e.message));
+      return true;
+    },
+    body: { version: 'b1', lines: linesToSend(model(b.gh.text), await b.kept()) },
+  });
+  assert.equal(refused.length, 2);
+  for (const said of refused) assert.match(said, /^Nothing was saved: your answers are being sent/);
+  await b.click({ words: 'Other.' });
 });
 
 test('each line carries the answer the file has under its question, so the command may replace that one', async () => {
@@ -703,4 +719,9 @@ test('each line carries the answer the file has under its question, so the comma
   const lines = linesToSend(model(b.gh.text), await b.kept());
   assert.deepEqual(lines.map((l) => l.under), [a('2026-01-01').trim()]);
   assert.deepEqual(withAnswers(b.gh.text, lines).written, ['A1']);
+});
+
+test('a reading that failed refuses "Send" with its reason', async () => {
+  const b = await answeredBoth();
+  await assert.rejects(sendClick({ root: b.root, project, securityRole: true, load: async () => ({ error: 'GitHub gave no answer.' }), body: {} }), /^Error: Nothing was sent: GitHub gave no answer\./);
 });
