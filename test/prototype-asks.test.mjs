@@ -13,7 +13,8 @@ import './no-github.mjs';
 import { readBrief } from '../public/brief.js';
 import { markdown } from '../public/markdown.js';
 import { parseBrief } from '../src/board.mjs';
-import { askCommand, askDone, askInstructions, askLines, asksDir, briefsOf, dropAsk, makeAsk, newAsks, openStories, readAsks, writeBrief } from '../src/prototype-asks.mjs';
+import { askCommand, askDone, askInstructions, askLines, asksDir, askUpdate, briefsOf, dropAsk, makeAsk, newAsks, openStories, readAsks, takeAsk, writeBrief } from '../src/prototype-asks.mjs';
+import { updating } from '../src/prototype-decisions.mjs';
 import { readBriefs } from '../src/local.mjs';
 import { storiesDir } from '../src/prototype.mjs';
 import { Refused } from '../src/requests.mjs';
@@ -501,4 +502,89 @@ test('the lead is told what to tell an architect that is at work', async () => {
   await choose(root, ['P1', 'P2']);
   assert.match(await askCommand('prototype-drop', root, project, ['1', 'P2']), /still has P1: the plan goes on for that story\..*leave out P2\./);
   assert.match(await askCommand('prototype-drop', root, project, ['1']), /no architect starts on it\..*Tell it to stop\./);
+});
+
+// AB-118: the ask to have the stories updated.
+const changedFiles = { compared: true, branch: 'main', from: { commit: COMMIT, at: null }, to: { commit: 'b'.repeat(40), at: null }, dirty: false, changed: ['prototype/new.html'] };
+const looks = (read, more = {}) => async () => ({ there: true, read, compared: changedFiles, ...more });
+const readOne = { n: 1, stories: { ...usual(), shared: [], quiet: ['prototype/style.css'] }, note: null };
+const ask = (root, more = {}) => askUpdate(root, project, { look: looks(readOne), now: new Date('2026-01-02T03:04:05Z'), ...more });
+const secondVersion = (root) => writeFile(join(storiesDir(root, 'demo'), '2.json'), JSON.stringify(usual()));
+
+test('one click saves one update without stories; a second one is refused', async () => {
+  const root = await board();
+  const saved = await ask(root);
+  assert.deepEqual(saved, { n: 1, kind: 'update', version: 1, at: '2026-01-02T03:04:05.000Z', status: 'new' });
+  assert.deepEqual(JSON.parse(await readFile(join(asksDir(root, 'demo'), '1.json'), 'utf8')), saved);
+  await assert.rejects(ask(root), /The stories are being updated already\./);
+  assert.deepEqual(await filesOf(asksDir(root, 'demo')), ['1.json']);
+  // It is no choice of stories: nothing of it keeps a story from a plan.
+  assert.equal((await choose(root, ['P1'])).n, 2);
+});
+
+test('an update with nothing to do is refused with a sentence, and one that can\'t be compared is not', async () => {
+  const root = await board();
+  const nothing = (more) => assert.rejects(ask(root, more), (e) => e instanceof Refused);
+  await assert.rejects(askUpdate(root, { ...project, prototype: undefined }, { look: looks(readOne) }), /Demo has no prototype\./);
+  await assert.rejects(ask(root, { look: looks(readOne, { there: false }) }), /folder of the prototype is not there/);
+  for (const changed of [[], ['prototype/style.css']]) {
+    await assert.rejects(ask(root, { look: looks(readOne, { compared: { ...changedFiles, changed } }) }), /has not changed since the stories were written/);
+  }
+  await nothing({ look: looks(readOne, { compared: null }) });
+  assert.deepEqual(await filesOf(asksDir(root, 'demo')), []);
+  assert.equal((await ask(root, { look: looks(readOne, { compared: { compared: false, why: 'no-commit' } }) })).version, 1);
+  const first = await board();
+  await rm(join(storiesDir(first, 'demo'), '1.json'));
+  assert.equal((await ask(first, { look: looks(null, { compared: null }) })).version, null);
+});
+
+test('a newer version of the stories ends the update, and a next one can be asked', async () => {
+  const root = await board();
+  await ask(root);
+  assert.equal((await readAsks(root, 'demo'))[0].done, false);
+  await secondVersion(root);
+  const [done] = await readAsks(root, 'demo');
+  assert.deepEqual([done.done, updating(done), newAsks([done]), askLines(project, [done])], [true, false, [], []]);
+  assert.equal((await ask(root, { look: looks({ ...readOne, n: 2 }) })).n, 2);
+});
+
+test('the update is said to the lead with what it is a go for; taken and dropped it is not handed out again', async () => {
+  const root = await board();
+  await ask(root);
+  const [waiting] = await readAsks(root, 'demo');
+  assert.match(askLines(project, [waiting])[0], /Choice 1: update the stories.*prototype-taken demo 1/);
+  const told = askInstructions({ project, ask: waiting, stories: null, boardDir: '/board' });
+  assert.match(told.message, /stories of the prototype to be brought up to date[\s\S]*go for one thing only[\s\S]*start architect demo prototype-stories/);
+  assert.equal(told.after, 'node team.mjs prototype-taken demo 1');
+  assert.match(askInstructions({ project, ask: { ...waiting, version: null }, boardDir: '/board' }).message, /to be written/);
+  await assert.rejects(writeBrief(root, project, 1), /update of the stories, so it gets no brief/);
+  assert.match(await askCommand('prototype-taken', root, project, ['1']), /Choice 1 is taken\./);
+  const [taken] = await readAsks(root, 'demo');
+  assert.deepEqual([taken.status, updating(taken), newAsks([taken])], ['taken', true, []]);
+  assert.doesNotMatch(await readFile(join(asksDir(root, 'demo'), '1.json'), 'utf8'), /done|stories|free/);
+  await assert.rejects(askCommand('prototype-drop', root, project, ['1', 'P1']), /dropped as a whole/);
+  assert.match(await askCommand('prototype-drop', root, project, ['1']), /Choice 1 is dropped: the button is back\./);
+  assert.equal(updating((await readAsks(root, 'demo'))[0]), false);
+  await assert.rejects(takeAsk(root, 'demo', 1), /was dropped already/);
+  await choose(root, ['P1']);
+  await assert.rejects(takeAsk(root, 'demo', 2), /is not an update of the stories/);
+});
+
+test('`watch` wakes for an update, and not any more once it is taken', async (t) => {
+  const w = await world(t);
+  await askUpdate(w.dir, project, { look: looks(readOne) });
+  const [request] = (await w.watch()).found;
+  assert.deepEqual([request.kind, request.n, request.after], ['prototype', 1, 'node team.mjs prototype-taken demo 1']);
+  assert.match(await w.team(...request.after.split(' ').slice(2)), /^Choice 1 is taken\./);
+  assert.deepEqual((await w.watch(4000)).found, []);
+});
+
+test('a file of an update without a version of that form is said to be unread', async () => {
+  const root = await board();
+  await ask(root);
+  const file = join(asksDir(root, 'demo'), '1.json');
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), version: '1' }));
+  const unread = [];
+  assert.deepEqual(await readAsks(root, 'demo', unread), []);
+  assert.match(unread.join(), /The choice 1\.json from the prototype does not have the form of a choice/);
 });

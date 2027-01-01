@@ -2,7 +2,7 @@
 // GitHub, and nothing about what is built when GitHub can't be read. Everything here is invented, gh is a stand-in.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -165,7 +165,7 @@ test('a click that no longer holds is refused with a sentence, and saves nothing
 
 test('both routes are for the page of the board only', async (t) => {
   const read = await board(t);
-  for (const what of ['prototype-plan', 'prototype-left-out']) {
+  for (const what of ['prototype-plan', 'prototype-left-out', 'prototype-update']) {
     const body = { stories: ['P2'], story: 'P2', out: true, version: 1 };
     assert.equal((await read.post('shop', what, body, { origin: 'http://elsewhere.test' }))[0], 403);
     assert.equal((await read.post('shop', what, body, { 'content-type': 'text/plain' }))[0], 403);
@@ -243,4 +243,49 @@ test('the demo takes the same clicks, keeps them in memory and writes nothing', 
   assert.equal(await post('prototype-left-out', { story: second, out: false }), 200);
   assert.equal(await post('prototype-left-out', { story: second, out: false }), 409);
   assert.equal((await view()).leftOut, 0);
+});
+
+// AB-118: "Update the stories".
+test('a click on "Update the stories" asks Git again, saves one ask, and the page then says it is being updated', { skip: process.platform === 'win32' && 'git is linked next to the stand-in for gh' }, async (t) => {
+  const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  let at;
+  const read = await board(t, {
+    before: async (root, bin) => {
+      await symlink(git, join(bin, 'git'));
+      at = (...args) => execFileSync(git, ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: join(root, 'no-config'), GIT_CONFIG_NOSYSTEM: '1' } }).trim();
+      at('init', '-q');
+      await mkdir(join(root, 'prototype'), { recursive: true });
+      await writeFile(join(root, 'prototype', 'a.html'), 'x');
+      at('add', 'prototype');
+      at('commit', '-q', '-m', 'invented');
+      await writeFile(join(storiesDir(root, 'shop'), '1.json'), JSON.stringify({ ...template, commit: at('rev-parse', 'HEAD') }));
+    },
+  });
+  const click = (id = 'shop') => read.post(id, 'prototype-update', {});
+  // The page has its answer of Git now, and keeps it for a while.
+  assert.equal((await read('shop')).prototypeView.updating, undefined);
+  assert.deepEqual(await click(), [409, 'The prototype has not changed since the stories were written.']);
+  assert.deepEqual(await click('plain'), [409, 'Plain has no prototype.']);
+  assert.deepEqual(await asksIn(read.root), []);
+  await writeFile(join(read.root, 'prototype', 'new.html'), 'new');
+  at('add', 'prototype');
+  at('commit', '-q', '-m', 'invented');
+  assert.deepEqual(await click(), [200, '{"message":"Asked."}']);
+  assert.deepEqual(await click(), [409, 'The stories are being updated already.']);
+  assert.deepEqual(await asksIn(read.root), ['1.json']);
+  assert.ok((await read('shop')).prototypeView.updating.at);
+  await writeFile(join(storiesDir(read.root, 'shop'), '2.json'), await readFile(join(storiesDir(read.root, 'shop'), '1.json')));
+  assert.equal((await read('shop')).prototypeView.updating, undefined);
+});
+
+test('the demo shows what changed and takes the click on "Update the stories"', async (t) => {
+  const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: here });
+  t.after(() => server.kill());
+  const url = `http://127.0.0.1:${port}/api/projects/demo`;
+  const view = async () => (await (await fetch(url)).json()).prototypeView;
+  const stories = (await view()).epics.flatMap((e) => e.stories);
+  assert.deepEqual(['P1', 'P4'].map((id) => stories.find((s) => s.id === id).changes.map((c) => [c.kind, c.at])), [[['prototype', '2026-12-21T09:00:00Z']], [['text', '2026-12-21T09:00:00Z']]]);
+  const res = await fetch(`${url}/prototype-update`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}` }, body: '{}' });
+  assert.equal(res.status, 200);
+  assert.ok((await view()).updating.at);
 });
