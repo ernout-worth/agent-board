@@ -65,7 +65,8 @@ test('a word that stays here reaches nothing, and one for the file only the requ
   // Closed without a merge: both are "Not sent yet" again, and are sent again.
   const pr = { ...ready().prs[0], number: 9, state: 'CLOSED', closedAt: later(), updatedAt: later() };
   await b.fake.set({ prs: [...ready().prs, pr] });
-  await again((page) => page.requests[0]?.state === 'closed');
+  // A pull request that was closed sent nothing.
+  assert.deepEqual((await again((page) => page.requests[0]?.state === 'closed')).baselineSentBefore, []);
   await send();
   await ask('status', 'p');
   await ask('open', 'p');
@@ -73,9 +74,25 @@ test('a word that stays here reaches nothing, and one for the file only the requ
   await ask('request-pr', 'p', '2', '10');
   await b.fake.set({ prs: [...ready().prs, pr, { ...pr, number: 10, state: 'MERGED', mergedAt: later() }], baselines: written });
   await ask('status', 'p');
-  const page = JSON.stringify(await again((p) => p.requests.length === 0));
+  const last = await again((p) => p.requests.length === 0);
+  const page = JSON.stringify(last);
+  assert.equal(last.baselineSentBefore.length, 2);
 
-  assert.equal((await requests()).length, 2, team);
+  // The command writes nothing for a number that is no request with answers, or when the repository became public.
+  const refused = async (n) => {
+    await writeFile(own, TEXT);
+    const out = await run(process.execPath, ['team.mjs', 'baselines', 'p', own, 'answers', n], options).then((o) => o.stdout, (e) => e.stderr);
+    assert.equal(await readFile(own, 'utf8'), TEXT, out);
+    team += out;
+    return out;
+  };
+  await writeFile(join(b.dir, 'data', 'p', 'requests', '3.json'), JSON.stringify({ n: 3, kind: 'check', tab: 'security', status: 'new', path: 'docs/security-baselines.md', title: 'Invented', text: 'Invented', at: '2026-03-20T12:00:00Z' }));
+  assert.match(await refused('3'), /There is no request with answers 3/);
+  await b.fake.set({ isPrivate: false });
+  assert.match(await refused('2'), /GitHub does not say that the repository of .* is private/);
+  await writeFile(own, written);
+
+  assert.equal((await requests()).length, 3, team);
   const calls = await b.fake.calls();
   assert.equal(calls.filter((c) => c.a[0] === 'issue' && c.a[1] === 'create').length, 2);
   const where = async (word) => {

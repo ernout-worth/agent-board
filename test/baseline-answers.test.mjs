@@ -5,12 +5,13 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { answeredLineHtml, answerFormHtml, answersOf, answerStandHtml, asideHtml, keepOf, strayAnswersHtml, tallyOf } from '../public/baseline-questions-tab.js';
+import { answeredLineHtml, answerFormHtml, answersOf, answerStandHtml, asideHtml, keepOf, keyOf, markKept, strayAnswersHtml, tallyOf } from '../public/baseline-questions-tab.js';
 import { parseBaselines, withAnswers } from '../public/baselines.js';
 import { MAX_REQUEST } from '../public/request.js';
 import { answerClick, cleanAnswer, linesOut, linesToSend, readBaselineAnswers, sendClick } from '../src/baseline-answers.mjs';
 import { looksSecret } from '../src/post-check.mjs';
-import { Refused } from '../src/requests.mjs';
+import { Refused, requestsOnPage } from '../src/requests.mjs';
+import { startInstructions } from '../src/team.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const ITEM = (code, said = 'not looked at') => `- ${code} [Name of ${code}](https://example.test/${code}): ${said}`;
@@ -450,7 +451,7 @@ const send = async (b, over = {}) => {
     load: async () => ({ data: { isPrivate: true, prs: over.prs ?? [], baselines: { text: b.gh.text, version: b.gh.version } } }),
     askPrivate: async () => { asked.push('private'); if (over.fails) throw new Error('no answer'); return 'isPrivate' in over ? over.isPrivate : true; },
     list: async () => over.requests ?? [],
-    create: async () => { asked.push('issue'); return { number: 7 }; },
+    create: async () => { asked.push('issue'); return over.issue ?? { number: 7 }; },
     save: async (request) => saved.push(request),
     body: { version: 'b1', lines: linesToSend(m, await b.kept()), ...over.body },
   });
@@ -530,6 +531,52 @@ test('"Put in the file" at an answer that stayed makes it one to send, and sends
   b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept())).text;
   await b.click({ action: 'put' });
   assert.deepEqual(linesToSend(model(b.gh.text), await b.kept()).map((l) => l.line), ['<!-- Answered by the user, 2026-03-20: “Zanzibar.” -->']);
+});
+
+test('"Put in the file" is refused for an answer the file holds, and for words the file may not take', async () => {
+  const held = await board();
+  await held.click({});
+  held.gh.text = withAnswers(held.gh.text, linesToSend(model(held.gh.text), await held.kept())).text;
+  await assert.rejects(held.click({ action: 'put' }), /Read the page again/);
+  assert.equal((await held.kept()).length, 1);
+  const b = await board();
+  await b.click({ keep: 'here', words: `Zanzibar ghp_${'a1b2'.repeat(6)}` });
+  b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept())).text;
+  await assert.rejects(b.click({ action: 'put' }), /looks like a key or a password/);
+  assert.deepEqual((await b.kept()).map((r) => r.keep), ['here']);
+});
+
+test('no sending without the specialist, twice at once, or without the number of the issue', async () => {
+  const b = await answeredBoth();
+  b.gh.securityRole = false;
+  assert.match((await send(b)).said, /the security specialist is not on/);
+  b.gh.securityRole = true;
+  const both = await Promise.all([send(b), send(b)]);
+  assert.deepEqual(both.map((x) => x.saved.length).sort(), [0, 1]);
+  assert.ok(both.some((x) => /your other click is still being handled/.test(x.said)));
+  const { said, saved } = await send(b, { issue: {} });
+  assert.match(said, /did not say its number, so nothing was saved here/);
+  assert.deepEqual(saved, []);
+});
+
+test('the page says how many answers are on their way, and the item knows which were sent from here', async () => {
+  const b = await answeredBoth();
+  const { saved: [request] } = await send(b);
+  assert.equal(requestsOnPage([request], [])[0].count, 2);
+  const held = model(withAnswers(b.gh.text, request.lines).text);
+  const here = () => held.lists[0].items.find((x) => x.code === 'A2').bq;
+  const answers = answersOf(held, []);
+  markKept(answers, { model: held, version: 'b2' });
+  assert.equal(here().sentFromHere, false);
+  markKept(answers, { model: held, version: 'b2', sentBefore: request.lines.map(keyOf) });
+  assert.equal(here().sentFromHere, true);
+});
+
+test('a request with answers starts the security specialist only, and only while it is open', async () => {
+  const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
+  const go = (role, status) => () => startInstructions({ role, project: { id: 'shop', name: 'Shop', roles: ['security'] }, target: {}, settings, boardDir: '/board', request: { n: 1, kind: 'baseline-answers', status, path: 'docs/security-baselines.md', lines: [], title: 'A1' } });
+  assert.throws(go('architect', 'new'), /goes to the security specialist/);
+  assert.throws(go('security', 'done'), /nobody starts on it/);
 });
 
 test('the lines land under their own questions, and nothing else in the file changes', () => {
