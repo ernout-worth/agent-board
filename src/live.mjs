@@ -2,7 +2,7 @@
 // never looks whether something runs, and no address is asked: only the releases document, what was merged, and what the
 // user said with a click.
 
-import { liveSaid } from './releases.mjs';
+import { liveSaid, unreadItem } from './releases.mjs';
 
 const PRODUCTION = ['production', 'prod', 'productie', 'live'];
 
@@ -20,6 +20,8 @@ function judged({ releases = null, releasesUnread = null, notLive = null } = {})
   const said = liveSaid(releases?.doc?.text);
   if (said === 'yes' || [...listed, ...(releases?.unreadable ?? [])].some((e) => e.live)) return { is: 'live', why: 'document', unread: false };
   const noDocument = Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
+  // Something stands there that could be the environment for production: never "not live", also after "Not yet".
+  if (unreadItem(releases?.doc?.text)) return { is: 'unsure', why: 'item', unread: false };
   // Something is written about being live and the board can't tell what: then it isn't sure, whatever was said before.
   if (said === 'unclear') return { is: 'unsure', why: 'line', unread: false };
   if (!notLive) return { is: 'unsure', why: null, unread: noDocument };
@@ -31,13 +33,15 @@ function judged({ releases = null, releasesUnread = null, notLive = null } = {})
 }
 
 /**
- * { is: 'live' | 'not-live' | 'unsure', why: 'document' | 'build' | 'line' | null, unread }. `releases` is what `releasesOf` gave, or null
+ * { is: 'live' | 'not-live' | 'unsure', why: 'document' | 'build' | 'line' | 'item' | null, unread }. `releases` is what `releasesOf` gave, or null
  * without the document, `releasesUnread` why it could not be asked, `notLive` since when the user says it isn't live.
  * `unread`: the document or the builds could not be read, so nothing is decided from their absence.
+ * `line`, only when there is one: a line under “Environments” that isn't read as an environment (`unreadItem`).
  * `blind`, only when there is one: the environments for production without a `path`, where the board sees no build.
  */
 export function liveOf(given = {}) {
   const live = judged(given);
   const blind = (given.releases?.environments ?? []).filter((e) => !e.path && isProduction(e)).map((e) => e.name);
-  return live.is !== 'live' && blind.length ? { ...live, blind } : live;
+  const line = unreadItem(given.releases?.doc?.text);
+  return { ...live, ...(line && { line }), ...(live.is !== 'live' && blind.length && { blind }) };
 }

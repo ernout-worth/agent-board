@@ -212,6 +212,19 @@ test('a project that goes live is put back right before the merge, by a reading 
   assert.equal((await b.get()).auto.back, undefined);
 });
 
+test('an environment the board can’t read puts the widest position back and is said on the board', { skip: !posix }, async (t) => {
+  const b = await wideBoard(t, { thenReleases: `${doc()}1. \`production\`: invented\n` });
+  await b.post('auto-merge', { notYet: true });
+  await b.post('auto-merge', { position: 'all' });
+  await b.post('pause', { paused: false });
+  const data = await until(async () => { const x = await b.get(); return x.auto.back && x; }, 'the position put back');
+  assert.equal(data.auto.back.why, 'item');
+  // The reading right before a merge stays with that look: the page says the line from its own next reading.
+  const { notices } = await b.get('?refresh');
+  assert.ok(notices.some((n) => n.includes('the line “1. `production`: invented” under “Environments”')), notices.join('\n'));
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+});
+
 test('the document and what was merged are read again right before a merge, only on the widest position', { skip: !posix }, async (t) => {
   for (const wide of [true, false]) {
     const b = await wideBoard(t);

@@ -16,7 +16,10 @@ const lineOf = (position, merge, now) => (position === 'off' ? 'Every ticket wai
 /** "today at 14:20", or "3 Jan at 14:20" for another day. */
 const whenText = (time, now) => sinceText(time, now).replace(/^(.*?) ?(\d\d:\d\d)$/, (_, day, clock) => `${day || 'today'} at ${clock}`);
 
-const WHY = { document: (name) => `${name} is in production`, build: () => 'a build for production was merged', unsure: (name) => `the board can’t tell whether ${name} is in production`, line: () => 'the board can’t read a “live” line in docs/releases.md' };
+const WHY = { document: (name) => `${name} is in production`, build: () => 'a build for production was merged', unsure: (name) => `the board can’t tell whether ${name} is in production`, line: () => 'the board can’t read a “live” line in docs/releases.md', item: () => 'the board can’t read an environment in docs/releases.md' };
+
+/** Which line under “Environments” isn't read, and how an environment is written down. */
+export const unreadText = (line) => `docs/releases.md: the line “${line.length > 80 ? `${line.slice(0, 80)}…` : line}” under “Environments” isn’t read as an environment, so the board isn’t sure whether the project is in production. Write an environment as “- \`name\`: what it is”, with under it an indented “- path: \`folder\`”.`;
 
 /** What the board says after it put auto-merge back by itself: `back` is `auto.back`, { at, why }. */
 export const backText = (name, back, now = Date.now()) => `Auto-merge is back on “${NAMES.ordinary}” since ${whenText(back.at, now)}: ${WHY[back.why](name)}. Sensitive and large tickets wait for you again.`;
@@ -85,9 +88,10 @@ export function mergeQuestionHtml({ from, to, name, ready = [], ordinary = [], s
   if (widest && !inProduction && live.unread) return strip(`The board can’t tell just now whether ${name} is in production.`, '<p>It could not read what it needs for that. Try again later.</p>', cancel);
   // An environment for production without a path: the board can't see a build there, so the user hears it with the question.
   const blind = widest && !inProduction && live.blind ? `<p>The board can’t see when ${esc(live.blind.join(' or '))} goes live: auto-merge only goes back by itself once docs/releases.md says “live: yes” there.</p>` : '';
+  const odd = widest && !inProduction && live.line ? `<p>${esc(unreadText(live.line))}</p>` : '';
   // Not sure: first that one question.
   if (widest && !inProduction && live.is !== 'not-live') {
-    return strip(`Is ${name} in production?`, `<p>The board can’t tell from its documents.</p>${blind}`, `<button type="button" id="auto-merge-not-yet" data-not-yet${off}>Not yet</button><button type="button" class="quiet" id="auto-merge-live" data-said-live${off}>Yes</button>${cancel}`);
+    return strip(`Is ${name} in production?`, `<p>The board can’t tell from its documents.</p>${odd}${blind}`, `<button type="button" id="auto-merge-not-yet" data-not-yet${off}>Not yet</button><button type="button" class="quiet" id="auto-merge-live" data-said-live${off}>Yes</button>${cancel}`);
   }
   const also = skips && ready.length ? (ordinary.length ? ` With only ordinary tickets that is ${linked(ordinary)}.` : ' With only ordinary tickets none is.') : '';
   const security = specialist === true ? 'Where a security review is needed, it found nothing important.' : '<strong>This project has no security specialist, so nobody looks at security apart.</strong>';

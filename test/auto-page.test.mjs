@@ -418,7 +418,7 @@ test('from off to almost all the filled button is the smaller step, and without 
 
 /* ---------- a project that is or may be live (AB-259) ---------- */
 
-const { backText } = await import('../public/auto-choice.js');
+const { backText, unreadText } = await import('../public/auto-choice.js');
 
 const LATER = Date.parse('2030-01-05T15:00:00');
 const SAID = '2030-01-05T09:05:00';
@@ -548,4 +548,11 @@ test('the question says which environment the board can’t see going live, and 
   }
   assert.doesNotMatch(askWidest({ live: { is: 'live', unread: false } }), /can’t see when/);
   assert.doesNotMatch(mergeQuestionHtml({ from: 'off', to: 'ordinary', name: 'Shop', live: { is: 'unsure', unread: false, blind } }), /can’t see when/);
+});
+
+test('the question names the line under “Environments” that isn’t read (AB-259)', () => {
+  const html = askWidest({ live: { is: 'unsure', unread: false, line: '1. <b>' } });
+  assert.match(plain(html), /the line “1\. &lt;b&gt;” under “Environments” isn’t read as an environment[^]*Write an environment as/);
+  assert.doesNotMatch(askWidest({ live: { is: 'unsure', unread: false } }), /isn’t read as/);
+  assert.match(unreadText('x'.repeat(90)), /“x{80}…”/);
 });

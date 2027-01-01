@@ -23,7 +23,7 @@ test('live when the document says so, whatever the user said and whatever was me
   assert.deepEqual(of(rel), LIVE);
   assert.deepEqual(of(rel, null), LIVE);
   // Also on an item that is no environment, and when the builds can't be read.
-  assert.deepEqual(of(releases('- the shop of today\n  - path: `deploy`\n  - live: yes')), LIVE);
+  assert.deepEqual(of(releases('- the shop of today\n  - path: `deploy`\n  - live: yes')), { ...LIVE, line: '- the shop of today' });
   assert.deepEqual(of(releases(env('production', 'live: yes'), [], { error: 'no' })), LIVE);
 });
 
@@ -88,7 +88,7 @@ test('a `kind` line that can’t be read counts as production', () => {
 
 test('a `live` line: yes in any wording is live, no is no, anything else is not sure', () => {
   assert.deepEqual(of(releases(env('production', 'live: yes, since 3 May'))), LIVE);
-  assert.deepEqual(of(releases('- the shop of today\n  - live: yes')), LIVE);
+  assert.deepEqual(of(releases('- the shop of today\n  - live: yes')), { ...LIVE, line: '- the shop of today' });
   assert.deepEqual(of(releases(env('production', 'live: no'))), NOT);
   const odd = { is: 'unsure', why: 'line', unread: false };
   assert.deepEqual(of(releases(env('production', 'live: true'))), odd);
@@ -103,4 +103,18 @@ test('an environment for production without a path is named, as the board sees n
   assert.deepEqual(of(releases(bare('production', 'kind: sandbox'))), NOT);
   assert.deepEqual(of(releases(env('production'))), NOT);
   assert.deepEqual(of(releases(bare('production', 'live: yes'))), LIVE);
+});
+
+test('an environment the board can’t read: not sure, also after “Not yet”, and the line is named', () => {
+  const numbered = '1. `production`: invented\n   - path: `deploy`';
+  const indented = `${env('test', 'kind: test')}\n  - \`production\`: invented\n    - path: \`deploy\``;
+  for (const [list, line] of [[numbered, '1. `production`: invented'], [indented, '- `production`: invented']]) {
+    for (const said of [SAID, null]) {
+      const got = of(releases(list), said);
+      assert.deepEqual([got.is, got.why, got.line], ['unsure', 'item', line], list);
+    }
+  }
+  // Where the document says live, that wins, and the line is still named.
+  const both = of(releases(`${env('production', 'live: yes')}\n2. more`));
+  assert.deepEqual([both.is, both.line], ['live', '2. more']);
 });

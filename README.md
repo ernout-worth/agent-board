@@ -264,7 +264,7 @@ Two small buttons under the name of the column **Your review** on Board say what
 
 **A project that is in production.** "Almost all tickets" goes by what the board knows about that. It never looks whether something runs and fetches no address: only `docs/releases.md`, what was merged, and what you said with a click.
 
-- **Live:** an environment in `docs/releases.md` has the line `- live: yes`, which says that real users work with it now. Every `live` line under `## Environments` counts. `yes` as its first word means yes, `no` or `not yet` means no, and anything else means the board is not sure. The board sees builds only under a `path:`: for an environment without one, only `live: yes` tells it that real users are there.
+- **Live:** an environment in `docs/releases.md` has the line `- live: yes`, which says that real users work with it now. Every `live` line under `## Environments` counts. An item there that isn’t read as an environment, such as a numbered or an indented one, makes the board not sure, also after “Not yet”; it says which line it is. `yes` as its first word means yes, `no` or `not yet` means no, and anything else means the board is not sure. The board sees builds only under a `path:`: for an environment without one, only `live: yes` tells it that real users are there.
 - **Not live:** you said so on the board ("Not yet"), and since then no build for a production environment was merged. That is an environment with `- kind: production`, one with a `kind` line the board can’t read, or one without that line that is called production, prod, productie or live. A build that was merged with a merge commit or a rebase counts too.
 - **Not sure:** everything else, also without the document or an environment.
 

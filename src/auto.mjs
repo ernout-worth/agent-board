@@ -38,7 +38,7 @@ const anyOn = (state) => KEYS.some((key) => state[key].on);
 const isTime = (t) => typeof t === 'string' && !Number.isNaN(Date.parse(t));
 /** Whether the file holds something that counts only as the board saved it: a switch that is on, or a word about live. */
 const holdsSomething = (state) => anyOn(state) || Boolean(state.notLive || state.back);
-const WHY_BACK = ['document', 'build', 'unsure', 'line'];
+const WHY_BACK = ['document', 'build', 'unsure', 'line', 'item'];
 const cantRead = (id) => `The board could not read data/${id}/auto-merge/switch.json, so auto-fix and auto-merge are off.`;
 
 const dirOf = (root, id) => join(root, 'data', id, 'auto-merge');
@@ -322,6 +322,7 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       if (!open.mergeAll) throw new Refused('Auto-merge for almost all tickets is coming later: the board can’t do this yet.');
       if (!live) throw new Refused('The board can’t tell whether this project is in production.');
       if (live.is === 'live') throw new Refused('The releases document says this project is in production.');
+      if (live.why === 'item') throw new Refused(`The board isn’t sure: the line “${live.line}” under “Environments” in docs/releases.md isn’t read as an environment.`);
       if (live.why === 'line') throw new Refused('A “live” line in docs/releases.md can’t be read. Write “- live: yes” or “- live: no” there.');
       const { entry, changed } = await check(id);
       const { asks, ...before } = entry.state;

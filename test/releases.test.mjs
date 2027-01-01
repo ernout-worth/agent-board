@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareArgs, compareReader, readQueryArgs } from '../src/github.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets, liveSaid, saysBuild } from '../src/releases.mjs';
+import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets, liveSaid, saysBuild, unreadItem } from '../src/releases.mjs';
 import { latestHtml, releasesHtml, rowHtml, stuckReleaseHtml } from '../public/releases.js';
 import { autoMergeBlocks } from '../src/actions.mjs';
 import { state, viewsOf } from '../public/shared.js';
@@ -536,4 +536,25 @@ test('the line `live` says that real users work with an environment, only with y
   assert.equal(live('```', '  - live: yes', '```'), undefined);
   assert.equal(live('<!--', '  - live: yes', '-->'), undefined);
   assert.deepEqual(environmentsOf('## Environments\n- `a`: x\n  - path: `p`\n'), [{ name: 'a', what: 'x', path: 'p', kind: null }]);
+});
+
+test('an item under “Environments” that is not read as an environment is found, ordinary text is not (AB-259)', () => {
+  const of = (...lines) => unreadItem(`# Releases\n\n## Environments\n${lines.join('\n')}\n\n## Who\n1. The lead.\n`);
+  assert.equal(of('- `test`: x', '  - path: `t`', '2. `production`: y', '   - path: `p`'), '2. `production`: y');
+  assert.equal(of('1) production'), '1) production');
+  assert.equal(of('  - `production`: y', '    - path: `p`'), '- `production`: y');
+  assert.equal(of('- `test`: x', '  - path: `t`', '  - `production`: y', '    - path: `p`'), '- `production`: y');
+  assert.equal(of('- `test`: x', ' - production', '   - kind: production'), '- production');
+  assert.equal(of('- The shop of today', '  - path: `p`'), '- The shop of today');
+  assert.equal(of('- `test`: x', '### Production', '- path: `p`'), '- path: `p`');
+  for (const lines of [
+    ['None.'], ['- None.'], ['1. None.'], ['We roll out to one place. 1. is not a list here.'],
+    ['- `test`: x', '  - path: `t`', '  - kind: test', '  - live: no', '  - reports: deployments', '  - takes: 30 minutes', '  - address: https://example.test'],
+    ['- `test`: x', '  - path: `t`', '  - Notes for whoever rolls out:', '  - path: `t`', '  1. first step', '  2. second step'],
+    ['- production', '* `test`: x', '+ shop: the shop'],
+    ['```', '1. `production`: y', '```'], ['<!--', '1. `production`: y', '-->'], ['<!-- 1. production -->'],
+    ['- `test`: x', '### Notes', '- We roll out on Fridays.', 'Text.'],
+  ]) assert.equal(of(...lines), null, lines.join('|'));
+  assert.equal(unreadItem(undefined), null);
+  assert.deepEqual(environmentsOf('## Environments\n- `a`: x\n### More\n- `b`: y\n').map((e) => e.name), ['a']);
 });

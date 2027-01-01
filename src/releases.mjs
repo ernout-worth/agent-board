@@ -97,7 +97,7 @@ const liveValue = (value) => {
  */
 export function liveSaid(text) {
   let found = null;
-  for (const { line, hidden } of sectionLines(text)) {
+  for (const { line, hidden } of sectionLines(text, true)) {
     const value = !hidden && bare(line).match(/^\s*(?:(?:[-+]|\d+[.)])\s*)?live\s*:(.*)$/i)?.[1];
     if (typeof value !== 'string') continue;
     const says = liveValue(value);
@@ -107,9 +107,54 @@ export function liveSaid(text) {
   return found;
 }
 
-/** The lines under `## Environments` that are no code, each with whether it stands in a comment. */
-function* sectionLines(text) {
+/** A top item of the list as an environment reads it, `[, name, what]`, or null. */
+const namedItem = (rest) => rest.match(/^(`[^`]+`|[^:`]+?) *:(?: +(.*))?$/) ?? rest.match(/^(`[^`]+`|\S+)()$/);
+
+/** What an indented line under an environment says about it. */
+const SUB_LINE = /^\s*(?:(?:[-+]|\d+[.)])\s*)?(path|kind|live|reports|takes|address)\s*:/i;
+
+/**
+ * The first line under `## Environments` that is written as an item and that `environmentsOf` doesn't read as an
+ * environment, or null (AB-259): a numbered item, one of more words without a colon, an indented one that stands under
+ * none or has a `path` or `kind` of its own, and one under a smaller heading. Ordinary text, code, comments and the
+ * lines under an environment are no such item.
+ */
+export function unreadItem(text) {
+  let under = false;
+  let holder = null;
+  for (const { line, hidden, deeper } of sectionLines(text, true)) {
+    if (hidden) continue;
+    const shown = line.replace(/<!--.*?(-->|$)/g, '');
+    const item = shown.match(/^(\s*)([-*+]|\d+[.)]) +(.+?)\s*$/);
+    if (!item) continue;
+    const [, indent, mark, rest] = item;
+    const key = bare(shown).match(SUB_LINE)?.[1].toLowerCase();
+    const ofItsOwn = key === 'path' || key === 'kind';
+    if (deeper) {
+      if (ofItsOwn) return line.trim();
+    } else if (!indent) {
+      if (/^none\.?$/i.test(rest)) continue;
+      const named = namedItem(rest);
+      if (/\d/.test(mark) || !named || !unquote(named[1])) return line.trim();
+      under = true;
+      holder = null;
+    } else {
+      if (!under) return line.trim();
+      if (ofItsOwn && holder && indent.length > holder.indent) return holder.line;
+      if (holder && indent.length <= holder.indent) holder = null;
+      if (!key) holder = { line: line.trim(), indent: indent.length };
+    }
+  }
+  return null;
+}
+
+/**
+ * The lines under `## Environments` that are no code, each with whether it stands in a comment. With `all` also those under
+ * a smaller heading inside it, with `deeper`: no environment is read there.
+ */
+function* sectionLines(text, all = false) {
   let inside = false;
+  let deeper = false;
   let fence = false;
   let comment = false;
   for (const line of String(text ?? '').split(/\r?\n/)) {
@@ -120,10 +165,11 @@ function* sectionLines(text) {
     comment = line.lastIndexOf('<!--') > line.lastIndexOf('-->') || (comment && !line.includes('-->'));
     const heading = line.match(/^(#{1,6}) +(.+?) *#*\s*$/);
     if (heading) {
-      inside = heading[1].length === 2 && /^environments$/i.test(heading[2]);
+      deeper = inside && heading[1].length > 2;
+      if (!deeper) inside = heading[1].length === 2 && /^environments$/i.test(heading[2]);
       continue;
     }
-    if (inside) yield { line, hidden };
+    if (inside && (all || !deeper)) yield { line, hidden, deeper };
   }
 }
 
@@ -133,7 +179,7 @@ function itemsOf(text) {
   for (const { line, hidden } of sectionLines(text)) {
     const top = line.match(/^[-*+] +(.+)$/);
     if (top) {
-      const m = top[1].match(/^(`[^`]+`|[^:`]+?) *:(?: +(.*))?$/) ?? top[1].match(/^(`[^`]+`|\S+)()$/);
+      const m = namedItem(top[1]);
       const item = { name: m ? unquote(m[1]) : top[1], what: (m?.[2] ?? '').trim(), path: null, kinds: new Set(), kindSaid: false, lives: new Set(), lines: [], paths: [] };
       // A list item that is no environment keeps its sub-lines to itself: they are not those of the one before it.
       out.push(m && item.name ? item : { ...item, stray: true });

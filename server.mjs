@@ -66,6 +66,7 @@ import { createRecorder, readTurns } from './src/recorder.mjs';
 import { bugsFound } from './src/bugs.mjs';
 import { noteChanges } from './src/changes.mjs';
 import { liveOf } from './src/live.mjs';
+import { unreadText } from './public/auto-choice.js';
 import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
@@ -325,6 +326,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const late = !demo && project.repo && (!gh.data || gh.old || (gh.stale ?? gh.error));
   const live = liveOf({ releases, releasesUnread: releasesUnread ?? (late ? 'not read lately' : null), notLive: auto.notLive });
   await switches.followLive(project.id, live);
+  if (live.line) notices.push(unreadText(live.line));
   auto = await switches.look(project.id);
   const order = demo ? demo.order : await readOrder(here, project.id);
   // Asked beside the page, and never on a reading from before this start: that may say private of a repository that is public now.

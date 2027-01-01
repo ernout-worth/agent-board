@@ -738,6 +738,17 @@ test('going back over a `live` line that can’t be read is kept with that reaso
   assert.equal((await board(root).look('shop')).back.why, 'line');
 }));
 
+test('an environment the board can’t read: “Not yet” is refused with the line, and the widest position goes back (AB-259)', () => inFolder(async (root) => {
+  const switches = board(root);
+  const item = { is: 'unsure', why: 'item', unread: false, line: '1. `production`' };
+  await assert.rejects(switches.notYet('shop', item), /the line “1\. `production`” under “Environments”/);
+  await switches.notYet('shop', UNSURE);
+  await switches.setPosition('shop', 'all', { live: STILL });
+  await switches.followLive('shop', item);
+  const view = await board(root).look('shop');
+  assert.deepEqual([view.merge.all, view.merge.on, view.back.why], [undefined, true, 'item']);
+}));
+
 test('the widest position is not built on a real board, and another value than the three is refused', () => inFolder(async (root) => {
   const switches = createSwitches({ root });
   await assert.rejects(switches.setPosition('shop', 'all'), /almost all tickets is coming later/);
@@ -999,4 +1010,6 @@ test('status says that auto-merge went back, until it was seen (AB-259)', () => 
   const say = (back) => statusText({ name: 'Shop', cards: [], columns: [], auto: { ...auto, ...(back && { back }) } });
   assert.match(say({ at: AT, why: 'document' }), /Auto-merge is back on “Ordinary tickets” since [^\n]+: Shop is in production\./);
   assert.doesNotMatch(say(), /is back on/);
+  // A line under “Environments” that isn't read stands there too, as long as it is there.
+  assert.match(statusText({ name: 'Shop', cards: [], columns: [], auto, live: { line: '1. more' } }), /the line “1\. more” under “Environments”/);
 });
