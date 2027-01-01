@@ -46,6 +46,8 @@ const own = async (root, value, id = 'shop') => {
   await ownRecord(root).keep(id, RECORD, await readFile(fileOf(root, id), 'utf8'));
 };
 const AT = '2030-01-01T08:00:00.000Z';
+/** What the board hands along for a project that isn't live (AB-259). */
+const NOT_LIVE = { live: { is: 'not-live' } };
 const BOTH_ON = { fix: { on: true, changedAt: AT }, merge: { on: true, changedAt: AT } };
 
 test('with no file both switches are off, and looking writes nothing', () => inFolder(async (root) => {
@@ -689,7 +691,7 @@ test('all three positions survive a restart, and auto-fix changes nothing in the
   const switches = createSwitches({ root, built: WIDE, now: clock() });
   const said = { ordinary: 'Auto-merge is on for ordinary tickets.', all: 'Auto-merge is on for almost all tickets.', off: 'Auto-merge is off.' };
   for (const position of ['ordinary', 'all', 'off', 'all', 'ordinary']) {
-    assert.equal(await switches.setPosition('shop', position), said[position]);
+    assert.equal(await switches.setPosition('shop', position, NOT_LIVE), said[position]);
     const before = (await saved(root, 'shop')).merge;
     await switches.set('shop', 'fix', true);
     await switches.set('shop', 'fix', false);
@@ -708,7 +710,7 @@ test('since when says when the position changed, and the same position again kee
   const first = await since();
   await switches.setPosition('shop', 'ordinary');
   assert.equal(await since(), first);
-  await switches.setPosition('shop', 'all');
+  await switches.setPosition('shop', 'all', NOT_LIVE);
   const wide = await since();
   assert.notEqual(wide, first);
   // The click of before, which only knows "on", takes the widest away.
@@ -739,7 +741,7 @@ test('the widest position is not built on a real board, and another value than t
 test('a click on a narrower position that comes first stops the merge', () => inFolder(async (root) => {
   const switches = createSwitches({ root, built: WIDE });
   const merge = (position) => switches.whileOn('shop', 'merge', async () => 'merged', position);
-  await switches.setPosition('shop', 'all');
+  await switches.setPosition('shop', 'all', NOT_LIVE);
   assert.deepEqual(await merge('all'), { value: 'merged' });
   await switches.setPosition('shop', 'ordinary');
   assert.deepEqual(await merge('all'), { held: true });
@@ -755,12 +757,12 @@ test('a click on a narrower position that comes first stops the merge', () => in
 
 test('a narrower position counts at once when it cannot be saved, a wider one only once it is', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => inFolder(async (root) => {
   const switches = createSwitches({ root, built: WIDE });
-  await switches.setPosition('shop', 'all');
+  await switches.setPosition('shop', 'all', NOT_LIVE);
   await chmod(dirOf(root), 0o500);
   try {
     await assert.rejects(switches.setPosition('shop', 'ordinary'), /on for ordinary tickets now, but that could not be saved/);
     assert.equal((await switches.look('shop')).merge.all, undefined);
-    await assert.rejects(switches.setPosition('shop', 'all'), /stays as it was: it could not be saved/);
+    await assert.rejects(switches.setPosition('shop', 'all', NOT_LIVE), /stays as it was: it could not be saved/);
     assert.equal((await switches.look('shop')).merge.all, undefined);
   } finally {
     await chmod(dirOf(root), 0o700);
@@ -808,3 +810,164 @@ test('"Sensitive: no" that names the rules for merging is remembered for those w
   const body = '**Sensitive:** no, it does not touch the rules for merging';
   assert.deepEqual(remember({}, [[7, { ...ticketSays({ body }), rules: true }]]), { 7: { rules: true } });
 });
+
+/* ---------- a project that is or may be live (AB-259) ---------- */
+
+const UNSURE = { is: 'unsure', why: null, unread: false };
+const DOCUMENT = { is: 'live', why: 'document', unread: false };
+const BUILD = { is: 'unsure', why: 'build', unread: false };
+const STILL = { is: 'not-live', why: null, unread: false };
+const posOf = async (switches) => {
+  const { merge } = await switches.look('shop');
+  return !merge.on ? 'off' : merge.all ? 'all' : 'ordinary';
+};
+const board = (root, now = clock()) => createSwitches({ root, built: WIDE, atStart: ['shop'], now });
+
+test('the widest position is refused while the board isn’t sure, and for a live project without the tick', () => inFolder(async (root) => {
+  const switches = board(root);
+  const ask = (told) => switches.setPosition('shop', 'all', told);
+  for (const told of [undefined, {}, { live: UNSURE }, { live: BUILD }, { accepted: 'true', live: UNSURE }]) await assert.rejects(ask(told), /can’t tell whether this project is in production/, JSON.stringify(told));
+  await assert.rejects(ask({ live: { ...STILL, unread: true } }), /can’t read whether/);
+  await assert.rejects(ask({ live: DOCUMENT }), /tick that you read it/);
+  await assert.rejects(ask({ live: DOCUMENT, accepted: 1 }), /tick that you read it/);
+  assert.equal(await posOf(switches), 'off');
+  await ask({ live: DOCUMENT, accepted: true });
+  assert.equal(await posOf(switches), 'all');
+}));
+
+test('after “Not yet” the widest position works, and what was said is kept over a restart', () => inFolder(async (root) => {
+  const switches = board(root);
+  await assert.rejects(switches.notYet('shop', DOCUMENT), /says this project is in production/);
+  await switches.notYet('shop', UNSURE);
+  const { notLive } = await switches.look('shop');
+  assert.ok(Date.parse(notLive));
+  // With both switches off, and over a restart.
+  assert.equal((await board(root).look('shop')).notLive, notLive);
+  assert.equal((await readSwitches(root, 'shop', WIDE)).notLive, notLive);
+  await switches.setPosition('shop', 'all', { live: STILL });
+  assert.equal((await board(root).look('shop')).merge.all, true);
+  await assert.rejects(createSwitches({ root }).notYet('shop', UNSURE), /coming later/);
+}));
+
+test('after accepting for live the next look changes nothing, and leaving the widest position ends it', () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.notYet('shop', UNSURE);
+  await switches.setPosition('shop', 'all', { live: STILL, accepted: true });
+  // Accepting it for live takes back “not live”.
+  assert.equal((await switches.look('shop')).notLive, undefined);
+  for (const live of [DOCUMENT, BUILD, UNSURE]) await switches.followLive('shop', live);
+  assert.deepEqual([await posOf(switches), (await switches.look('shop')).back], ['all', undefined]);
+  assert.equal((await board(root).look('shop')).merge.forLive, true);
+  await switches.set('shop', 'fix', true);
+  assert.equal((await switches.look('shop')).merge.forLive, true);
+  await switches.setPosition('shop', 'ordinary');
+  await assert.rejects(switches.setPosition('shop', 'all', { live: DOCUMENT }), /tick that you read it/);
+}));
+
+test('the widest position goes back by the document or a build, once, before anything merges, until OK', () => inFolder(async (root) => {
+  for (const [live, why] of [[DOCUMENT, 'document'], [BUILD, 'build'], [UNSURE, 'unsure']]) {
+    const switches = board(root);
+    await switches.setPosition('shop', 'all', { live: STILL });
+    await switches.followLive('shop', STILL);
+    assert.equal(await posOf(switches), 'all');
+    await switches.followLive('shop', live);
+    assert.equal(await posOf(switches), 'ordinary', why);
+    assert.deepEqual(await switches.whileOn('shop', 'merge', async () => 'merged', 'all'), { held: true });
+    const { back } = await switches.look('shop');
+    assert.equal(back.why, why);
+    await switches.followLive('shop', live);
+    assert.deepEqual((await switches.look('shop')).back, back, 'not again at each look');
+    const restarted = board(root);
+    assert.deepEqual([(await restarted.look('shop')).back, await posOf(restarted)], [back, 'ordinary']);
+    await restarted.seenBack('shop');
+    assert.equal((await restarted.look('shop')).back, undefined);
+    assert.equal((await board(root).look('shop')).back, undefined);
+    assert.equal((await saved(root)).back, undefined);
+  }
+}));
+
+test('a click on auto-merge takes the notice about going back away, one on auto-fix does not', () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.setPosition('shop', 'all', { live: STILL });
+  await switches.followLive('shop', BUILD);
+  await switches.set('shop', 'fix', true);
+  assert.ok((await switches.look('shop')).back);
+  await switches.setPosition('shop', 'off');
+  assert.equal((await switches.look('shop')).back, undefined);
+}));
+
+test('what can’t be read turns nothing back, and ordinary tickets stay as they were', () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.setPosition('shop', 'all', { live: STILL });
+  for (const live of [{ ...STILL, unread: true }, { ...UNSURE, unread: true }, null, undefined]) await switches.followLive('shop', live);
+  assert.deepEqual([await posOf(switches), (await switches.look('shop')).back], ['all', undefined]);
+  await switches.setPosition('shop', 'ordinary');
+  for (const live of [DOCUMENT, BUILD, UNSURE]) await switches.followLive('shop', live);
+  assert.deepEqual([await posOf(switches), (await switches.look('shop')).back], ['ordinary', undefined]);
+}));
+
+test('a document that says live ends what the user said, also when the line goes away later', () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.notYet('shop', UNSURE);
+  await switches.followLive('shop', BUILD);
+  assert.ok((await switches.look('shop')).notLive, 'a build alone keeps it');
+  await switches.followLive('shop', DOCUMENT);
+  assert.equal((await switches.look('shop')).notLive, undefined);
+  assert.equal((await board(root).look('shop')).notLive, undefined);
+}));
+
+test('“not live” or the widest position written by something else turns both switches off', () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.set('shop', 'fix', true);
+  await switches.setPosition('shop', 'ordinary');
+  const text = await readFile(fileOf(root), 'utf8');
+  const changes = {
+    'not live': (v) => ({ ...v, notLive: AT }),
+    'the widest position': (v) => ({ ...v, merge: { ...v.merge, all: true } }),
+    'not live with both off': () => ({ fix: { on: false, changedAt: AT }, merge: { on: false, changedAt: AT }, notLive: AT }),
+    'a notice': () => ({ fix: { on: false, changedAt: AT }, merge: { on: false, changedAt: AT }, back: { at: AT, why: 'build' } }),
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    for (const how of ['at a start', 'while it runs']) {
+      await switches.set('shop', 'fix', true);
+      const running = board(root);
+      if (how === 'while it runs') await running.look('shop');
+      await put(root, change(JSON.parse(text)));
+      const view = await (how === 'at a start' ? board(root) : running).look('shop');
+      assert.deepEqual([onOff(view), view.notLive, view.back], [[false, false], undefined, undefined], `${what} ${how}`);
+      assert.equal((await saved(root)).notLive, undefined);
+    }
+  }
+  // A project that joins after the start gets no word about live from a file that is there already.
+  await own(root, changes['not live with both off']());
+  assert.equal((await createSwitches({ root, built: WIDE }).look('shop')).notLive, undefined);
+  // Nor does a board on which the widest position is not built.
+  await own(root, changes['not live with both off']());
+  await createSwitches({ root, atStart: ['shop'] }).look('shop');
+  assert.equal((await saved(root)).notLive, undefined);
+}));
+
+test('a project that leaves the board loses what was said about live', () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.notYet('shop', UNSURE);
+  await switches.leave('shop');
+  assert.equal((await board(root).look('shop')).notLive, undefined);
+  assert.equal((await saved(root)).notLive, undefined);
+}));
+
+test('going back counts at once when it can’t be saved, and “Not yet” only once it is', { skip: (process.platform === 'win32' || process.getuid?.() === 0) && 'a read-only folder does not stop writing here' }, () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.setPosition('shop', 'all', { live: STILL });
+  await chmod(dirOf(root), 0o500);
+  try {
+    await switches.followLive('shop', DOCUMENT);
+    assert.equal(await posOf(switches), 'ordinary');
+    await assert.rejects(switches.notYet('shop', UNSURE), /could not be saved/);
+    assert.equal((await switches.look('shop')).notLive, undefined);
+  } finally {
+    await chmod(dirOf(root), 0o700);
+  }
+  await switches.look('shop');
+  assert.equal((await saved(root)).merge.all, undefined);
+  assert.equal((await saved(root)).back.why, 'document');
+}));

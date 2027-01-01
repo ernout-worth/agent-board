@@ -507,3 +507,15 @@ test('Home: with the switch off nothing is said of the daily moment, and product
 test('Home: when the reports could not be read, the line says what was last known and of when', () => {
   assert.match(text(stuck(reportedEnv('a', failed(time(5, 8)), { error: 'invented' }))), /GitHub could not be read now: this is what was known today at 11:30\./);
 });
+
+test('the line `live` says that real users work with an environment, only with yes (AB-259)', () => {
+  const live = (...lines) => environmentsOf(`## Environments\n- \`a\`: x\n  - path: \`p\`\n${lines.join('\n')}\n`)[0].live;
+  for (const line of ['  - live: yes', '  - Live: YES', '  - `live`: `yes`', '  * live : yes  ']) assert.equal(live(line), true, line);
+  for (const line of ['  - live: no', '  - live: yes, from May', '  - live:', 'live: yes']) assert.equal(live(line), undefined, line);
+  assert.equal(live('  - live: yes', '  - live: yes'), true);
+  // Lines that differ: yes counts, as it only makes the board more careful.
+  assert.equal(live('  - live: no', '  - live: yes'), true);
+  assert.equal(live('```', '  - live: yes', '```'), undefined);
+  assert.equal(live('<!--', '  - live: yes', '-->'), undefined);
+  assert.deepEqual(environmentsOf('## Environments\n- `a`: x\n  - path: `p`\n'), [{ name: 'a', what: 'x', path: 'p', kind: null }]);
+});

@@ -48,12 +48,14 @@ export function withAddresses(rel, addresses) {
 }
 
 /**
- * The environments in the list under `## Environments` of the releases document: [{ name, what, path, kind, address? }].
+ * The environments in the list under `## Environments` of the releases document: [{ name, what, path, kind, address?, live? }].
  * A line is `- `name`: what it is` (the name may be without backticks), with under it an indented `- path: `the path``.
  * `path` is null when the document names none. An indented `- address: <where it is>` gives `address`. `None.`, no list or no such heading gives no environment.
  *
  * An indented `- kind: production`, `test` or `sandbox` gives `kind`; it is null without that line, with another word or with lines that differ.
  * It is never filled in from the name.
+ * `- live: yes` (AB-259) gives `live: true`: real users work with it. Any such line counts, also next to one that says
+ * something else, as this only makes the board more careful. Without one there is no `live`.
  * With the lines `- reports: deployments` or `- takes: 30 minutes` also `reports`, `takes` and `takesNamed` (AB-312).
  * Whoever uses it reads null the safe way, in both directions:
  * - for something the board advises about production, null is not production;
@@ -70,12 +72,12 @@ export const strayItemsOf = (text) => itemsOf(text).filter((e) => e.stray && e.p
 /** One folder, written as it stands: no second line or folder on the line, no remark, `..`, `//`, `*` or link. */
 const isFolder = (written) => written.replace(/^(\.?\/)+/, '').replace(/\/$/, '').split('/').every((part) => /^[\p{L}\p{M}\p{N}._@+~-]+$/u.test(part) && part !== '.' && part !== '..') || /^\.\/?$/.test(written);
 
-function environmentOf({ name, what, path, kinds, lines, paths, address }) {
+function environmentOf({ name, what, path, kinds, lives, lines, paths, address }) {
   const [word, ...others] = kinds;
   // `odd`: what is written there can't be read as one folder. A right reads that as: it may be anything.
   const odd = paths.length > 1 || paths.some((p) => !isFolder(unquote(p)));
   // `reports`, `takes` and `takesNamed` only where the document says something about reporting.
-  return { name, what, path, ...(address && { address }), kind: !others.length && KINDS.includes(word) ? word : null, ...(odd && { odd }), ...(lines.length && reportingOf(lines)) };
+  return { name, what, path, ...(address && { address }), ...(lives.has('yes') && { live: true }), kind: !others.length && KINDS.includes(word) ? word : null, ...(odd && { odd }), ...(lines.length && reportingOf(lines)) };
 }
 
 /** Every item of the list, with what its sub-lines say. */
@@ -99,7 +101,7 @@ function itemsOf(text) {
     const top = line.match(/^[-*+] +(.+)$/);
     if (top) {
       const m = top[1].match(/^(`[^`]+`|[^:`]+?) *:(?: +(.*))?$/) ?? top[1].match(/^(`[^`]+`|\S+)()$/);
-      const item = { name: m ? unquote(m[1]) : top[1], what: (m?.[2] ?? '').trim(), path: null, kinds: new Set(), lines: [], paths: [] };
+      const item = { name: m ? unquote(m[1]) : top[1], what: (m?.[2] ?? '').trim(), path: null, kinds: new Set(), lives: new Set(), lines: [], paths: [] };
       // A list item that is no environment keeps its sub-lines to itself: they are not those of the one before it.
       out.push(m && item.name ? item : { ...item, stray: true });
       continue;
@@ -110,6 +112,8 @@ function itemsOf(text) {
     if (sub && last && last.path === null) last.path = unquote(sub[1]).replace(/^\/+/, '') || null;
     const kind = line.replace(/`/g, '').match(/^\s+[-*+] +kind *:(.*)$/i);
     if (kind && !hidden && last) last.kinds.add(kind[1].trim().toLowerCase());
+    const live = line.replace(/`/g, '').match(/^\s+[-*+] +live *:(.*)$/i);
+    if (live && !hidden && last) last.lives.add(live[1].trim().toLowerCase());
     const report = reportLine(line);
     if (report && !hidden && last) last.lines.push(report);
     const at = line.match(/^\s+[-*+] +address *: *(.*?) *$/i);
