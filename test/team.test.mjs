@@ -401,11 +401,20 @@ test('a ticket from someone else’s issue or pull request is sensitive: the lea
   assert.match(await read('team/templates/ticket.md'), /^\*\*Sensitive:\*\* <[^\n]*an idea from someone else/m);
 });
 
+test('a plan start points to the rule about Sensitive and names no reason of its own (AB-341)', () => {
+  for (const roles of [[], ['security']]) {
+    const text = message(start({ role: 'architect', project: { ...project, roles }, target: { brief: brief('approved') } }));
+    const line = /^Put under \*\*Depends on:\*\*.*$/m.exec(text)?.[0] ?? '';
+    assert.match(line, /when "Two lines in every ticket" in your role file says the ticket is sensitive, otherwise/);
+    assert.doesNotMatch(line, /login|rights|\bdata\b|integrations|rules for merging|someone else/i);
+    assert.doesNotMatch(text, /never merges by itself/);
+  }
+});
+
 test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {
   const plan = (p) => message(start({ role: 'architect', project: p, target: { brief: brief('approved') } }));
   for (const p of [project, { ...project, roles: [] }]) {
-    assert.match(plan(p), /\*\*Sensitive:\*\* yes, <reason>[\s\S]+rules for merging[\s\S]+\*\*Sensitive:\*\* no[\s\S]+A sensitive ticket never merges by itself\.[\s\S]+\*\*Touches:\*\*[\s\S]+ends in `\/`/);
-    assert.match(plan(p), /or the rules for merging \("Two lines in every ticket" in your role file\), otherwise/);
+    assert.match(plan(p), /\*\*Sensitive:\*\* yes, <reason>[\s\S]+\*\*Sensitive:\*\* no[\s\S]+A sensitive ticket waits for the user's own click, unless they let auto-merge take almost all tickets\.[\s\S]+\*\*Touches:\*\*[\s\S]+ends in `\/`/);
     // Very many files make a ticket large, not sensitive.
     assert.match(plan(p), /\*\*Sensitive:\*\* no[\s\S]+only for very many files, `\*\*Large:\*\* yes, <reason>`\.[\s\S]+\*\*Touches:\*\*/);
     assert.doesNotMatch(plan(p), /security specialist/);
