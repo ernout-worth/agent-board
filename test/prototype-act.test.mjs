@@ -237,3 +237,37 @@ test('a ticked changed story goes in the plan with the new ones', async () => {
   await press(env, 'yes');
   assert.deepEqual(env.sent[0][1].stories, ['P1', 'P2']);
 });
+
+test('while a choice is on its way the page is drawn as busy, and no second one is sent; then the tick is gone', async () => {
+  for (const [name, data] of [['keep', { ptKeep: 'P1' }], ['change-yes', { ptChangeYes: 'P1' }]]) {
+    const env = changedPage({ after: { P1: 'planned', P2: 'todo' } });
+    const busy = [];
+    env.render = () => busy.push(env.pick.busy);
+    tick(env, { ptTick: 'P1' }, true);
+    env.pick.failed = { id: 'P1', text: 'Invented.' };
+    busy.length = 0;
+    const first = about(env, name, data);
+    assert.deepEqual([busy, env.pick.failed], [[true], null], name);
+    await about(env, 'keep', { ptKeep: 'P1' });
+    await first;
+    assert.equal(env.sent.length, 1, name);
+    assert.deepEqual([busy, env.pick.ticks.size, env.view().epics[0].stories[0].state], [[true, false], 0, 'planned'], name);
+  }
+});
+
+test('an answer that comes after you left the project draws nothing and moves no keyboard', async () => {
+  const env = changedPage();
+  const own = env.id;
+  const first = about(env, 'keep', { ptKeep: 'P1' });
+  env.id = 'elsewhere';
+  await first;
+  env.id = own;
+  assert.deepEqual([env.drawn, env.focused, env.pick.busy], [1, [], false]);
+});
+
+test('the question before a plan is drawn when it opens and when it closes', () => {
+  const env = changedPage();
+  about(env, 'change', { ptChange: 'P1' });
+  about(env, 'change-no', {});
+  assert.equal(env.drawn, 2);
+});

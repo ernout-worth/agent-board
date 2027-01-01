@@ -93,7 +93,6 @@ async function decide(env, story, out) {
 async function choose(env, story, keep) {
   const project = env.project();
   const pick = pickOf(project);
-  if (pick.busy) return;
   Object.assign(pick, { busy: true, failed: null, asked: null, refused: null });
   env.render();
   try {

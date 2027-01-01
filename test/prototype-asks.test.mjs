@@ -639,6 +639,8 @@ test('a choice for a changed story gets a brief with what it was and is, and is 
   assert.match(text, /- It was: `Pick a day\.`\n- It is now: `Pick a day and a time\.`/);
   assert.match(text, /It is gone from the prototype: take it out of the product\./);
   assert.match(text, /Change only what differs between "It was" and "It is now"\./);
+  assert.match(text, /- The product has this story built, and the prototype changed since\./);
+  assert.match(text, /^Some are built already: the prototype changed, and the user chose that the product changes too\.$/m);
   assert.match(text, /- Story P1: the product does what "It is now" says, no longer what "It was" says\./);
   assert.match(text, /- Story P5: the product no longer does it\./);
   assert.match(text, /A ticket that changes P1, P5 names it on a line `\*\*Prototype change:\*\*`/);
@@ -655,6 +657,7 @@ test('keeping the product saves the version, and "change it after all" takes tha
   await keepAsIs(root, project, 'p1', opts([built], { version: 2 }));
   assert.deepEqual((await decisions(root)).kept, { P1: { version: 2, at: '2026-02-01T00:00:00.000Z' } });
   await assert.rejects(keepAsIs(root, project, 'P1', opts()), /Story P1 has no change to choose about\./);
+  await assert.rejects(keepAsIs(root, { ...project, prototype: undefined }, 'P1', opts([built])), /Demo has no prototype\./);
   await leaveOut(root, project, 'P6', opts([built]));
   await bringBack(root, project, 'P6');
   assert.deepEqual(Object.keys((await decisions(root)).kept), ['P1'], 'leaving out and back keeps it');
@@ -750,4 +753,14 @@ test('a damaged decisions file says that nothing counts as kept either', async (
   const unread = [];
   assert.equal(await readDecisions(root, 'demo', unread), null);
   assert.match(unread[0], /no story counts as left out or as kept as it is\./);
+  // One wrong entry is enough.
+  const at = '2026-03-01T00:00:00.000Z';
+  const wrong = [{ leftOut: { X1: at } }, { leftOut: { P1: 3 } }, { leftOut: {}, kept: [] }, { leftOut: {}, kept: { X1: { version: 2, at } } },
+    { leftOut: {}, kept: { P1: { version: '2', at } } }, { leftOut: {}, kept: { P1: { version: 2 } } }];
+  for (const decisions of wrong) {
+    await writeFile(decisionsFile(root, 'demo'), JSON.stringify(decisions));
+    assert.equal(await readDecisions(root, 'demo'), null, JSON.stringify(decisions));
+  }
+  await writeFile(decisionsFile(root, 'demo'), JSON.stringify({ leftOut: { P1: at }, kept: { P2: { version: 2, at } } }));
+  assert.equal((await readDecisions(root, 'demo')).kept.P2.version, 2);
 });
