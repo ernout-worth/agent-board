@@ -6,7 +6,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { board, ready } from './board-on-fake.mjs';
+import { board, ready, sleep } from './board-on-fake.mjs';
 import { runWatch } from './ports.mjs';
 
 const run = promisify(execFile);
@@ -36,7 +36,9 @@ test('only the board’s own page, as JSON, saves an answer, and the page then h
   assert.equal((await raw({ 'content-type': 'text/plain' })).status, 403);
   assert.equal((await b.post('baseline-answer', b.answer(...ONE, { version: 'b0' }))).status, 409);
   assert.deepEqual(await b.kept(), []);
-  const calls = (await b.fake.calls()).length;
+  // What the first page asked beside itself can still be on its way: count once it is quiet.
+  let calls = 0;
+  for (let seen = -1; seen !== calls; await sleep(700)) [seen, calls] = [calls, (await b.fake.calls()).length];
   const saved = await b.post('baseline-answer', b.answer(...ONE));
   assert.deepEqual([saved.status, JSON.parse(saved.text).message], [200, 'Answer saved.']);
   // The click asks nothing of GitHub.
