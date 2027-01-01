@@ -390,7 +390,7 @@ if (!route().overview) loadOverview();
 let loadedAt = Date.now();
 setInterval(() => {
   // A brief opens on Home, or on top of Team (AB-356).
-  const following = !route().overview && (route().view === 'home' || route().item?.startsWith('brief-')) && state.data?.briefs.some((b) => b.status !== 'approved');
+  const following = !route().overview && (route().view === 'home' || (route().view === 'team' && route().item?.startsWith('brief-'))) && state.data?.briefs.some((b) => b.status !== 'approved');
   // Also while the board reads anew what it showed from before its start.
   const soon = following || (route().overview ? state.overview : state.data)?.reading;
   if (document.hidden || Date.now() - loadedAt < (soon ? FOLLOW_MS : POLL_MS) - 100) return;
