@@ -528,7 +528,7 @@ const does = { kind: 'prototype', was: ['It <was>.'], now: ['It is.'], at: '2026
 
 test('an open story says what it was and what it is now, and a text change only that the description was updated', () => {
   const html = said([does]);
-  assert.match(html, /<h3>What changed in the prototype, 4 Mar<\/h3><h4>It was<\/h4><ul><li>It &lt;was&gt;\.<\/li><\/ul><h4>It is now<\/h4><ul><li>It is\.<\/li><\/ul><\/div>\s*<div><h3>What the prototype does/);
+  assert.match(html, /<h3>What changed in the prototype, 4 Mar<\/h3><div class="pt-diff"><div><h4>It was<\/h4><ul><li>It &lt;was&gt;\.<\/li><\/ul><\/div><div class="now"><h4>It is now<\/h4><ul><li>It is\.<\/li><\/ul><\/div><\/div><\/div>\s*<div><h3>What the prototype does/);
   assert.match(said([{ ...does, now: [] }]), /<h4>It is now<\/h4><p>It is not in the prototype any more\./);
   const text = said([{ ...does, kind: 'text' }]);
   assert.match(text, /<span class="sub">The architect updated the description on 4 Mar<\/span>/);

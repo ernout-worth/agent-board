@@ -1211,6 +1211,12 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .pt-tix { list-style: none; display: grid; gap: .3rem; }
 .pt-tix li { display: flex; flex-wrap: wrap; gap: .2rem .5rem; align-items: baseline; }
 .pt-tix a { color: inherit; text-decoration: none; } .pt-tix .key { color: var(--link); }
+/* What changed in a story (AB-118): how it was and how it is now, side by side, under each other on a narrow screen. */
+.pt-more > .pt-changed { grid-column: 1 / -1; }
+.pt-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; width: 100%; }
+.pt-diff > div { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem .7rem; display: grid; gap: .25rem; align-content: start; overflow-wrap: anywhere; }
+.pt-diff > .now { border: 2px solid var(--edge); }
+@media (max-width: 640px) { .pt-diff { grid-template-columns: minmax(0, 1fr); } }
 /* What is not in the count: folded under the epics. */
 .pt-rest { border: 1px dashed var(--edge); border-radius: 12px; min-width: 0; }
 .pt-rest > summary { cursor: pointer; padding: .65rem 1rem; }

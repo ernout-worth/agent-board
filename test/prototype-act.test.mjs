@@ -166,7 +166,17 @@ test('"Update the stories" asks once, and the keyboard goes to the block, or to 
   press(env, 'update');
   await first;
   assert.deepEqual(env.sent, [[`/api/projects/${env.id}/prototype-update`, {}, 'POST']]);
-  assert.deepEqual([env.pick.busy, env.pick.update, env.focused], [false, null, ['pt-updating']]);
+  // Drawn for "busy" and again once the board is read anew.
+  assert.deepEqual([env.drawn, env.pick.busy, env.pick.update, env.focused], [2, false, null, ['pt-updating']]);
+
+  // You left the project while it was on its way: nothing more is drawn, and the keyboard stays where you are.
+  const left = page();
+  const id = left.id;
+  let on = id;
+  left.project = () => on;
+  left.load = async () => { on = 'elsewhere'; };
+  await press(left, 'update');
+  assert.deepEqual([left.drawn, left.focused, pickOf(id).busy], [1, [], false]);
 
   const no = page({ answer: { ok: false, text: 'The stories are being updated already.' } });
   await press(no, 'update');
