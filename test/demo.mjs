@@ -10,6 +10,8 @@ import { markedText, shortOf } from '../src/short.mjs';
 import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { parseBaselines } from '../public/baselines.js';
+import { summaryOf as baselinesAt, trendsOf } from '../src/baseline-history.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
@@ -286,8 +288,55 @@ const BASELINES = [
   '',
 ].join('\n');
 
-const shopBaselines = () =>
-  readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+// The versions of that file before this one (AB-308), newest first, with only what differs from now. The long list has gone
+// every way there is, over two comparisons before; OWASP ASVS was compared again and nothing changed; the API list was
+// compared once; and in the OWASP Top 10 of before one item could not be read.
+/** The items of a list with what the file said then: for each { was, said, n }, the first `n` not taken yet that are `was` now. */
+function saidThen(lines, changes) {
+  const out = [...lines];
+  const taken = new Set();
+  for (const { was, said, n } of changes) {
+    let left = n;
+    for (const [i, line] of out.entries()) {
+      if (!left || taken.has(i) || !line.startsWith('- ') || !line.includes(`): ${was}`)) continue;
+      out[i] = `${line.slice(0, line.indexOf('): ') + 3)}${said}`;
+      taken.add(i);
+      left -= 1;
+    }
+  }
+  return out;
+}
+/** The part of the file under this heading, compared on `date`. */
+const listOn = (heading, date) => {
+  const lines = BASELINES.split('\n');
+  const from = lines.findIndex((l) => l.startsWith(heading));
+  const to = lines.findIndex((l, i) => i > from && l.startsWith('## '));
+  return [lines[from], `Compared: ${date}, by the security specialist.`, ...lines.slice(from + 1, to).filter((l) => !l.startsWith('Compared'))];
+};
+const longThen = (date, changes) => saidThen(listOn(`## [${LONG_NAME}]`, date), changes);
+// The long list at the two comparisons before this one, each said as it differs from the one after it.
+const LONG_IN_MAY = longThen('2026-05-04', [
+  { was: 'covered', said: 'gap', n: 2 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'partly', n: 3 },
+  { was: 'gap', said: 'covered. Risk 2', n: 1 }, { was: 'partly', said: 'covered. Risk 2', n: 1 },
+  { was: 'gap', said: 'not looked at', n: 1 }, { was: 'partly', said: 'not looked at', n: 4 }, { was: 'covered', said: 'not looked at', n: 6 },
+  { was: 'arranged elsewhere', said: 'covered. Risk 3', n: 6 }, { was: 'does not apply', said: 'covered. Risk 3', n: 1 },
+]);
+const LONG_IN_JANUARY = saidThen([LONG_IN_MAY[0], 'Compared: 2026-01-12, by the security specialist.', ...LONG_IN_MAY.slice(2)], [
+  { was: 'covered', said: 'gap', n: 4 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'not looked at', n: 5 }, { was: 'gap', said: 'covered. Risk 2', n: 1 },
+]);
+const BEFORE_BASELINES = [
+  [
+    ...saidThen(listOn('## [OWASP Top 10](https://top10', '2026-11-02'), [{ was: 'partly. ADR-0006', said: 'gap', n: 1 }, { was: 'not looked at', said: 'covered. Risk 1', n: 1 }, { was: 'gap. Risk 4', said: 'partly. Risk 4', n: 1 }, { was: 'covered. Risk 6', said: 'fine', n: 1 }]),
+    ...listOn('## [OWASP ASVS]', '2026-10-03'),
+    ...LONG_IN_MAY,
+  ],
+  LONG_IN_JANUARY,
+].map((lines) => ({ lists: baselinesAt(parseBaselines(lines.join('\n'))) }));
+
+const shopBaselines = () => {
+  const doc = readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+  return { ...doc, trends: { version: doc.version, lists: trendsOf(parseBaselines(BASELINES), BEFORE_BASELINES) } };
+};
 
 // A file in the form of before the threat model, for the second project: one line per risk.
 const OLD_SECURITY = [
@@ -920,6 +969,8 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
+    // "Release by itself" (AB-313): one test environment of the shop starts with it on.
+    releasesByItself: ['speeltuin'],
     // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
     // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
     // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A

@@ -2,6 +2,7 @@
 import { docsHtml } from './docs.js';
 import { keepScroll } from './place.js';
 import { releaseLines } from './release-block.js';
+import { releaseSwitchClick, releaseSwitchInput, releaseSwitchKey } from './release-switch.js';
 import { releasesHtml } from './releases.js';
 import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
@@ -209,6 +210,9 @@ $('view').addEventListener('change', (e) => {
   if (e.target.id === 'specs-view') go({ view: e.target.value }, 'specs-view');
 });
 $('view').addEventListener('click', releasesClick);
+$('view').addEventListener('click', releaseSwitchClick);
+$('view').addEventListener('input', releaseSwitchInput);
+$('view').addEventListener('keydown', releaseSwitchKey);
 $('view').addEventListener('click', (e) => {
   // Before the part filter: one button can set both, and choosing the part draws the page.
   const show = e.target.closest('[data-security-show]');

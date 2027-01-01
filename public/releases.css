@@ -1,3 +1,8 @@
 /* How far a release is, as the project reports it, on the card of an environment (AB-312). */
 .env-cell.release p { overflow-wrap: anywhere; }
 .env-cell.release .tag { margin-right: .25rem; }
+
+/* "Release by itself" on the card of an environment (AB-313). */
+.env-cell.by-itself p { overflow-wrap: anywhere; }
+.env-cell.by-itself [data-rs="switch"][aria-pressed="true"] { background: var(--button); border-color: var(--button); color: var(--button-ink); font-weight: 600; }
+.env-cell.by-itself .rs-time { width: 6.5ch; }

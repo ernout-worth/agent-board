@@ -21,7 +21,7 @@ export const docsQuery = (tabs = DOC_TABS, more = '') =>
   `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} ${tabs.map((t) => `${t.id}:${objectOf(t.path)}`).join(' ')} ${more}}}`;
 
 /** The comparison with the baselines: no tab of its own, Security shows it (public/baselines-view.js). */
-const BASELINES = 'docs/security-baselines.md';
+export const BASELINES = 'docs/security-baselines.md';
 export const baselinesQuery = () => `baselines:${objectOf(BASELINES)}`;
 const CONVENTIONS = 'docs/conventions.md';
 /** docs/conventions.md, asked along with the tabs. It gets no tab: the board reads the project's agreements from it. */

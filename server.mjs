@@ -7,7 +7,7 @@
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
-// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
+// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), the older versions of docs/security-baselines.md (src/baseline-history.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
 // switches as off when their file was changed outside the board.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -22,7 +22,7 @@ import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/an
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
@@ -46,6 +46,7 @@ import { createLooker } from './src/prototype-running.mjs';
 import { comparedAtMost } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { withReports } from './src/release-reports.mjs';
+import { baselineHistory, historyFile } from './src/baseline-history.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { split, writersOf } from './src/writers.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -56,6 +57,7 @@ import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
+import { createReleaseSwitches, environmentsRead, withSwitches } from './src/release-switches.mjs';
 import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readRemembered, readSettings } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -84,6 +86,9 @@ if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+// "Release by itself" per environment (AB-313).
+const releaseSwitches = createReleaseSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
+if (demo) for (const environment of demo.releasesByItself) await releaseSwitches.set(demo.project.id, { environment, on: true }, environmentsRead(demo.github().releases));
 const compared = comparedAtMost(config.refreshSeconds);
 // The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
 for (const { id } of demo ? projects : []) {
@@ -96,7 +101,7 @@ const everSensitive = createSensitive({ root: here, demo: Boolean(demo) });
 const setProjects = async (next) => {
   const gone = projects.filter((p) => !next.some((n) => n.id === p.id));
   projects = next;
-  await Promise.all(gone.map((p) => switches.leave(p.id)));
+  await Promise.all(gone.flatMap((p) => [switches.leave(p.id), releaseSwitches.leave(p.id)]));
 };
 
 // project id -> { data, readAt, error, pending, and for clicks: `seq` counts what happened, `done` is the `seq` the last
@@ -108,6 +113,8 @@ const CLICK_WAIT_MS = Number(process.env.AGENT_BOARD_CLICK_WAIT_MS) || 10_000;
 const memory = createMemory({ root: here });
 // Which tested commit is in which build, asked beside the page (AB-165).
 const compares = compareStore(readCompare);
+// What changed per baseline since it was compared before (AB-308). The demo invents it.
+const history = demo ? null : baselineHistory({ fileOf: (id) => historyFile(here, id), readVersions: readBaselineVersions, readTexts: readBaselineTexts });
 // What is read of the sessions is kept, so that after a restart the first page does not wait for all of them (AB-282).
 if (!demo) keepSessions(here, () => projects.map((p) => dirOf(p, here)));
 const LIMIT = 'GitHub’s limit is used up';
@@ -254,6 +261,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
+  // Asked beside the page, and never on a reading from before this start: that may say private of a repository that is public now.
+  const trends = history && baselines && !gh.old ? await history.look(project, { isPrivate, security: roleOn(project, 'security'), file: baselines, refresh: force }) : null;
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
   const changes = demo ? { marks: demo.changes(project.id) } : project.repo ? await noteChanges(here, project.id, { fresh: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.docsUnread && !mapUnread), readAt: gh.readAt, docs, map: map?.text, commit: gh.data?.docsCommit }) : { marks: null };
@@ -346,6 +355,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const builds = releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses);
   // How far a release is, where the project reports it (AB-312).
   const reported = withReports(builds, gh.data?.releaseReports, { cards: board.cards, epics: board.epics, prs, unread: gh.stale ?? gh.error });
+  // Whether an environment releases by itself (AB-313). Only a document that was just read says who may.
+  const byItself = await releaseSwitches.look(project.id, project.repo && !releasesUnread && justRead(gh) ? environmentsRead(builds) : null);
   // And what of it was tested, through the commit (AB-165).
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
@@ -373,10 +384,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     prototypeView: prototype,
     docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
     ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
-    baselines,
+    baselines: trends ? { ...baselines, trends } : baselines,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
-    releases: tested.releases,
+    releases: withSwitches(tested.releases, byItself, { demo: Boolean(demo) }),
     feedback: withPoints(buildFeedback({ issues: onInput, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
@@ -567,6 +578,15 @@ async function endCutOff(project) {
 async function recordOf(project, card, cards, position) {
   const memory = demo ? {} : (await readRemembered(here, project.id, null)).tickets;
   return mergeRecord(card, { cards, position, specialist: card.autoMerge.specialist, memory });
+}
+
+/** Whether this is a reading from GitHub that went well, and not one kept from before. */
+const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.releasesUnread);
+
+/** One click on "Release by itself". It goes by the document as the board has it: nothing is asked of GitHub. */
+function setReleaseSwitch(project, body) {
+  const gh = demo ? { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github() } : github.get(project.id);
+  return releaseSwitches.set(project.id, body, justRead(gh) ? environmentsRead(gh.data.releases) : null);
 }
 
 /** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */
@@ -1182,15 +1202,18 @@ const server = createServer(async (req, res) => {
       const sw = /^\/api\/projects\/([\w-]+)\/auto-(fix|merge)$/.exec(path);
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
+      const rs = /^\/api\/projects\/([\w-]+)\/release-switch$/.exec(path);
+      const releaser = rs && projects.find((p) => p.id === rs[1]);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
       const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
       const dropper = tp && projects.find((p) => p.id === tp[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
+        if (releaser) return send(res, 200, { message: await setReleaseSwitch(releaser, await readBody(req)) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
@@ -1283,6 +1306,8 @@ server.listen(port, '127.0.0.1', () => {
   switches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
+  releaseSwitches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
+  for (const p of projects) releaseSwitches.look(p.id).catch((e) => console.error(e));
   recorder?.start();
   // Also without an open page.
   const every = config.refreshSeconds * 1000;

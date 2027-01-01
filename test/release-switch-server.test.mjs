@@ -1,0 +1,176 @@
+// The route of "Release by itself" (AB-313), on the board's own server: a real project on the invented GitHub, and the demo.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { cp, mkdtemp, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { board } from './board-on-fake.mjs';
+import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
+
+const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `a/`\n- `live`: x\n  - kind: production\n  - path: `b/`\n';
+
+test('a real project: the card says it, the server refuses it, and so another origin and content type', async (t) => {
+  const b = await board(t, { start: { releases } });
+  const [sandbox, live] = (await b.get()).releases.environments;
+  assert.deepEqual([sandbox.auto.show, sandbox.auto.built, sandbox.auto.on, live.auto.show], ['switch', false, false, 'never']);
+  const refused = await b.post('release-switch', { environment: 'sandbox', on: true });
+  assert.deepEqual([refused.status, /coming later/.test(refused.text)], [409, true], refused.text);
+  const send = (headers) => fetch(`${b.base}/api/projects/p/release-switch`, { method: 'POST', headers, body: JSON.stringify({ environment: 'sandbox', on: false }) });
+  assert.equal((await send({ 'content-type': 'application/json', origin: 'http://example.test' })).status, 403);
+  assert.equal((await send({ 'content-type': 'text/plain', origin: b.base })).status, 403);
+  assert.equal((await send({ 'content-type': 'application/json', origin: b.base })).status, 200, 'off is always allowed');
+  await assert.rejects(stat(join(b.dir, 'data', 'p', 'auto-merge', 'release-switches.json')), { code: 'ENOENT' });
+});
+
+test('the demo: one starts on, a click turns another on and off, and production is refused', async (t) => {
+  const copy = await mkdtemp(join(tmpdir(), 'board-switch-demo-'));
+  let running;
+  t.after(async () => {
+    if (running) {
+      const gone = new Promise((resolve) => running.once('exit', resolve));
+      running.kill();
+      await gone;
+    }
+    await removeTempDir(copy);
+  });
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs'), join('test', 'demo-prototype.mjs'), join('test', 'demo-team.mjs'), join('team', 'settings.json')]) await cp(join(here, f), join(copy, f), { recursive: true });
+  const { server, port } = await startServer({ cwd: copy, args: ['server.mjs', '--demo'], env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1' } });
+  running = server;
+  const base = `http://127.0.0.1:${port}`;
+  const autos = async () => Object.fromEntries((await (await fetch(`${base}/api/projects/demo`)).json()).releases.environments.map((e) => [e.name, e.auto]));
+  const click = async (body) => (await fetch(`${base}/api/projects/demo/release-switch`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(body) })).status;
+  const first = await autos();
+  assert.deepEqual([first.speeltuin.on, first.proefdraai.on, first.winkel.show], [true, false, 'never']);
+  assert.ok(first.speeltuin.next);
+  assert.equal(await click({ environment: 'proefdraai', on: true, at: '09:15' }), 200);
+  const second = await autos();
+  assert.deepEqual([second.proefdraai.on, second.proefdraai.at, second.proefdraai.built], [true, '09:15', true]);
+  assert.equal(await click({ environment: 'proefdraai', on: false }), 200);
+  assert.equal(await click({ environment: 'winkel', on: true }), 409);
+  assert.equal((await autos()).proefdraai.on, false);
+  // A click on another project of the demo goes by the document of that project, not by the shop's.
+  const elsewhere = await fetch(`${base}/api/projects/library/release-switch`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ environment: 'speeltuin', on: true }) });
+  assert.equal(elsewhere.status, 409);
+});
+
+/**
+ * A board on the invented GitHub with the switch opened, in its copy only: what AB-315 does with one word. It also reads
+ * the documents again at every Refresh.
+ */
+async function opened(t, start = {}) {
+  const change = async (file, from, to) => {
+    const text = await readFile(file, 'utf8');
+    assert.ok(text.includes(from), from);
+    await writeFile(file, text.replace(from, to));
+  };
+  let server = null;
+  const stop = async () => {
+    if (!server || server.exitCode !== null || server.signalCode !== null) return;
+    const gone = new Promise((resolve) => server.once('exit', resolve));
+    server.kill();
+    await gone;
+  };
+  // Before `board`: the hooks run in the order they were made, and its own takes the stand-in `gh` away.
+  t.after(stop);
+  const b = await board(t, {
+    start: { releases, ...start },
+    prepare: async (dir) => {
+      await change(join(dir, 'src', 'release-switches.mjs'), 'export const BUILT = false;', 'export const BUILT = true;');
+      await change(join(dir, 'src', 'github-memory.mjs'), 'export const REFRESH_GAP = 60_000;', 'export const REFRESH_GAP = 0;');
+    },
+  });
+  const sandbox = async (query = '') => (await b.get(query)).releases.environments[0].auto;
+  const turn = (on) => b.post('release-switch', { environment: 'sandbox', on });
+  const config = join(b.dir, 'config.json');
+  const listed = await readFile(config, 'utf8');
+  server = b.server;
+  /** The same copy of the board, started again. The answers then come from its new port. */
+  const restart = async () => {
+    await stop();
+    const next = await startServer({ cwd: b.dir, env: b.env });
+    server = next.server;
+    const base = `http://127.0.0.1:${next.port}`;
+    b.get = async (query = '') => (await fetch(`${base}/api/projects/p${query}`)).json();
+    b.base = base;
+    b.post = async (path, body) => {
+      const res = await fetch(`${base}/api/projects/p/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(body) });
+      return { status: res.status, text: await res.text() };
+    };
+  };
+  return { b, sandbox, turn, config, listed, restart };
+}
+const production = releases.replace('kind: sandbox', 'kind: production');
+
+test('opened: on stays on after a restart, and a project taken off the list and put back starts off', async (t) => {
+  const { b, sandbox, turn, config, listed, restart } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await restart();
+  assert.equal((await sandbox()).on, true);
+  const removed = await fetch(`${b.base}/api/setup/remove`, { method: 'POST', headers: { origin: b.base, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'p' }) });
+  assert.equal(removed.status, 200, await removed.text());
+  await writeFile(config, listed);
+  await fetch(`${b.base}/api/overview`);
+  assert.equal((await sandbox()).on, false);
+});
+
+test('opened: a project that was off the list at a start comes back with its switch off', async (t) => {
+  const { b, sandbox, turn, config, listed, restart } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await writeFile(config, JSON.stringify({ port: 1, refreshSeconds: 60, projects: [] }));
+  await restart();
+  // The record of a project that is gone goes right after the start: wait for that.
+  const records = join(process.env.AGENT_BOARD_OWN_RECORD, createHash('sha256').update(await realpath(b.dir)).digest('hex'), 'release-switches');
+  for (let i = 0; i < 100 && (await readdir(records)).length; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(await readdir(records), [], 'no record is left');
+  await writeFile(config, listed);
+  await restart();
+  assert.equal((await sandbox()).on, false);
+});
+
+test('opened: a document that changes to production turns it off for good', async (t) => {
+  const { b, sandbox, turn } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await b.fake.set({ releases: production });
+  await sandbox('?refresh=1');
+  await b.fake.set({ releases });
+  const back = await sandbox('?refresh=1');
+  assert.deepEqual([back.show, back.on, back.why], ['switch', false, 'production']);
+});
+
+test('opened: a failed reading changes nothing, and no click goes by a document kept from before', async (t) => {
+  const { b, sandbox, turn, restart } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await b.fake.set({ down: true });
+  assert.equal((await sandbox('?refresh=1')).on, true);
+  const kept = await b.post('release-switch', { environment: 'sandbox', at: '08:00' });
+  assert.deepEqual([kept.status, /has not read/.test(kept.text)], [409, true], kept.text);
+  await restart();
+  assert.equal((await sandbox()).on, true, 'a reading saved before, with GitHub down');
+  // While the first reading after a start is still going on, only the saved one is there.
+  await b.fake.set({ down: false, slow: 3000 });
+  await restart();
+  await sandbox();
+  const saved = await b.post('release-switch', { environment: 'sandbox', at: '08:00' });
+  assert.deepEqual([saved.status, /has not read/.test(saved.text)], [409, true], saved.text);
+  // Only the question about the releases document fails: there are no cards then, and the switch is as it was.
+  await b.fake.set({ slow: 0 });
+  await sandbox('?refresh=1');
+  await b.fake.set({ failing: 'releases:object' });
+  assert.deepEqual((await b.get('?refresh=1')).releases.environments, []);
+  await b.fake.set({ failing: '' });
+  assert.equal((await sandbox('?refresh=1')).on, true);
+});
+
+test('opened: a click before the first reading is refused', async (t) => {
+  const { turn } = await opened(t, { slow: 3000 });
+  const early = await turn(true);
+  assert.deepEqual([early.status, /has not read/.test(early.text)], [409, true], early.text);
+});

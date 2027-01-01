@@ -112,8 +112,14 @@ export function planSecurityHtml(plan, d) {
   return `<h3>Security report</h3><div class="md page">${markdown(plan.security, d.repo, { levels: true })}</div>`;
 }
 
-/** Under a plan on Home, after the security report: how many points got each outcome, and the look-back the architect wrote. Nothing when there is neither. */
+/**
+ * Under a plan on Home, after the security report. A plan that "Per plan" on Team has gets one link there (AB-336). Else: how many
+ * points got each outcome, and the look-back the architect wrote; nothing when there is neither.
+ */
 export function planLookbackHtml(plan, d) {
+  if (d.numbers?.plans?.some((p) => p.slug === plan.slug)) {
+    return `<p><a id="${esc(`home-numbers-${plan.slug}`)}" href="${esc(href({ project: d.id, view: 'plans', query: { plan: plan.slug } }))}" data-want-spot="plan-name">Numbers and look-back</a></p>`;
+  }
   const list = plan.outcomes ?? [];
   if (!list.length && plan.lookback == null) return '';
   // A look-back that exists but has nothing in it yet is still to come.

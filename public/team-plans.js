@@ -188,7 +188,7 @@ function planHtml(d, p, folds) {
     ? `${markHtml('holds', 'Finished')} ${p.mergedAt ? `${dayText(p.mergedAt)}. ` : ''}${plural(p.total, 'ticket')}${p.from && p.mergedAt ? `, from ${dayText(p.from)} to ${dayText(p.mergedAt)}` : ''}.`
     : `${markHtml('making', 'Under way')} ${p.done} of ${p.total} tickets done. These are the numbers so far.`;
   return `<article class="pp-plan" aria-labelledby="plan-name"><h2 id="plan-name" tabindex="-1">${esc(p.name)}</h2>
-    <p>${state} <a id="plan-open" href="${esc(href({ project: d.id, view: 'home' }))}" data-home-worse="${esc(`home/plan-${p.slug}`)}">Open the plan</a></p>
+    <p>${state} <a id="plan-open" href="${esc(href({ project: d.id, view: 'home' }))}" data-want-spot="${esc(`home-plan-${p.slug}`)}" data-home-worse="${esc(`home/plan-${p.slug}`)}">Open the plan</a></p>
     <div class="pp-both">${numbersHtml(d, p)}${learnedHtml(d, p, folds)}</div>${ticketsHtml(d, p)}</article>`;
 }
 

@@ -105,7 +105,7 @@ One point is asked once in every project, also one with tickets and also when it
 - **A public repository** holds only what may be public. Does an answer not fit, such as an address that is not public? Say so, leave it out of the document, and ask what may stand there.
 - **Never ask for a password, key or code.** Does the user give one? Don't save or repeat it, and say that it is not needed.
 - **A project that exists** (`/team <code> set up`, or the user asks): read the repository first, then propose in one message what you saw for each point, such as the language and what looks like a module. The user corrects it. Bring it up yourself only when they ask.
-- Fixing and merging by itself you never turn on. Say that it exists and where the switches are, when they are there.
+- Fixing, merging and releasing by itself you never turn on, and you don't ask the user to turn one of these switches on. Say that it exists and where the switches are, when they are there.
 
 ## The check on a public text
 What was public once can't be taken back. So in a project with a public repository, or when you don't know whether it is public, you check every text before it goes to GitHub: a ticket, an epic, a comment and the text of a pull request. Also when it is one line, and also when it changes a text that is there already.
