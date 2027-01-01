@@ -235,7 +235,7 @@ test('the server sends the comparison to the page: the shop has one, the second 
   assert.equal(gapsOf(shop).length, 5);
   assert.match(gapsOf(shop)[4], /For the organisation, not for the software/);
   assert.match(shop, /1 sensitive change since/);
-  assert.deepEqual(countsIn(shop).slice(0, 4), ['2 gaps', '3 partly', '1 not looked at', '4 covered']);
+  assert.deepEqual(countsIn(shop).slice(0, 4), ['2 gaps', '3 partly', '1 waits for your answer', '4 covered']);
   assert.match(shop, /168 items/);
   assert.match(shop, /Replaced editions <span class="count">1<[\s\S]*No longer used <span class="count">1</);
   assert.match(shop, /Parcel Safety List[^\n]*?Not compared yet/);

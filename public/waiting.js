@@ -34,6 +34,9 @@ export const choiceRowHtml = (d, choice, { buttons = true, answer = null } = {})
 /** The open questions of the specs as one row: the number, and the way to "Still open" on the Specs tab, where they are answered. */
 export const specsRowHtml = (project, n) => `<li><a href="${esc(href({ project, view: 'specs' }))}" data-want-spot="still-open">Specs: ${n} open question${n === 1 ? '' : 's'}</a></li>`;
 
+/** The questions about the baselines as one row, and the way to them on Security (AB-347). */
+export const baselineQuestionsRowHtml = (project, n) => `<li><a href="${esc(href({ project, view: 'security' }))}" data-want-spot="baseline-questions">Security: ${n} question${n === 1 ? '' : 's'} about the baselines</a></li>`;
+
 /**
  * The one quiet line under "Waiting for you": how many pull requests are better merged later, and a click shows them. `others` is how many things wait.
  * `rows` is one `<li>` per pull request; `fold` remembers on this project whether the line was open,
@@ -48,19 +51,22 @@ export function laterHtml(rows, others, { fold = '', project = '', open = false 
 export const laterRowHtml = (c, url) => `<li><a href="${esc(url)}">${rowNameHtml(c)}</a><span>${advisedMarkHtml(c)}</span><span class="muted">${esc(advisedWhyText(c))}</span></li>`;
 
 /**
- * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead and the row of the specs are never cut off: `max` counts the other rows.
+ * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead and the rows of questions (the specs, the baselines) are never cut off: `max` counts the other rows.
  * What is cut off opens in the same place with "Show n more" (`opened`); `data-waiting-more` is the place of the first row it opens.
  * `buttons: false` leaves out the buttons that decide.
  * `answer(choice)` gives what a choice needs to be answered on the page; without it, or without buttons, a choice has none.
  */
 export function waitListHtml(d, items, { max = items.length, buttons = true, answer = null, opened = false } = {}) {
-  const others = items.filter((x) => !x.choice && !x.specs);
+  // The rows that stand for all the questions of a screen: last, and never cut off.
+  const questions = items.filter((x) => x.specs || x.baselineQuestions);
+  const others = items.filter((x) => !x.choice && !questions.includes(x));
   const choices = items.filter((x) => x.choice);
   const rest = others.slice(max);
   const more = rest.length ? `<p><button type="button" class="quiet" id="waiting-more" data-waiting-more="${choices.length + max}" aria-expanded="${opened}">${opened ? 'Show fewer' : `Show ${rest.length} more`}</button></p>` : '';
-  const shown = [...choices, ...(opened ? others : others.slice(0, max)), ...items.filter((x) => x.specs)];
+  const shown = [...choices, ...(opened ? others : others.slice(0, max)), ...questions];
   const row = (x) => {
     if (x.specs) return specsRowHtml(d.id, x.specs);
+    if (x.baselineQuestions) return baselineQuestionsRowHtml(d.id, x.baselineQuestions);
     if (x.choice) return choiceRowHtml(d, x.choice, { buttons, answer });
     return x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : waitRowHtml(d, x.card, { buttons });
   };
