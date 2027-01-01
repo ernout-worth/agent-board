@@ -196,7 +196,9 @@ The screen Input is under the tab of the same name, which comes after Board; it 
 | Your review | The review report is about the PR's latest commit, and with a security review the security report too |
 | Done | The issue is closed, or a PR without an issue is merged |
 
-Every epic has its own lane across the columns. Lanes with work under way come first. A lane where everything is done starts collapsed, unless all lanes are done. Click a lane's name to collapse or expand it; your browser remembers it. A ticket that several epics list goes to its parent on GitHub, otherwise to the first epic that lists it.
+Every epic has its own lane across the columns. Lanes with work under way come first, but before all of them the epic you gave priority. A lane where everything is done starts collapsed, unless all lanes are done. Click a lane's name to collapse or expand it; your browser remembers it. A ticket that several epics list goes to its parent on GitHub, otherwise to the first epic that lists it.
+
+**Priority.** One epic per project can go first: **Give priority** on Home or at its lane saves `data/<project>/priority.json` on this computer (`src/priority.mjs`, route `POST /api/projects/<id>/priority`), its open tickets and everything they wait for stand first in every list and in the order of merging (which pull request goes first changes, never what may be merged), and `watch` tells the lead. It ends by itself when all its tickets are done, and Home says so once.
 
 Board opens **Compact**: a ticket is one line with its key and name, two at most, and a brief says who has the turn. **Your review** stays open as small cards with the verdict and the counts, because that is where you decide. A line keeps its mark for what waits for you, a conflict, a failing check and what the ticket waits on, and the head of a folded epic names those tickets. **Cards**, the switch next to it at the top left, shows the full cards with the part, the model, the time and the other tags; a column you chose with its heading shows as cards too. Your browser remembers the view per project.
 

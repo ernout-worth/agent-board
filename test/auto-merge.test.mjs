@@ -886,3 +886,21 @@ test('after a fix without a new commit it merges by itself only when no other re
   // An attempt of auto-fix that was withdrawn stays the user's.
   assert.deepEqual(ids(blocksOf({ fixes: { 5: asked }, report }, { attempts: [attempt(HEAD, { withdrawn: '2026-01-02T00:00:00Z' })] })), ['withdrawn']);
 });
+
+test('priority changes which pull request goes first and never what may be merged', () => {
+  // And what `ALONE` has no row for: what the lead's order, their advice and the rules for merging hold.
+  const more = [
+    ['order', null, {}, {}, { orderHold: 'Held by the order.' }],
+    ['advised', null, {}, {}, { advisedWait: { ref: 'A-3' } }],
+    ['rules', null, { pr: { files: ['CODEOWNERS'] } }],
+  ];
+  for (const [id, , over, given, on] of [...ALONE, ...more, ['nothing', null, {}]]) {
+    const { cards } = boardOf(over);
+    const card = { ...cards.find((c) => c.pr?.number === 5), ...on };
+    const blocks = (one) => autoMergeBlocks(one, { cards: cards.map((c) => (c.id === one.id ? one : c)), ...ORDINARY, ...given });
+    const without = blocks(card);
+    // The row holds what it says: two empty lists would prove nothing.
+    assert.ok(id === 'nothing' ? !without.length : ids(without).includes(id), `${id} in ${ids(without)}`);
+    assert.deepEqual(blocks({ ...card, priority: 'Priority' }), without, id);
+  }
+});
