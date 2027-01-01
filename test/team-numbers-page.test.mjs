@@ -81,7 +81,7 @@ test('findings and rounds are never coloured or marked', () => {
 });
 
 test('a new project, no report, and no ticket in these 14 days are said in words, never as 0 findings', () => {
-  assert.match(words(page({ numbers: numbers({ any: false }) })), /Nothing to show yet The numbers start with the first merged ticket\./);
+  assert.match(words(page({ numbers: numbers({ any: false }) })), /Nothing to show yet The numbers start with the first merged ticket\. From 10 finished tickets in two periods of 14 days, the board also says what goes better or worse\./);
   const unreported = words(page({ numbers: numbers({ findings: { last: { ...nothing, noReport: 9 }, before: { ...nothing, noReport: 4 } }, kinds: [], comesBack: null }) }));
   assert.match(unreported, /No finished ticket had a report, so there is nothing to count\. Before: no ticket had a report\./);
   assert.doesNotMatch(unreported, /0 findings/);
@@ -139,4 +139,25 @@ test('the bugs found after merging stand between the repair rounds and the findi
   assert.ok(html.indexOf('id="team-rounds"') < html.indexOf('id="team-bugs"') && html.indexOf('id="team-bugs"') < html.indexOf('id="team-findings"'));
   assert.match(words(page({ numbers: numbers({ bugs, finished: { last: 0, before: 4 } }) })), /What goes wrong Bugs found None reported\./);
   assert.match(NUMBERS_COUNTED, /A bug nobody reported is not here\./);
+});
+
+test('merge conflicts stand first, say "at least", "None seen" or why it is not measured, and never a bare 0', () => {
+  const period1 = (more) => ({ why: null, of: 9, tickets: 0, list: [], unread: 0, ...more });
+  const row = (last, before = period1()) => page({ numbers: numbers({ conflicts: { last, before } }) });
+  const said = (last, before) => words(row(last, before));
+  const seen = row(period1({ tickets: 2, list: [{ id: '1', count: 2 }, { id: '2', count: 1 }] }), period1({ tickets: 1, of: 4 }));
+  assert.ok(seen.indexOf('id="team-conflicts"') < seen.indexOf('id="team-rounds"'));
+  assert.match(words(seen), /Merge conflicts At least 2 tickets had one\. Before: at least 1 of 4\. .*2 conflicts.*1 conflict\b/);
+  assert.match(seen, /<a id="team-conflicts-1" href="#\/lemon\/team\/1">/);
+  assert.match(said(period1()), /Merge conflicts None seen\. Before: none seen\./);
+  assert.match(said(period1({ unread: 1 }), period1({ unread: 2 })), /None seen, but the board can’t read what it kept of 1 ticket\. Before: none seen, but the board can’t read what it kept of 2 tickets\./);
+  const off = { kind: 'off', from: new Date(2026, 11, 18, 12).getTime(), to: new Date(2026, 11, 24, 12).getTime() };
+  const gone = row(period1({ why: off, tickets: 1, list: [{ id: '1', count: 1 }] }), period1({ why: { kind: 'since', at: new Date(2026, 11, 20).getTime() } }));
+  assert.match(words(gone), /Merge conflicts Not measured: the board was not looking from 18 December until 24 December, so it can’t say how many there were\. Before: not measured, the board keeps merge conflicts only since 20 December\./);
+  // Without a count there is no list: a part would read as all of them.
+  assert.match(gone, /<p class="tm-row" id="team-conflicts">/);
+  assert.match(said(period1({ why: { kind: 'never' } }), period1({ of: 0 })), /Not measured: the board has not kept merge conflicts yet\. Before: no ticket was finished\./);
+  assert.match(said(period1({ why: { kind: 'unread' } })), /can’t read since when it kept merge conflicts/);
+  for (const html of [seen, gone, row(period1())]) assert.doesNotMatch(words(html).match(/Merge conflicts.*?(?=Repair rounds)/)[0], /\b0\b/);
+  assert.match(NUMBERS_COUNTED, /the text says “at least”/);
 });

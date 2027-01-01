@@ -1,0 +1,16 @@
+/* "What stands out" on Team (AB-132). Every rule stays inside .tm-stands. */
+.tm-stands { --worse: var(--red-mark); --better: var(--green-mark); background: var(--paper); border-radius: 10px; padding: .75rem .9rem; display: grid; gap: .9rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); }
+.tm-stands p { margin-top: .4rem; max-width: 40rem; }
+.tm-stands ul { list-style: none; padding: 0; margin: .4rem 0 0; }
+.tm-stands li a, .tm-stands .tm-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .25rem 0; }
+.tm-stands li a { text-decoration: none; }
+.tm-stands li a > span:first-child { text-decoration: underline; }
+.tm-stands .tm-verdict { color: var(--ink); }
+.tm-stands .tm-verdict.is-worse { color: var(--worse); font-weight: 600; }
+.tm-stands .tm-verdict.is-better { color: var(--better); font-weight: 600; }
+/* On the dark paper the marks of the board are too faint for words: 4.5 to 1 is asked (docs/design/colour.md). */
+@media (prefers-color-scheme: dark) {
+  .tm-stands { --worse: #ffc4bd; --better: #a6e5c4; }
+}
+/* The one line of Home (AB-133). Not amber: nothing here waits for a click. */
+.tm-worse { background: var(--paper); border-radius: 10px; padding: .6rem .9rem; }

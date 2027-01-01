@@ -48,7 +48,7 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { committedDate: at(1
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
  * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. A merge fails with the words `refuse`, and with `later` it is said to be fine and not done; `moved` is the commit the branch is at by then, and with `later` it hangs for `hang` ms. From the first call that holds the words `thenFailing.after`, which takes `wait` ms itself, calls that hold `thenFailing.words` fail. `fresh` has what the question for one issue adds, by number. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
- * without them there is none. `deployments` are the releases the project reported, see `releasesOf`. `adr` holds the files of docs/adr/ like `folder`, and `docsDay` is when the newest commit under docs/ was made. `baselines` is the text of docs/security-baselines.md, `conventions` that of docs/conventions.md and `security` that of docs/security.md. Of an issue, a pull request and the main branch it gives only what the question asks, see `onlyAsked`.
+ * without them there is none. `deployments` are the releases the project reported, see `releasesOf`. `adr` holds the files of docs/adr/ like `folder`, and `docsDay` is when the newest commit under docs/ was made. `baselines` is the text of docs/security-baselines.md, `conventions` that of docs/conventions.md and `security` that of docs/security.md. `baselinesBefore` are the older versions of the comparison, newest first (a text, or the fields of a blob). Of an issue, a pull request and the main branch it gives only what the question asks, see `onlyAsked`.
  * `main` are the commits on the main branch, see `onMain`, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
@@ -56,7 +56,7 @@ export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, security: null, testing: null, docsDay: null, adr: null, deployments: [], compare: null, ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, baselinesBefore: [], conventions: null, security: null, testing: null, docsDay: null, adr: null, deployments: [], compare: null, ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
@@ -101,7 +101,7 @@ export function onlyAsked(question, data) {
     words.shift();
     return list;
   };
-  const kind = (x) => (x.committedDate ? 'Commit' : x.context ? 'StatusContext' : 'CheckRun');
+  const kind = (x) => (x.committedDate ? 'Commit' : x.context ? 'StatusContext' : 'byteSize' in x ? 'Blob' : 'CheckRun');
   const cut = (list, args) => {
     const [, end, most] = /\b(first|last):(\d+)/.exec(args) ?? [];
     const nodes = !end ? list.nodes : end === 'first' ? list.nodes.slice(0, Number(most)) : list.nodes.slice(-Number(most));
@@ -247,6 +247,21 @@ export async function answer(stateFile, logFile) {
     return missing ? fail('gh: Could not resolve to a Repository') : undefined;
   }
   if (vars.folder) return out({ data: { repository: { mapFolder: null } } });
+  const rateLimit = { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3600_000).toISOString() };
+  // The versions of the comparison with the baselines (AB-308), and the texts of those asked by their id.
+  if (q.includes('history(first:50,path:"docs/security-baselines.md")')) {
+    const ids = s.baselines == null ? [] : ['b1', ...s.baselinesBefore.map((_, i) => `old${i}`)];
+    const history = { pageInfo: { hasNextPage: false }, nodes: ids.map((oid, i) => ({ oid: `c${i}`, file: { oid } })) };
+    return give(q, { rateLimit, repository: { defaultBranchRef: { target: { committedDate: at(1), history } } } });
+  }
+  if (q.includes('object(oid:')) {
+    const blob = (oid) => {
+      const found = s.baselinesBefore[Number(oid.replace('old', ''))];
+      const fields = typeof found === 'string' ? { text: found } : found;
+      return found === undefined ? null : { oid, byteSize: fields.text?.length ?? 0, isBinary: false, isTruncated: false, ...fields };
+    };
+    return give(q, { rateLimit, repository: { object: (args) => blob(vars[/\$(b\d+)/.exec(args)[1]]) } });
+  }
   if (q.includes('object(expression')) {
     const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
     const mapFolder = s.folder && { entries: Object.entries(s.folder).map(([name, x]) => ({ name, type: 'blob', object: { oid: `o-${name}-${x.length}`, isBinary: false, isTruncated: false, ...(typeof x === 'string' ? { text: x } : x) } })) };

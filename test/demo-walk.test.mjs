@@ -138,7 +138,7 @@ const PARTS = {
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
   noneSays: ['greenhouse', (d, p) => has(p.board, `None of the ${d.noneSays} open tickets says whether it is sensitive`)],
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
-  auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `data-merge="off" aria-pressed="true">Off</button>`)],
+  auto: ['demo', (d, p) => has(p.board, `aria-label="Auto-fix: off"`, `aria-label="Auto-merge: off"`)],
   // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
   pause: ['demo', (d, p) => has(p.pauseSlot, 'data-pause="demo"', '>Pause<') && has(p.bar, 'title="Playing, auto-fix and auto-merge are off. 4 at work."')],
   atWork: ['greenhouse', (d, p) => has(p.bar, 'title="Auto-fix is on. 1 at work."', 'title="On pause.')],
@@ -231,6 +231,7 @@ const PLAN_PARTS = {
   outcomes: ['demo', (p) => has(p.home, 'class="plain outcomes"')],
   lookback: ['demo', (p) => has(p.home, 'Demo look-back.')],
   keys: null,
+  lookbackAt: null, // says which look-back session wrote it, and is not shown
 };
 const BRIEF_PARTS = {
   slug: ['demo', (p) => has(p.home, 'data-fold-id="home/brief-returns"')],
@@ -341,6 +342,23 @@ test('the project with many finished tickets shows the last 14 days, and Home ha
   assert.match(pages.lantern.team, /1 ticket had no report and is not counted/);
   assert.match(pages.lantern.team, /Comes back the most: <strong>/);
   assert.match(pages.lantern.team, /3 found after merging\. Before: 1\./);
+  assert.match(pages.lantern.team, /At least 10 tickets had one\. Before: at least 2 of 19\./);
+  assert.match(pages.lantern.team, /Waiting<\/span> <span class="tm-verdict is-worse">.*Merge conflicts<\/span> <span class="tm-verdict is-worse">.*Repair rounds<\/span> <span class="tm-verdict is-better">.*Findings in reviews<\/span> <span class="tm-verdict"><span aria-hidden="true">=<\/span>.*Bugs found<\/span> <span class="tm-verdict">Too few to compare/s);
+  assert.match(pages.demo.team, /Too few to compare/);
+  assert.match(pages.lantern.home, /<p class="tm-worse">Work waits longer than before and more tickets had a merge conflict\. <a /);
+  assert.doesNotMatch(pages.demo.home, /tm-worse/);
+  assert.match(pages.lantern.home, /Which agents are working right now stands on/);
+  // Per plan (AB-134): the finished plan with the newest merge first, with its look-back and its tickets.
+  assert.match(pages.lantern.plans, /<h2 id="plan-name" tabindex="-1">Order mails<\/h2>.*What the architect learned.*Built twice.*The 8 tickets/s);
+  assert.match(pages.lantern.plans, /id="pp-pick-delivery-choices".*5 of 6 done/s);
+  assert.match(pages.lantern.plans, /id="pp-pick-shop-on-a-phone"/);
+  // Home links to each plan of "Per plan" in place of its look-back (AB-336).
+  assert.match(pages.lantern.home, /<summary id="home-plan-order-mails">Plan: Order mails/);
+  assert.match(pages.lantern.home, /href="#\/lantern\/plans\?plan=order-mails" data-want-spot="plan-name">Numbers and look-back</);
+  // The server hands the times and the tokens to the numbers of the plans.
+  assert.match(pages.lantern.plans, /Most on you: \d+ days of the.*Only here: 1.*[0-9.]+ M new\./s);
+  assert.match(pages.lantern.team, /16 of 21 tickets waited more than a day\. .{0,60}Before: 6 of 19\./);
+  assert.match(pages.demo.team, /Merge conflicts<\/span> <span class="tm-says">None seen\./);
   for (const page of [pages.demo, pages.lantern]) assert.doesNotMatch(page.home, /home\/reviews|class="stats"/);
 });
 

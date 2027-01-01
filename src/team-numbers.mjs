@@ -37,8 +37,11 @@ export function prsOfPeriods(cards, now = Date.now()) {
 /** The most first; with the same number the ticket that was merged last. */
 const most = (list, key) => [...list].sort((a, b) => b[key] - a[key] || b.mergedAt - a.mergedAt).map(({ mergedAt, ...row }) => row);
 
+/** Does the board know a review of this pull request? */
+export const reviewedBy = (reports, security, byPr) => (pr) => Boolean(reports[pr] || security[pr] || byPr[pr]?.reports?.length || byPr[pr]?.security?.length);
+
 /** `of` are the tickets the board knows a review or a round of; `unreviewed` the others, which say nothing about rounds. */
-function roundsIn(tickets, byPr, reviewed, unreadable) {
+export function roundsIn(tickets, byPr, reviewed, unreadable) {
   const all = tickets.map((t) => {
     const found = t.prs.map((pr) => roundsOf(pr, byPr));
     // A report that can't be read may hold a round that nothing else shows.
@@ -48,7 +51,9 @@ function roundsIn(tickets, byPr, reviewed, unreadable) {
   const rows = all.filter((r) => r.rounds > 0 || r.seen).map(({ seen, ...row }) => row);
   const list = most(rows.filter((r) => r.rounds > 0), 'rounds');
   // A ticket that may have had a round that nothing shows makes the total "at least" too.
-  return { tickets: list.length, of: rows.length, unreviewed: tickets.length - rows.length, atLeast: rows.some((r) => r.atLeast && !r.rounds), list };
+  // For these the board can't tell whether there was a round (AB-132).
+  const unsure = rows.filter((r) => r.atLeast && !r.rounds).length;
+  return { tickets: list.length, of: rows.length, unreviewed: tickets.length - rows.length, atLeast: unsure > 0, unsure, list };
 }
 
 /**
@@ -57,7 +62,7 @@ function roundsIn(tickets, byPr, reviewed, unreadable) {
  * and `unread` the others. A pull request of several tickets gives its findings to each of them, and counts once in
  * `points`; `shared` says that happened. `kinds` has per kind { points, tickets, prs }.
  */
-function findingsIn(tickets, reports, security, unreadable) {
+export function findingsIn(tickets, reports, security, unreadable) {
   const counted = new Set(); // pull requests whose findings are in the total
   const kinds = new Map();
   const rows = [];
@@ -108,7 +113,7 @@ function findingsIn(tickets, reports, security, unreadable) {
  */
 export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, unreadable = [], roundsUnread = false, now = Date.now() }) {
   const broken = new Set(unreadable.map(Number));
-  const reviewed = (pr) => Boolean(reports[pr] || security[pr] || byPr[pr]?.reports?.length || byPr[pr]?.security?.length);
+  const reviewed = reviewedBy(reports, security, byPr);
   const periods = periodsAt(now);
   const all = finishedTickets(cards);
   const inPeriod = (name) => all.filter((t) => periodOf(t.mergedAt, periods) === name);
@@ -208,4 +213,41 @@ export function waitingPeriods({ cards, turns = {}, began = null, counted, now =
     unreadSessions: counted ? counted.unreadable.length : null,
     counting: Boolean(counted?.counting),
   };
+}
+
+/** From this long without a look on, what happened in the meantime may have been missed (AB-128). */
+const OFF = 24 * 3_600_000;
+
+/** Why the conflicts of this period can't be counted, or null. */
+export function notMeasured(period, looked, prs, now) {
+  if (looked === null) return { kind: 'unread' };
+  if (!looked) return { kind: 'never' };
+  const began = Date.parse(looked.began);
+  if (began > period.from) return { kind: 'since', at: began };
+  // A computer that is off while nothing happens misses nothing: only a gap in which a pull request was opened or merged counts.
+  const events = prs.flatMap((p) => [p.createdAt, p.mergedAt]).map((t) => Date.parse(t ?? '')).filter(Number.isFinite);
+  const starts = [began, ...looked.stretches.map((s) => Date.parse(s.until))];
+  const ends = [...looked.stretches.map((s) => Date.parse(s.from)), now];
+  for (let i = 0; i < starts.length; i++) {
+    const [from, to] = [starts[i], ends[i]];
+    if (to - from >= OFF && from < period.to && to > period.from && events.some((t) => t > from && t < to)) return { kind: 'off', from, to };
+  }
+  return null;
+}
+
+/**
+ * "Merge conflicts" on Team (AB-128). `conflicts` per card id, `unread` and `looked` as `readTurns` (src/recorder.mjs) gives
+ * them, `prs` the pull requests as GitHub has them. Gives per period { why, of, tickets, list: [{ id, count }], unread }:
+ * `why` is null, or why it is not measured: { kind: 'since', at }, { kind: 'off', from, to }, { kind: 'never' } or
+ * { kind: 'unread' }. `of` are the finished tickets, `unread` how many of them have a file that can't be read.
+ */
+export function conflictPeriods({ cards, conflicts = {}, unread = [], looked, prs = [], now = Date.now() }) {
+  const periods = periodsAt(now);
+  const finished = finishedTickets(cards);
+  const inPeriod = (name) => {
+    const tickets = finished.filter((t) => periodOf(t.mergedAt, periods) === name);
+    const list = most(tickets.map((t) => ({ id: t.id, mergedAt: t.mergedAt, count: conflicts[t.id]?.length ?? 0 })).filter((r) => r.count > 0), 'count');
+    return { why: notMeasured(periods[name], looked, prs, now), of: tickets.length, tickets: list.length, list, unread: tickets.filter((t) => unread.includes(t.id)).length };
+  };
+  return { last: inPeriod('last'), before: inPeriod('before') };
 }

@@ -10,11 +10,13 @@ import { markedText, shortOf } from '../src/short.mjs';
 import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { parseBaselines } from '../public/baselines.js';
+import { summaryOf as baselinesAt, trendsOf } from '../src/baseline-history.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
-import { demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
+import { demoLooked, demoPlans, demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -283,8 +285,55 @@ const BASELINES = [
   '',
 ].join('\n');
 
-const shopBaselines = () =>
-  readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+// The versions of that file before this one (AB-308), newest first, with only what differs from now. The long list has gone
+// every way there is, over two comparisons before; OWASP ASVS was compared again and nothing changed; the API list was
+// compared once; and in the OWASP Top 10 of before one item could not be read.
+/** The items of a list with what the file said then: for each { was, said, n }, the first `n` not taken yet that are `was` now. */
+function saidThen(lines, changes) {
+  const out = [...lines];
+  const taken = new Set();
+  for (const { was, said, n } of changes) {
+    let left = n;
+    for (const [i, line] of out.entries()) {
+      if (!left || taken.has(i) || !line.startsWith('- ') || !line.includes(`): ${was}`)) continue;
+      out[i] = `${line.slice(0, line.indexOf('): ') + 3)}${said}`;
+      taken.add(i);
+      left -= 1;
+    }
+  }
+  return out;
+}
+/** The part of the file under this heading, compared on `date`. */
+const listOn = (heading, date) => {
+  const lines = BASELINES.split('\n');
+  const from = lines.findIndex((l) => l.startsWith(heading));
+  const to = lines.findIndex((l, i) => i > from && l.startsWith('## '));
+  return [lines[from], `Compared: ${date}, by the security specialist.`, ...lines.slice(from + 1, to).filter((l) => !l.startsWith('Compared'))];
+};
+const longThen = (date, changes) => saidThen(listOn(`## [${LONG_NAME}]`, date), changes);
+// The long list at the two comparisons before this one, each said as it differs from the one after it.
+const LONG_IN_MAY = longThen('2026-05-04', [
+  { was: 'covered', said: 'gap', n: 2 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'partly', n: 3 },
+  { was: 'gap', said: 'covered. Risk 2', n: 1 }, { was: 'partly', said: 'covered. Risk 2', n: 1 },
+  { was: 'gap', said: 'not looked at', n: 1 }, { was: 'partly', said: 'not looked at', n: 4 }, { was: 'covered', said: 'not looked at', n: 6 },
+  { was: 'arranged elsewhere', said: 'covered. Risk 3', n: 6 }, { was: 'does not apply', said: 'covered. Risk 3', n: 1 },
+]);
+const LONG_IN_JANUARY = saidThen([LONG_IN_MAY[0], 'Compared: 2026-01-12, by the security specialist.', ...LONG_IN_MAY.slice(2)], [
+  { was: 'covered', said: 'gap', n: 4 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'not looked at', n: 5 }, { was: 'gap', said: 'covered. Risk 2', n: 1 },
+]);
+const BEFORE_BASELINES = [
+  [
+    ...saidThen(listOn('## [OWASP Top 10](https://top10', '2026-11-02'), [{ was: 'partly. ADR-0006', said: 'gap', n: 1 }, { was: 'not looked at', said: 'covered. Risk 1', n: 1 }, { was: 'gap. Risk 4', said: 'partly. Risk 4', n: 1 }, { was: 'covered. Risk 6', said: 'fine', n: 1 }]),
+    ...listOn('## [OWASP ASVS]', '2026-10-03'),
+    ...LONG_IN_MAY,
+  ],
+  LONG_IN_JANUARY,
+].map((lines) => ({ lists: baselinesAt(parseBaselines(lines.join('\n'))) }));
+
+const shopBaselines = () => {
+  const doc = readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+  return { ...doc, trends: { version: doc.version, lists: trendsOf(parseBaselines(BASELINES), BEFORE_BASELINES) } };
+};
 
 // A file in the form of before the threat model, for the second project: one line per risk.
 const OLD_SECURITY = [
@@ -756,7 +805,7 @@ function lanternProject() {
     },
     local: () => {
       const { reports, security } = data();
-      return { ...nothingLocal(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+      return { ...nothingLocal(), ...demoPlans(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
     },
     rounds: () => data().byPr,
   };
@@ -906,7 +955,7 @@ export function demoProject() {
     // Only there the tokens are counted (AB-129).
     tokens: (id) => (id === lantern.project.id ? demoTokens() : { counted: { sessions: [], unreadable: [], counting: false, at: Date.now() }, sessions: [] }),
     // And only there the board wrote down when its tickets changed column (AB-130).
-    turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null }),
+    turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
     fixes: {
@@ -1189,7 +1238,7 @@ export function demoProject() {
         { pr: 429, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
         { pr: 429, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
-      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, outcomes: [] }],
+      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.', lookbackAt: null }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, lookbackAt: null, outcomes: [] }],
     // Where the reviewers are, and which reports the board took from their folders: as src/found-reports.mjs finds them.
     atReview: () => ({
       430: { review: { state: 'working', since: now - 4 * 60e3 } },

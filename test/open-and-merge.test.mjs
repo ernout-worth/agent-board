@@ -54,12 +54,12 @@ hooks.render = draw;
 state.projects = [{ id: 'demo', name: 'Demo shop' }, { id: 'other', name: 'Other' }];
 
 /** The panel of the ticket is open on that tab, and the board answers a merge with `answer`. */
-async function merge(view, answer, after = () => {}) {
+async function merge(view, answer, after = () => {}, query = '') {
   justMerged.clear();
   state.data = project();
   const card = ticket();
   Object.assign(card, { reportSeen: 'shown-review', securitySeen: 'shown-security' });
-  location.hash = `#/demo/${view}/${card.id}`;
+  location.hash = `#/demo/${view}/${card.id}${query}`;
   draw();
   assert.equal(element('panel').open, true);
   const calls = [];
@@ -102,6 +102,11 @@ for (const view of ['home', 'board']) {
     assert.equal(element('merged').textContent, '');
   });
 }
+
+test('after a merge the screen under the panel keeps what was chosen on it (AB-336)', async () => {
+  await merge('plans', ok, merged, '?plan=returns');
+  assert.equal(location.hash, '#/demo/plans?plan=returns');
+});
 
 test('the sentence is not shown in another project or on the overview, and goes at the next ticket', async () => {
   await merge('home', ok, merged);

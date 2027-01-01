@@ -7,7 +7,7 @@
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
-// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
+// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), the older versions of docs/security-baselines.md (src/baseline-history.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
 // switches as off when their file was changed outside the board.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -22,7 +22,7 @@ import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/an
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
@@ -33,7 +33,9 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
+import { compareAll } from './src/compare.mjs';
+import { planNumbers, planTickets } from './src/plan-numbers.mjs';
+import { conflictPeriods, prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
 import { readCounted } from './src/tokens.mjs';
 import { readRounds } from './src/rounds.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
@@ -44,6 +46,7 @@ import { createLooker } from './src/prototype-running.mjs';
 import { comparedAtMost } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { withReports } from './src/release-reports.mjs';
+import { baselineHistory, historyFile } from './src/baseline-history.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder, readTurns } from './src/recorder.mjs';
@@ -109,6 +112,8 @@ const CLICK_WAIT_MS = Number(process.env.AGENT_BOARD_CLICK_WAIT_MS) || 10_000;
 const memory = createMemory({ root: here });
 // Which tested commit is in which build, asked beside the page (AB-165).
 const compares = compareStore(readCompare);
+// What changed per baseline since it was compared before (AB-308). The demo invents it.
+const history = demo ? null : baselineHistory({ fileOf: (id) => historyFile(here, id), readVersions: readBaselineVersions, readTexts: readBaselineTexts });
 // What is read of the sessions is kept, so that after a restart the first page does not wait for all of them (AB-282).
 if (!demo) keepSessions(here, () => projects.map((p) => dirOf(p, here)));
 const LIMIT = 'GitHub’s limit is used up';
@@ -255,6 +260,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
+  // Asked beside the page, and never on a reading from before this start: that may say private of a repository that is public now.
+  const trends = history && baselines && !gh.old ? await history.look(project, { isPrivate, security: roleOn(project, 'security'), file: baselines, refresh: force }) : null;
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
   const changes = demo ? { marks: demo.changes(project.id) } : project.repo ? await noteChanges(here, project.id, { fresh: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.docsUnread && !mapUnread), readAt: gh.readAt, docs, map: map?.text, commit: gh.data?.docsCommit }) : { marks: null };
@@ -314,18 +321,23 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // "The last 14 days" on Team (AB-127). Counted on every reading, so also after midnight. Without any reading of GitHub
   // nothing is known; an older one counts, with the time it was made.
   const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] }
-    : await readRounds(here, project.id, local, prsForTokens(board.cards)).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
+    : await readRounds(here, project.id, local, new Set([...prsForTokens(board.cards), ...planTickets(board.cards, briefs, local.plans).prs])).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
   notices.push(...rounds.notices);
   const unreadableReports = [...Object.keys(local.unreadReports ?? {}), ...(local.unreadableSecurity ?? [])];
   const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports });
+  // What the numbers of each plan (AB-134) are counted from, once the tokens and the times are read.
+  let ofPlans = null;
   // Where the tokens went (AB-129). Without any reading of GitHub nobody knows the tickets, so it goes along with the numbers.
   if (numbers) {
     const tokens = demo ? demo.tokens(project.id) : { sessions: local.teamSessions, found: local.found, unread: Boolean(local.unreadAt), counted: await readCounted(here, project.id).catch((e) => void notices.push(`The board can’t read the tokens it counted: ${e.message}`)) };
     numbers.tokens = tokenNumbers({ ...tokens, cards: board.cards, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, code: project.code });
     // What work waits on (AB-130), with the times the recorder wrote down.
     const { finished, open } = ticketsForWaiting(board.cards);
-    const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...finished, ...open].map((t) => t.id));
+    const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...new Set([...[...finished, ...open].map((t) => t.id), ...planTickets(board.cards, briefs, local.plans).ids])]);
     numbers.waiting = waitingPeriods({ cards: board.cards, ...times, counted: tokens.counted });
+    // And which of the finished tickets had a merge conflict (AB-128).
+    numbers.conflicts = conflictPeriods({ cards: board.cards, ...times, prs });
+    ofPlans = { tokens, times };
   }
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.
@@ -342,6 +354,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
   if (numbers) numbers.bugs = bugsFound({ issues, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
+  if (numbers) numbers.plans = planNumbers({ ...ofPlans, cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, prs, tests: tested.tests.reports, testsUnread: Boolean(tested.tests.unread), saved: local.testPoints, code: project.code });
+  // What is clearly better or worse than before (AB-132), from the numbers the rows show.
+  if (numbers) numbers.compare = compareAll(numbers);
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);
@@ -362,7 +377,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     prototypeView: prototype,
     docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
     ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
-    baselines,
+    baselines: trends ? { ...baselines, trends } : baselines,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
     releases: withSwitches(tested.releases, byItself, { demo: Boolean(demo) }),

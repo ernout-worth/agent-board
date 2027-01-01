@@ -189,7 +189,7 @@ const openAdd = () => fire('view', 'click', { closest: (s) => (s === '[data-in-a
 const answerField = (value) => fire('view', 'input', { value, matches: (s) => s === 'textarea', closest: (s) => (s === '.qa[data-q]' ? { dataset: { to: 'demo/briefs/b', q: 'Q?' } } : null) });
 const approving = (step) => answerClick({ target: { closest: (s) => (s.startsWith('[data-approve') ? { dataset: { [step]: '' }, closest: () => ({ dataset: { to: 'demo/briefs/b', scope: '' } }) } : null) } });
 const request = (kind) => fire('view', 'click', { closest: (s) => (s === '[data-req]' ? { dataset: { req: kind, path: 'docs/a.md' } } : null) });
-const switchAsk = (dataset) => fire('view', 'click', { closest: (s) => (s.startsWith('[data-auto') ? { dataset } : null) });
+const switchAsk = (dataset) => fire('view', 'click', { closest: (s) => (s.startsWith('[data-switch') ? { dataset } : null) });
 
 beforeEach(() => {
   state.data = { id: 'demo', cards: [card], columns: [], designs: [], briefs: [], auto: { merge: { on: false } } };
@@ -204,7 +204,8 @@ const HELD = {
   'a typed note': [() => (askFix(card), fire('panel', 'input', { id: 'fix-note', value: 'note' })), () => fire('panel', 'input', { id: 'fix-note', value: ' ' })],
   'a typed answer': [() => answerField('yes'), () => answerField('')],
   'the question before a brief is approved': [() => approving('approveAsk'), () => approving('approveNo')],
-  'the question before a switch goes on': [() => switchAsk({ auto: 'merge' }), () => switchAsk({ autoNo: 'merge' })],
+  'the question before auto-merge goes wider': [() => switchAsk({ merge: 'ordinary' }), () => switchAsk({ mergeNo: '' })],
+  'the question before auto-fix goes on': [() => ((state.data.auto.fix = { on: false }), switchAsk({ switch: 'fix' })), () => switchAsk({ autoNo: 'fix' })],
   'a text typed in the panel "Add"': [() => (openAdd(), fire('add', 'input', { id: 'add-text', value: 'idea' })), () => fire('add', 'cancel', {})],
   'a typed reason': [() => fire('view', 'input', { id: 'fb-reason', value: 'why' }), () => fire('view', 'input', { id: 'fb-reason', value: '' })],
   'a typed request for a change': [() => (request('change'), fire('view', 'input', { id: 'req-text', value: 'other' })), () => request('cancel')],

@@ -24,6 +24,24 @@
 .baselines .b-card > summary::before, .baselines .g > summary::before, .baselines .sub > summary::before, .baselines .past > summary::before { content: ''; flex: none; border: solid var(--soft); border-width: 0 2px 2px 0; width: .5rem; height: .5rem; margin-top: .5rem; transform: rotate(-45deg); }
 .baselines .b-card[open] > summary::before, .baselines .g[open] > summary::before, .baselines .sub[open] > summary::before, .baselines .past[open] > summary::before { transform: rotate(45deg); }
 .baselines .b-card > summary { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: .5rem .7rem; padding: .85rem 1.1rem .9rem; border-radius: 10px; align-items: start; }
+/* What changed since the comparison before (public/baselines-trend.js): beside the row, under it where there is no room. */
+.baselines .b-card > summary:has(> .tr) { grid-template-columns: 1rem minmax(0, 1fr) 17.5rem; }
+.baselines .tr { display: grid; gap: .1rem; align-content: start; justify-items: start; border-left: 1px solid var(--line); padding-left: 1rem; font-size: .93rem; min-width: 0; }
+.baselines .tr .since-day, .baselines .tr .quiet-moves { font-size: .87rem; color: var(--soft); }
+.baselines .tr .mv { display: grid; grid-template-columns: 1rem auto; gap: .25rem; }
+.baselines .tr .mv b { font-variant-numeric: tabular-nums; }
+.baselines .changed-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: .3rem 0 .6rem 1.3rem; }
+.baselines .changed-in h4 { margin: 0; padding-bottom: .3rem; font-size: 1rem; }
+.baselines .changed-in h4 .count, .baselines .changed-in h4 .muted { font-weight: 400; font-size: .9rem; }
+.baselines .moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.6rem; align-items: start; }
+.baselines .moves section { min-width: 0; }
+.baselines .changed-in .r > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .7rem; }
+.baselines .changed-in .what { display: grid; gap: .1rem; min-width: 0; }
+.baselines .changed-in .ft { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: baseline; justify-content: flex-end; }
+.baselines .aside { border-top: 1px solid var(--line); padding-top: .8rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+.baselines .before { list-style: none; padding: 0; margin: 0; }
+.baselines .before > li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .1rem .9rem; padding: .3rem 0; border-top: 1px solid var(--line); }
+
 .baselines .b-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-width: 0; }
 .baselines .b-name { display: flex; flex-wrap: wrap; gap: 0 .6rem; align-items: baseline; }
 .baselines .b-name strong { font-size: 1.12rem; }
@@ -87,4 +105,10 @@
   .baselines .g > summary .stand { grid-column: 2; }
   .baselines .g > summary .sq { padding-top: 0; }
   .baselines .sub .sub, .baselines .sub > .r { margin-left: .5rem; }
+  .baselines .b-card > summary:has(> .tr) { grid-template-columns: 1rem minmax(0, 1fr); }
+  .baselines .tr { grid-column: 2; border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: .45rem; justify-self: stretch; }
+  .baselines .changed-in { padding-left: 0; }
+  .baselines .moves { grid-template-columns: minmax(0, 1fr); }
+  .baselines .changed-in .r > li { grid-template-columns: minmax(0, 1fr); }
+  .baselines .changed-in .ft { justify-content: flex-start; }
 }
