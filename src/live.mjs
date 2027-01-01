@@ -25,7 +25,7 @@ export function liveOf({ releases = null, releasesUnread = null, notLive = null 
   if (!notLive) return { is: 'unsure', why: null, unread: noDocument };
   const at = Date.parse(notLive);
   const production = listed.filter((e) => e.path && isProduction(e));
-  if (production.some((e) => e.rows?.some((r) => r.kind === 'build' && Date.parse(r.at) > at))) return { is: 'unsure', why: 'build', unread: false };
+  if (production.some((e) => e.rows?.some((r) => Date.parse(r.kind === 'build' ? r.at : r.buildMergedAt) > at))) return { is: 'unsure', why: 'build', unread: false };
   const unread = noDocument || Boolean(releases?.error && production.length) || production.some((e) => hidden(e, at));
   return { is: 'not-live', why: null, unread };
 }

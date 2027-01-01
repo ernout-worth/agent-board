@@ -66,3 +66,12 @@ test('unread when the document or the builds of production can’t be read', () 
   assert.deepEqual(unread(of(releases(env('production'), [merged(AFTER, false), merged(BEFORE, false)], { more: true }))), ['not-live', false]);
   assert.deepEqual(unread(of(releases(env('test'), [merged(AFTER, false)], { more: true }))), ['not-live', false]);
 });
+
+test('a build merged with a merge commit or a rebase is never “no build”', () => {
+  // The commit of the branch is older than what the user said; the pull request it came with was merged after it.
+  const along = (mergedAt, body) => ({ oid: 'a'.repeat(40), committedDate: BEFORE, associatedPullRequests: { nodes: [{ number: 2, title: 'x', url: '', body, mergedAt, mergeCommit: { oid: 'b'.repeat(40) } }] } });
+  assert.deepEqual(of(releases(env('production'), [along(AFTER, 'Built from: abcdef0')])), BUILD);
+  assert.deepEqual(of(releases(env('production'), [along(BEFORE, 'Built from: abcdef0')])), NOT);
+  assert.deepEqual(of(releases(env('production'), [along(AFTER, 'no line')])), NOT);
+  assert.deepEqual(of(releases(env('test'), [along(AFTER, 'Built from: abcdef0')])), NOT);
+});

@@ -218,10 +218,14 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
 
   /**
    * Refuses the widest position where the board can't let it through: it isn't sure whether the project is live, or it is
-   * live and the user didn't tick that they read what that means. `live` is what `liveOf` gave (src/live.mjs).
+   * live and the user didn't tick that they read what that means. `live` is what `liveOf` gave (src/live.mjs). The tick
+   * counts only for a project that is live at this click: by the document, or because the user said so (`saidLive`).
    */
-  function refuseWidest(live, accepted) {
-    if (accepted === true) return;
+  function refuseWidest({ live, accepted, saidLive }) {
+    if (accepted === true) {
+      if (live?.is === 'live' || saidLive === true) return;
+      throw new Refused('The board does not know this project to be in production now, so there is nothing to accept. Open the question again.');
+    }
     if (live?.is !== 'live' && live?.unread) throw new Refused('The board can’t read whether this project is in production just now, so it does not turn this on.');
     if (live?.is === 'live') throw new Refused('This project is in production. Read what that means and tick that you read it first.');
     if (live?.is !== 'not-live') throw new Refused('The board can’t tell whether this project is in production. Say that first.');
@@ -236,7 +240,7 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     const { entry, changed } = await check(id);
     if (to.on && !open[which]) throw new Refused(`${name} is coming later: the board can’t do this yet.`);
     if (to.all && !open.mergeAll) throw new Refused('Auto-merge for almost all tickets is coming later: the board can’t do this yet.');
-    if (to.all) refuseWidest(told.live, told.accepted);
+    if (to.all) refuseWidest(told);
     const was = entry.state[which];
     const same = was.on === to.on && Boolean(was.all) === Boolean(to.all);
     const { asks, ...before } = entry.state;
@@ -316,7 +320,8 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     /** The user says the project isn't live yet (AB-259). It counts once it is saved, as it lets more through. */
     notYet: (id, live) => inLine(id, async () => {
       if (!open.mergeAll) throw new Refused('Auto-merge for almost all tickets is coming later: the board can’t do this yet.');
-      if (live?.is === 'live') throw new Refused('The releases document says this project is in production.');
+      if (!live) throw new Refused('The board can’t tell whether this project is in production.');
+      if (live.is === 'live') throw new Refused('The releases document says this project is in production.');
       const { entry, changed } = await check(id);
       const { asks, ...before } = entry.state;
       const next = { ...before, notLive: now().toISOString() };
@@ -324,7 +329,12 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
         await save(id, entry, next);
       } catch (e) {
         tolerate(e);
-        if (entry.seen?.text === textOf(next)) await save(id, entry, entry.state).catch(tolerate);
+        if (entry.seen?.text === textOf(next)) {
+          await save(id, entry, entry.state).catch((again) => {
+            tolerate(again);
+            entry.unsaved = entry.seen.text === textOf(next);
+          });
+        }
         throw new Refused(`That could not be saved (${e.code}).`);
       }
       entry.state = next;

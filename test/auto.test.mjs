@@ -838,6 +838,7 @@ test('the widest position is refused while the board isn’t sure, and for a liv
 test('after “Not yet” the widest position works, and what was said is kept over a restart', () => inFolder(async (root) => {
   const switches = board(root);
   await assert.rejects(switches.notYet('shop', DOCUMENT), /says this project is in production/);
+  await assert.rejects(switches.notYet('shop'), /can’t tell/);
   await switches.notYet('shop', UNSURE);
   const { notLive } = await switches.look('shop');
   assert.ok(Date.parse(notLive));
@@ -852,7 +853,10 @@ test('after “Not yet” the widest position works, and what was said is kept o
 test('after accepting for live the next look changes nothing, and leaving the widest position ends it', () => inFolder(async (root) => {
   const switches = board(root);
   await switches.notYet('shop', UNSURE);
-  await switches.setPosition('shop', 'all', { live: STILL, accepted: true });
+  // The tick is for a live project only.
+  for (const live of [STILL, UNSURE, BUILD, undefined]) await assert.rejects(switches.setPosition('shop', 'all', { live, accepted: true }), /nothing to accept/);
+  await assert.rejects(switches.setPosition('shop', 'all', { live: STILL, accepted: true, saidLive: 'true' }), /nothing to accept/);
+  await switches.setPosition('shop', 'all', { live: STILL, accepted: true, saidLive: true });
   // Accepting it for live takes back “not live”.
   assert.equal((await switches.look('shop')).notLive, undefined);
   for (const live of [DOCUMENT, BUILD, UNSURE]) await switches.followLive('shop', live);

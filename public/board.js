@@ -155,7 +155,7 @@ $('view').addEventListener('click', (e) => {
     return $('auto-merge-ask')?.focus();
   }
   if (backOk !== undefined) return turn('merge', { seen: true }, 'auto-merge', true);
-  if (mergeYes) return accept !== undefined ? turn('merge', { position: mergeYes, accepted: true }, `auto-merge-${mergeYes}`, true) : choosePosition(mergeYes);
+  if (mergeYes) return accept !== undefined ? turn('merge', { position: mergeYes, accepted: true, ...(switching.saidLive && { saidLive: true }) }, `auto-merge-${mergeYes}`, true) : choosePosition(mergeYes);
   if (mergeNo !== undefined) return ask(null, `auto-merge-${switching.asking}`);
   if (merge) {
     const at = positionOf(state.data.auto.merge);
