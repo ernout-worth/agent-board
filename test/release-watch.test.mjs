@@ -96,6 +96,14 @@ test('an ask wakes the lead once, may-release says yes, and the lead’s words c
   const [ended] = await watch();
   assert.deepEqual([ended.kind, ended.how, ended.n], ['release-ended', 'failed', 1]);
   assert.equal((await team(['may-release', 'p', 'sandbox', '1'])).stdout, 'no: it has begun or ended.\n');
+
+  // With the switch off the lead has no moment of its own there, though the board still knows the environment.
+  assert.equal((await b.post('release-switch', { environment: 'sandbox', on: false })).status, 200);
+  await until((s) => s.environments.some((e) => e.name === 'sandbox' && !e.on));
+  const notes = await readFile(join(b.dir, 'data', 'p', 'release-notes.json'), 'utf8');
+  const own = await team(['release', 'p', 'sandbox', 'x']);
+  assert.deepEqual([own.code, /does not release by itself/.test(own.stderr)], [1, true], own.stderr);
+  assert.equal(await readFile(join(b.dir, 'data', 'p', 'release-notes.json'), 'utf8'), notes);
 });
 
 test('the lead’s own moment asks with the lead’s reason; the address only reads; no board is no', async (t) => {

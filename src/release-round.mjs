@@ -1,9 +1,8 @@
 // When a release may be asked (AB-314): what holds it, the daily moment, and how far an ask is. Pure functions: what
 // they read they get from outside, and nothing here asks, merges or writes anything. In doubt it holds.
-import { mainBlock } from './actions.mjs';
+import { isUnder, mainBlock, plainPath } from './actions.mjs';
 import { countedCommit, newestFirst, releaseOf } from './release-reports.mjs';
 import { builtFrom, TAKES } from './releases.mjs';
-import { isUnder, plainPath } from './actions.mjs';
 import { checksState } from './board.mjs';
 import { mayRelease } from './release-switches.mjs';
 
@@ -244,6 +243,8 @@ export function notNow({ sw, paused, ask, n, facts, now = Date.now() }) {
   if (paused) return 'paused';
   if (!sw.on) return 'off';
   if (!(facts.reports ? facts.deployments : facts.rows)) return 'unknown';
+  // Asked when the project reported: without its deployments there is no telling whether it began.
+  if (ask?.after !== undefined && !facts.deployments) return 'unknown';
   if (!ask) return 'none';
   if (ask.n !== n) return 'number';
   const { progress, going } = standingOf({ ...facts, ask, now });
@@ -272,6 +273,8 @@ export function prMayGo(pr, environment, environments) {
     return isUnder(mine, theirs) || isUnder(theirs, mine);
   });
   if (shared) return no(`its folder also belongs to “${shared.name}”`);
+  const vague = environments.find((e) => e !== named[0] && e.odd);
+  if (vague) return no(`the folder of “${vague.name}” can’t be read as one, so it may be this one`);
   if (folder === '') return no('the folder of this environment is the whole repository');
   if (pr.state !== 'OPEN') return no('the pull request is not open');
   if (pr.intoMain !== true) return no('it does not go into the default branch');

@@ -416,6 +416,11 @@ test('--pr: each condition says no by itself', () => {
   for (const [more, why] of no) assert.match(merge(more).no ?? 'yes', why, JSON.stringify(more));
 });
 
+test('--pr: another environment whose folder can’t be read as one may be this one', () => {
+  const odd = [environments[0], { name: 'test', path: 'env/test/', kind: 'test', odd: true }];
+  assert.match(merge({}, odd).no, /“test” can’t be read/);
+});
+
 test('--pr: never a folder that is the whole repository, and never a change of how releases go', () => {
   const whole = [{ name: 'sandbox', path: '.', kind: 'sandbox' }];
   assert.match(merge({ files: ['app.js'] }, whole).no, /whole repository/);

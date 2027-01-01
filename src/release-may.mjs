@@ -7,10 +7,11 @@ import { mayRelease } from './release-switches.mjs';
 
 const ANSWER_MS = 10_000;
 
-/** What the board says of one environment, or null: no answer, another answer than this one, or none in time. */
+/** What the board says of one environment, or null: no answer, another answer than this one, or none in time. Asked where
+ * the board listens and nowhere else: another program can have the same port on another address of this computer. */
 export async function askBoard(port, id, environment, { timeout = ANSWER_MS } = {}) {
   try {
-    const res = await fetch(`http://localhost:${port}/api/projects/${encodeURIComponent(id)}/release?environment=${encodeURIComponent(environment)}`, { signal: AbortSignal.timeout(timeout), redirect: 'error' });
+    const res = await fetch(`http://127.0.0.1:${port}/api/projects/${encodeURIComponent(id)}/release?environment=${encodeURIComponent(environment)}`, { signal: AbortSignal.timeout(timeout), redirect: 'error' });
     const said = res.ok ? await res.json() : null;
     return said?.environment === environment && typeof said.on === 'boolean' ? said : null;
   } catch {
@@ -47,6 +48,9 @@ export async function mayReleaseNow({ project, environment, n, pr = null, board,
   if (!mayRelease(environment, facts.environments).can) return no('by the releases document this environment can’t release by itself');
   const why = notNow({ sw: said, paused: false, ask: said.ask, n, facts, now });
   if (why) return no(NOT_NOW[why]);
+  // A click on Pause or on the switch while GitHub was being read counts.
+  const again = await board(environment);
+  if (!again?.on || again.ask?.n !== n || again.ask.withdrawn || again.ask.unproven) return no('the board said something else after GitHub was read');
   if (pr === null) return { yes: true };
   const go = prMayGo(pull, environment, facts.environments);
   return go.no ? go : { yes: true, ...go };

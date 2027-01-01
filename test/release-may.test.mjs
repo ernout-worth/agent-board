@@ -17,7 +17,7 @@ const pull = { state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEA
 const ask = { n: 3, by: 'you', at: iso(-5), after: 1 };
 const said = { environment: 'sandbox', on: true, since: iso(-60), ask };
 
-function may({ board = said, read = {}, got = {}, pr = null, prs = {}, fails, n = 3, project = { repo: 'o/r' } } = {}) {
+function may({ board = said, after = board, read = {}, got = {}, pr = null, prs = {}, fails, n = 3, project = { repo: 'o/r' } } = {}) {
   const releases = { doc, environments: [], ...read };
   const github = {
     readReleases: async () => releases,
@@ -25,7 +25,8 @@ function may({ board = said, read = {}, got = {}, pr = null, prs = {}, fails, n 
     readPull: async () => ({ pr: { ...pull, ...prs } }),
   };
   if (fails) github[fails] = async () => { throw new Error('invented\nsecond line'); };
-  return mayReleaseNow({ project, environment: 'sandbox', n, pr, board: async () => board, github, now });
+  let asked = 0;
+  return mayReleaseNow({ project, environment: 'sandbox', n, pr, board: async () => (asked++ ? after : board), github, now });
 }
 
 test('yes for the ask the board made and that has not begun, and with --pr at the commit it looked at', async () => {
@@ -53,6 +54,10 @@ test('every doubt is a no', async () => {
     [{ fails: 'readPull', pr: 7 }, /GitHub could not be read/],
     [{ pr: 7, prs: { files: ['env/sandbox/app', 'README.md'] } }, /README\.md/],
   ];
+  for (const after of [null, { ...said, on: false }, { ...said, ask: { ...ask, n: 4 } }, { ...said, ask: { ...ask, withdrawn: iso(0) } }, { ...said, ask: { ...ask, unproven: true } }]) no.push([{ after }, /something else after GitHub/]);
+  // The document no longer says `reports`: an ask that was followed by deployments can’t be followed any more.
+  const unreported = { ...doc, text: text.replace('  - reports: deployments\n', '') };
+  no.push([{ read: { doc: unreported }, got: { doc: unreported } }, /can’t say how far/]);
   for (const [more, why] of no) assert.match((await may(more)).no ?? 'yes', why, String(why));
 });
 
@@ -70,7 +75,12 @@ test('a board that does not run, answers about something else or too late counts
     reply = wrong;
     assert.equal(await askBoard(port, 'p', 'sandbox', { timeout: 300 }), null);
   }
-  server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
-  assert.equal(await askBoard(port, 'p', 'sandbox', { timeout: 300 }), null);
+});
+
+test('only the address the board listens on is asked: another program can have the same port elsewhere', async (t) => {
+  const other = createServer((req, res) => res.end(JSON.stringify(said)));
+  const listens = await new Promise((resolve) => other.once('error', () => resolve(false)).listen(0, '::1', () => resolve(true)));
+  if (!listens) return t.skip('this computer has no ::1');
+  t.after(() => (other.closeAllConnections(), other.close()));
+  assert.equal(await askBoard(other.address().port, 'p', 'sandbox', { timeout: 300 }), null, 'another program answers on ::1');
 });
