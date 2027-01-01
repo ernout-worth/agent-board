@@ -277,7 +277,8 @@ export async function answer(stateFile, logFile) {
     const docsRef = q.includes('docsRef:') && s.docsDay ? onlyAsked(`{${q.slice(q.indexOf('docsRef:'))}`, { defaultBranchRef: { target: { committedDate: s.docsDay, history: { nodes: [{ committedDate: s.docsDay }] } } } }).docsRef : null;
     return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(adr && { adr }), ...(docsRef && { docsRef }), ...(testdoc && { testdoc }), ...(security && { security }), ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
   }
-  if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
+  // The one question before a release is asked (AB-314) asks the checks too, and gets the whole repository below.
+  if (q.includes('history(path') && !q.includes('statusCheckRollup')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
   if (s.slowPull && q.includes('pullRequest(number:$n)')) await new Promise((r) => setTimeout(r, s.slowPull));
   const connection = (items) => (args) => {
@@ -293,7 +294,7 @@ export async function answer(stateFile, logFile) {
   const one = () => s.issues.find((i) => String(i.number) === vars.n);
   const repository = {
     isPrivate: s.isPrivate,
-    defaultBranchRef: { name: 'main', target: onMain(s.main) },
+    defaultBranchRef: { name: 'main', target: onMain(s.main) && { oid: s.head, history: { nodes: s.history, pageInfo: { hasNextPage: false } }, ...onMain(s.main) } },
     issues: connection(s.issues),
     pullRequests: connection(s.prs),
     pullRequest: () => s.prs.find((p) => String(p.number) === vars.n),

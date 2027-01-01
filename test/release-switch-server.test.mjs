@@ -44,8 +44,20 @@ test('the demo: one starts on, a click turns another on and off, and production 
   const autos = async () => Object.fromEntries((await (await fetch(`${base}/api/projects/demo`)).json()).releases.environments.map((e) => [e.name, e.auto]));
   const click = async (body) => (await fetch(`${base}/api/projects/demo/release-switch`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(body) })).status;
   const first = await autos();
-  assert.deepEqual([first.speeltuin.on, first.proefdraai.on, first.winkel.show], [true, false, 'never']);
-  assert.ok(first.speeltuin.next);
+  assert.deepEqual([first.speeltuin.on, first.proefdraai.on, first.winkel.show], [true, true, 'never']);
+  // "Release now" (AB-314): asked once, and the second click is told why not.
+  const release = async (environment, origin = base) => {
+    const res = await fetch(`${base}/api/projects/demo/release-now`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ environment }) });
+    return [res.status, await res.text()];
+  };
+  assert.equal((await release('speeltuin', 'https://elsewhere.example'))[0], 403);
+  assert.deepEqual(await release('speeltuin'), [200, JSON.stringify({ message: 'A release of speeltuin is asked. The lead picks it up.' })]);
+  assert.deepEqual(await release('speeltuin'), [409, 'One release at a time: nothing new was asked.']);
+  assert.deepEqual(await release('winkel'), [409, 'Release by itself is off, so nothing was asked.']);
+  assert.equal((await release('nowhere'))[0], 409);
+  const card = (await (await fetch(`${base}/api/projects/demo`)).json()).releases.environments.find((e) => e.name === 'speeltuin');
+  assert.deepEqual([card.ask.record.by, card.ask.record.n, card.byNow.hold], ['you', 1, 'busy']);
+  assert.ok(card.ask.record.tickets.length > 0);
   assert.equal(await click({ environment: 'proefdraai', on: true, at: '09:15' }), 200);
   const second = await autos();
   assert.deepEqual([second.proefdraai.on, second.proefdraai.at, second.proefdraai.built], [true, '09:15', true]);

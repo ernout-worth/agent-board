@@ -188,15 +188,13 @@ test('on the days the clock changes there is exactly one moment, in another time
   assert.equal(second, '2026-11-01 02:30:00');
 });
 
-test('the page gets per environment what the card says, and "Next" only in the demo', () => {
+test('the page gets per environment what the card says', () => {
   const releases = { environments: usual.map((e) => ({ ...e, rows: [], pending: e.name === 'test' ? { withLines: [{ tickets: [1, 2] }], withoutLines: [{ tickets: [3] }] } : null })) };
   const since = '2026-05-04T10:00:00.000Z';
   const view = { built: true, says: null, failed: null, environments: { test: { on: true, at: '07:00', since, why: null }, production: { on: true, at: '07:00', since, why: null }, old: { on: false, at: '07:00', why: 'gone' } } };
-  const now = new Date(2026, 4, 4, 6, 0);
-  const real = withSwitches(releases, view, { now });
-  assert.deepEqual(real.environments.map((e) => [e.auto.show, e.auto.on, e.auto.waits, 'next' in e.auto]), [['switch', false, 0, false], ['switch', true, 3, false], ['never', false, 0, false]]);
+  const real = withSwitches(releases, view);
+  assert.deepEqual(real.environments.map((e) => [e.auto.show, e.auto.on, e.auto.waits]), [['switch', false, 0], ['switch', true, 3], ['never', false, 0]]);
   assert.deepEqual(real.switchNotes, ['old']);
-  assert.equal(withSwitches(releases, view, { demo: true, now }).environments[1].auto.next, new Date(2026, 4, 4, 7, 0).toISOString());
   const only = withSwitches({ environments: doc([['live', 'path: `live/`', 'kind: production']]) }, { ...view, environments: {} });
   assert.equal(only.environments[0].auto.show, null, 'a project with only production sees nothing new');
 });

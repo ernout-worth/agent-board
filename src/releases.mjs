@@ -121,8 +121,13 @@ function itemsOf(text) {
 
 /** The one GraphQL question for the environments `askedEnvironments` gives (each with its `i`), with a part of its own for each: the commits that changed that path, with their merged pull request. Only a question, never a mutation. */
 export function releasesQuery(envs) {
+  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name target{... on Commit{oid ${historyParts(envs)}}}}}}`;
+}
+
+/** What is asked of a commit for the environments with a path: the commits that changed it, as `e<index>`. */
+export function historyParts(envs) {
   const part = (e) => `e${e.i}:history(path:${JSON.stringify(e.path)},first:${HISTORY}){pageInfo{hasNextPage} nodes{oid committedDate messageHeadline associatedPullRequests(first:5){nodes{number title url body state mergedAt mergeCommit{oid}}}}}`;
-  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name target{... on Commit{oid ${envs.map(part).join(' ')}}}}}}`;
+  return envs.map(part).join(' ');
 }
 
 /** The commit named by the line `Built from: <commit>` in the text of a pull request, or null. */

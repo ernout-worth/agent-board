@@ -1,0 +1,192 @@
+// The board asking releases (AB-314), as the server does it: the look of each minute, the click on "Release now", the
+// click on the switch and what the card gets. What it reads comes in from outside. Nothing here merges or rolls out.
+//
+// A `base` is what is known of a project: { releases, reports, prs, main, unread } as a reading holds them, `main` with
+// its last merge. `ports`: `last(project)` gives the last reading as a base without asking GitHub, or null;
+// `fresh(project, base)` reads once more just before an ask; `compare(project, from, to)` gives { status, shas, total }
+// or null; `cards(project)` those of the board; `asked(project, name, ask)` hears of a new ask.
+import { askRelease, clickSwitch, tendRelease } from './release-asks.mjs';
+import { checksOf, dueMoment, holdOf, newsOf, sinceCommit, standingOf } from './release-round.mjs';
+import { reportingEnvironments, ticketsAlong } from './release-reports.mjs';
+import { askedEnvironments, releasesOf } from './releases.mjs';
+import { environmentsRead, nextMoment } from './release-switches.mjs';
+import { Refused } from './requests.mjs';
+
+const NOT_ASKED = {
+  paused: 'The project is on pause, so nothing was asked.',
+  off: 'Release by itself is off, so nothing was asked.',
+  busy: 'One release at a time: nothing new was asked.',
+  nothing: 'There is nothing new since the last release, so nothing was asked.',
+  fails: 'The tests of the main branch fail, so nothing was asked.',
+  running: 'The tests of the main branch are not done yet, so nothing was asked.',
+};
+const NOT_KNOWN = 'GitHub could not say enough, so nothing was asked. Try again in a moment.';
+
+const environmentOf = (base, name) => base?.releases?.environments.find((e) => e.name === name);
+const sameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
+
+/** What `askRelease` reads of one environment, from a base. Without news, commit and tickets: those take a compare. */
+export function factsOf(base, name, now) {
+  const env = environmentOf(base, name);
+  if (!env) return { environments: null, reports: false, unread: true };
+  const reports = reportingEnvironments([env]).length > 0;
+  // A failed question leaves no rows and no reports: that is not "nothing there".
+  const unread = Boolean(base.unread || base.releases.error || (reports && base.reports?.error));
+  return {
+    environments: unread ? null : environmentsRead(base.releases),
+    reports,
+    takes: env.takes,
+    deployments: reports && base.reports?.readAt ? base.reports.environments?.[name] : undefined,
+    readAt: base.reports?.readAt ?? undefined,
+    rows: unread ? undefined : env.rows,
+    checks: checksOf(base.main, now),
+    unread,
+  };
+}
+
+/** The base after the one question before an ask: `got` is what `readBeforeAsk` gave. */
+export function freshBase(repo, base, got, now) {
+  const releases = releasesOf({ doc: base.releases.doc, repo, history: got.history });
+  const prs = [...base.prs];
+  // A pull request the lists don't have yet is still known from its commit.
+  for (const pr of got.prs) if (!prs.some((p) => p.number === pr.number)) prs.push({ ...pr, state: 'MERGED' });
+  return { releases, reports: { ...base.reports, environments: got.deployments, readAt: now, error: null }, prs, main: got.main, unread: false };
+}
+
+/** What is asked for in the one question: the paths of the document, and the environments that report. */
+export const questionOf = (base) => ({ paths: askedEnvironments(base.releases.doc.text), reporting: reportingEnvironments(base.releases.environments) });
+
+export function createAsking({ switches, pauses, asks, ports, now = Date.now }) {
+  /** The facts with what is new: since the last release, by one compare. */
+  async function complete(project, base, name) {
+    const facts = factsOf(base, name, now());
+    const prs = base?.prs ?? [];
+    const since = sinceCommit({ ...facts, prs, now: now() });
+    const head = base?.releases?.head ?? null;
+    let compare = null;
+    if (since && head) compare = sameCommit(since, head) ? { status: 'identical', shas: [], total: 0 } : await ports.compare(project, since, head);
+    const rows = base?.releases?.environments.flatMap((e) => e.rows) ?? [];
+    const news = head ? newsOf({ since, compare, rows, prs }) : null;
+    return { ...facts, news, commit: head, compare, since };
+  }
+
+  async function ticketsOf(project, base, name, compare, since) {
+    if (!since || !compare) return null;
+    const along = ticketsAlong(environmentOf(base, name), compare, { cards: await ports.cards(project), epics: [], prs: base.prs });
+    return along.back ? [] : [...along.withLines, ...along.withoutLines].flatMap((g) => g.tickets).map(({ number, id, key, name: title }) => ({ number, id, key, name: title }));
+  }
+
+  /** Reads once more and asks. A reading that fails holds: what was known before settles nothing. */
+  async function ask(project, base, name, by) {
+    let read = base;
+    try {
+      read = await ports.fresh(project, base);
+    } catch {
+      read = { ...base, unread: true };
+    }
+    const { compare, since, ...facts } = await complete(project, read, name);
+    const tickets = facts.unread ? null : await ticketsOf(project, read, name, compare, since);
+    const done = await askRelease({ pauses, switches, asks, id: project.id, environment: name, by, facts: { ...facts, tickets }, now: now() });
+    if (done.asked) ports.asked?.(project, name, done.asked);
+    return done;
+  }
+
+  return {
+    /** The look of each minute. It asks GitHub only when a daily moment is due or a release is on its way. */
+    async round(project) {
+      const view = await switches.look(project.id);
+      const kept = await asks.look(project.id);
+      if (kept.notice) return;
+      const names = new Set([
+        ...Object.entries(view.environments).filter(([, e]) => e.on).map(([name]) => name),
+        ...Object.entries(kept.environments).filter(([, e]) => e.ask && !e.ask.withdrawn).map(([name]) => name),
+      ]);
+      if (!names.size) return;
+      let base = await ports.last(project);
+      if (!base?.releases?.doc?.text) return;
+      for (const name of names) {
+        if (!environmentOf(base, name)) continue;
+        const pause = await pauses.look(project.id);
+        const sw = view.environments[name] ?? { on: false };
+        const one = (await asks.look(project.id)).environments[name];
+        const due = sw.on && !pause.paused ? dueMoment({ at: sw.at, changedAt: sw.changedAt, pause, kept: one?.moment, now: now() }) : null;
+        if (due) {
+          await ask(project, base, name, 'daily');
+          continue;
+        }
+        let facts = factsOf(base, name, now());
+        const { progress, going } = standingOf({ ...facts, ask: one?.ask, now: now() });
+        if (!pause.paused && (progress.stage === 'asked' || going)) {
+          // One question a minute while a release is on its way.
+          try {
+            base = await ports.fresh(project, base);
+            facts = factsOf(base, name, now());
+          } catch {
+            // The next look tries again.
+          }
+        }
+        await tendRelease({ asks, id: project.id, environment: name, sw, pause, facts, now: now() });
+      }
+    },
+
+    /** One click on "Release now": read again, and decided again. Gives the sentence for the page. */
+    async releaseNow(project, body) {
+      const { environment: name } = Object(body);
+      const base = await ports.last(project);
+      if (typeof name !== 'string' || !environmentOf(base, name) || !base.releases.doc?.text) throw new Refused('The board has not read this environment yet, so nothing was asked.');
+      const done = await ask(project, base, name, 'you');
+      if (done.asked) return `A release of ${name} is asked. The lead picks it up.`;
+      throw new Refused(done.notice ?? NOT_ASKED[done.held] ?? NOT_KNOWN);
+    },
+
+    /** One click on "Release by itself", with what it means for an open ask. */
+    async click(project, body) {
+      const base = await ports.last(project);
+      const { environment: name } = Object(body);
+      const facts = typeof name === 'string' && environmentOf(base, name) ? factsOf(base, name, now()) : {};
+      return clickSwitch({ switches, asks, id: project.id, request: body, environments: base && !base.unread ? environmentsRead(base.releases) : null, pause: await pauses.look(project.id), facts, now: now() });
+    },
+
+    /**
+     * The releases for the page, as `withSwitches` gave them: an environment with an ask or a switch that is on gets
+     * `ask` for the block of its release, and with a switch on `byNow` for the words and the button under it.
+     */
+    async onPage(project, releases, base) {
+      if (!releases?.environments.length) return releases;
+      const kept = await asks.look(project.id);
+      const pause = await pauses.look(project.id);
+      const environments = [];
+      for (const env of releases.environments) {
+        const on = Boolean(env.auto?.on);
+        const one = kept.environments[env.name];
+        if (!on && !one?.ask) {
+          environments.push(env);
+          continue;
+        }
+        const { news, compare, since, ...facts } = await complete(project, base, env.name);
+        const standing = standingOf({ ...facts, ask: one?.ask, now: now() });
+        const hold = facts.unread && !pause.paused ? 'news-unknown' : holdOf({ on, paused: pause.paused, standing, news, checks: facts.checks }, 'you');
+        environments.push({
+          ...env,
+          ask: { record: one?.ask, progress: standing.progress, reports: facts.reports },
+          ...(on && {
+            byNow: {
+              hold,
+              at: env.auto.at,
+              next: pause.paused ? null : nextMoment(env.auto.at, new Date(now())).toISOString(),
+              reports: facts.reports,
+              checks: facts.checks,
+              checksUrl: project.repo && releases.branch ? `https://github.com/${project.repo}/commits/${releases.branch}` : null,
+              moment: one?.moment,
+              stands: standing.stands,
+              again: standing.again,
+              waits: env.auto.waits,
+              notice: kept.notice,
+            },
+          }),
+        });
+      }
+      return { ...releases, environments };
+    },
+  };
+}

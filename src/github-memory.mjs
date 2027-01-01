@@ -130,7 +130,18 @@ export function createMemory({ root = null, now = Date.now } = {}) {
     return data;
   }
 
-  return { read, last };
+  /**
+   * The deployments that were just read for asking a release (AB-314), of `names`: the next reading goes on from them.
+   * Gives what is kept of the releases now, or null when nothing of this project was read.
+   */
+  function reported({ id, repo }, names, deployments) {
+    const known = kept.get(id);
+    if (known?.repo !== repo || !known.reports) return null;
+    known.reports = { ...known.reports, ...afterAsking(known.reports, names, { environments: deployments }, now()) };
+    return known.reports;
+  }
+
+  return { read, last, reported };
 }
 
 /** The waits after failures in a row, in seconds. The last one stays. */
