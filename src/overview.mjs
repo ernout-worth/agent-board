@@ -30,6 +30,8 @@ export function waitingPart(d) {
     // Only the number: a question is somebody's text and stays with the project.
     baselineQuestions: waiting.find((x) => x.baselineQuestions !== undefined)?.baselineQuestions ?? 0,
     ...(waiting.some((x) => x.baselineUnsent) && { baselineUnsent: waiting.find((x) => x.baselineUnsent).baselineUnsent }),
+    // The built stories of the prototype to choose about, with their titles.
+    prototypeChanged: waiting.find((x) => x.prototype)?.prototype ?? [],
     // The first thing that could not be read and could hold work, in one line. The rows that could be read still show.
     problem: unreadOf(d),
   };

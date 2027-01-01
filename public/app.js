@@ -20,7 +20,7 @@ import { drawTests } from './tests-tab.js';
 import { plansHtml } from './team-plans.js';
 import { teamHtml } from './team-tab.js';
 import './setup.js';
-import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, openFolds, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
 import { backToPlace, keepPlaceFor, tabStore, versionLine, watchVersion } from './version.js';
 
@@ -267,6 +267,11 @@ $('view').addEventListener(
   true,
 );
 $('view').addEventListener('click', wantSpot);
+// The row of a changed prototype: its stories are open and shown when you arrive.
+$('view').addEventListener('click', (e) => {
+  const project = openFolds(e);
+  if (project) storyShown.delete(project);
+});
 // Team: a line of "Next to the 14 days before" goes to its block, and opens it, without leaving the screen (AB-132).
 $('view').addEventListener('click', (e) => {
   const jump = e.target.closest('[data-team-jump]');

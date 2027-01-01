@@ -321,6 +321,7 @@ const OVERVIEW_PROJECT = {
   choices: (p, html) => has(html, 'Which payment provider should the shop start with?'),
   specQuestions: (p, html) => has(html, `Specs: ${p.specQuestions} open question`),
   baselineQuestions: (p, html) => has(html, `Security: ${p.baselineQuestions} questions about the baselines`),
+  prototypeChanged: (p, html) => has(html, `Prototype: ${p.prototypeChanged.length} built story changed`, escaped(p.prototypeChanged[0].title)),
   problem: (p, html) => has(html, 'Not everything could be read', escaped(p.problem.replace(/[.\s]+$/, ''))),
 };
 

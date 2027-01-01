@@ -165,7 +165,7 @@ test('a click that no longer holds is refused with a sentence, and saves nothing
 
 test('both routes are for the page of the board only', async (t) => {
   const read = await board(t);
-  for (const what of ['prototype-plan', 'prototype-left-out', 'prototype-update']) {
+  for (const what of ['prototype-plan', 'prototype-keep', 'prototype-left-out', 'prototype-update']) {
     const body = { stories: ['P2'], story: 'P2', out: true, version: 1 };
     assert.equal((await read.post('shop', what, body, { origin: 'http://elsewhere.test' }))[0], 403);
     assert.equal((await read.post('shop', what, body, { 'content-type': 'text/plain' }))[0], 403);
@@ -288,4 +288,22 @@ test('the demo shows what changed and takes the click on "Update the stories"', 
   const res = await fetch(`${url}/prototype-update`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}` }, body: '{}' });
   assert.equal(res.status, 200);
   assert.ok((await view()).updating.at);
+});
+
+test('a built story that changed: "keep" and "change" save on this computer, and the page says so (AB-119)', async (t) => {
+  const read = await board(t, { issues: [issue(61, { state: 'CLOSED', stateReason: 'COMPLETED', body: '**Prototype:** P1, P2' })] });
+  const changes = [{ in: 2, kind: 'prototype', was: ['Old.'], now: ['New.'] }];
+  const second = structuredClone(template);
+  for (const s of second.epics[0].stories.slice(0, 2)) s.changes = changes;
+  await writeFile(join(storiesDir(read.root, 'shop'), '2.json'), JSON.stringify(second));
+  const of = async (id) => (await read('shop')).prototypeView.epics[0].stories.find((s) => s.id === id);
+  assert.ok((await of('P1')).change);
+
+  assert.deepEqual(await read.post('shop', 'prototype-keep', { story: 'P1', version: 1 }), [409, 'There is a newer version of the stories. Read them again and choose again.']);
+  assert.deepEqual(await read.post('shop', 'prototype-keep', { story: 'P1', version: 2 }), [200, '{"message":"Story P1 stays as it is."}']);
+  assert.ok((await of('P1')).keptAt, 'what was kept reaches the page');
+  assert.deepEqual(await read.post('shop', 'prototype-keep', { story: 'P1', version: 2 }), [409, 'Story P1 has no change to choose about.']);
+  assert.deepEqual(await read.post('shop', 'prototype-plan', { stories: ['P2'], version: 2 }), [200, '{"message":"Asked."}']);
+  assert.ok((await of('P2')).changing);
+  assert.equal((await of('P2')).state, 'built');
 });

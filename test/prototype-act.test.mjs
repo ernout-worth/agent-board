@@ -188,3 +188,52 @@ test('"Update the stories" asks once, and the keyboard goes to the block, or to 
   await press(runs, 'update');
   assert.deepEqual([runs.pick.update, runs.focused], [null, ['pt-updating']]);
 });
+
+// A built story whose prototype changed (AB-119).
+const changedPage = (more = {}) => {
+  const env = page(more);
+  env.now.epics[0].stories = [{ id: 'P1', state: 'built', change: { lines: [] } }, { id: 'P2', state: 'todo' }];
+  return env;
+};
+const about = (env, name, data, more) => click(env, { [`[data-pt-${name}]`]: data }, more);
+
+test('"Change the product too" asks first; Cancel and Escape send nothing', () => {
+  const env = changedPage();
+  about(env, 'change', { ptChange: 'P1' });
+  assert.equal(env.pick.confirm, 'P1');
+  about(env, 'change-no', {});
+  about(env, 'change', { ptChange: 'P1' });
+  pickKey({ key: 'Escape', target: { closest: (s) => (s === '.pt-choose' ? {} : null) } }, env);
+  assert.deepEqual([env.pick.confirm, env.sent], [null, []]);
+  assert.deepEqual(env.focused, ['pt-change-yes-P1', 'pt-change-P1', 'pt-change-yes-P1', 'pt-change-P1']);
+});
+
+test('the yes asks a plan for that story only, once; "Keep" sends the story and the version', async () => {
+  const env = changedPage();
+  about(env, 'change-yes', { ptChangeYes: 'P1' }, { detail: 2 });
+  assert.deepEqual(env.sent, [], 'a double click answers nothing');
+  await about(env, 'change-yes', { ptChangeYes: 'P1' });
+  await about(env, 'keep', { ptKeep: 'P1' });
+  assert.deepEqual(env.sent.map(([url, body]) => [url.split('/').at(-1), body]), [
+    ['prototype-plan', { stories: ['P1'], version: 3 }],
+    ['prototype-keep', { story: 'P1', version: 3 }],
+  ]);
+  assert.deepEqual(env.focused, [['P1', false], ['P1', false]]);
+});
+
+test('a refused choice is said with the story', async () => {
+  for (const [name, data, kind] of [['keep', { ptKeep: 'P1' }, 'keep'], ['change-yes', { ptChangeYes: 'P1' }, 'change']]) {
+    const env = changedPage({ answer: { ok: false, text: 'Invented reason.' } });
+    await about(env, name, data);
+    assert.deepEqual(env.pick.failed, { id: 'P1', [kind]: true, text: 'Invented reason.' });
+    assert.deepEqual(env.focused, [[`pt-${kind}-P1`, 'pt-failed']]);
+  }
+});
+
+test('a ticked changed story goes in the plan with the new ones', async () => {
+  const env = changedPage();
+  assert.equal(env.pick.changes, true);
+  tick(env, { ptTickEpic: 'P1 P2' }, true);
+  await press(env, 'yes');
+  assert.deepEqual(env.sent[0][1].stories, ['P1', 'P2']);
+});

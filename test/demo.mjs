@@ -683,7 +683,7 @@ const DEMO_STORIES = {
       protoStory('P13', 'Pay for wrapping with points', 'Checkout', { gone: true }),
     ] },
     { name: 'Catalogue', about: 'What the shop sells.', stories: [
-      protoStory('P10', 'Browse the products', 'Catalogue', { product: { state: 'all', tickets: [], where: 'The page Products', note: '' } }),
+      protoStory('P10', 'Browse the products', 'Catalogue', { product: { state: 'all', tickets: [], where: 'The page Products', note: '' }, changes: [{ in: 2, kind: 'prototype', was: ['You browse all products on one page.'], now: ['You browse the products per kind.'] }] }),
       protoStory('P11', 'Filter the products', 'Catalogue'),
       protoStory('P12', 'See that a product is sold out', 'Catalogue'),
     ] },
@@ -886,7 +886,8 @@ const demoPoints = () => [
 ];
 
 export function demoProject() {
-  const prototypeChosen = { asks: [], leftOut: {} };
+  // One built story differs on purpose from the start (AB-119); one other waits for the choice.
+  const prototypeChosen = { asks: [], leftOut: {}, kept: { P10: { version: 2, at: DEMO_COMPARED.to.at } } };
   const droppedPoints = new Map([[SHOP.id, demoPoints()]]);
   const started = Date.now();
   const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
@@ -1084,10 +1085,14 @@ export function demoProject() {
     // What was chosen and left out on the tab Prototype: in memory, gone after a restart. The server checks the click
     // against the view first, and gives `askStories` and `leaveStory` only what may be done.
     prototypeChoices: () => prototypeChosen,
-    askStories: (stories, now = new Date()) => {
-      const ask = { n: prototypeChosen.asks.length + 1, stories, status: 'new', free: [], at: now.toISOString() };
+    askStories: (stories, now = new Date(), changed = {}) => {
+      const ask = { n: prototypeChosen.asks.length + 1, kind: 'build', stories, changed, version: 2, status: 'new', free: [], at: now.toISOString() };
       prototypeChosen.asks.push(ask);
+      for (const id of Object.keys(changed)) delete prototypeChosen.kept[id];
       return ask;
+    },
+    keepStory: (story, now = new Date()) => {
+      prototypeChosen.kept[story] = { version: 2, at: now.toISOString() };
     },
     askUpdate: (now = new Date()) => {
       prototypeChosen.asks.push({ n: prototypeChosen.asks.length + 1, kind: 'update', stories: [], free: [], status: 'new', at: now.toISOString() });

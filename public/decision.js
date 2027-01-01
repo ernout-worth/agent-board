@@ -404,13 +404,14 @@ export function waitingOf(d) {
   const specs = specQuestionsOf(d);
   const baselines = baselineQuestionsOf(d);
   const unsent = baselineUnsentOf(d);
+  const changed = changedStoriesOf(d);
   const cards = (column) => d.cards.filter((c) => c.column === column);
   const open = (d.choices ?? []).filter((c) => c.status !== 'done');
   // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
   // A request of the board that no lead picked up (`noLead`) asks for the user too: the board can't start a coder itself.
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(d.cards.filter((c) => c.noLead)).map((card) => ({ card })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(inSequence).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : []), ...(baselines || unsent ? [{ baselineQuestions: baselines, ...(unsent && { baselineUnsent: unsent }) }] : [])];
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(d.cards.filter((c) => c.noLead)).map((card) => ({ card })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(inSequence).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : []), ...(baselines || unsent ? [{ baselineQuestions: baselines, ...(unsent && { baselineUnsent: unsent }) }] : []), ...(changed.length ? [{ prototype: changed }] : [])];
 }
 
 /**
@@ -445,6 +446,18 @@ function baselineTally(d) {
   // While earlier answers are on their way nothing can be sent, so no answer waits for your "I'm done" (AB-349).
   const running = d.requests?.some((r) => r.kind === 'baseline-answers' && RUNNING.includes(r.state));
   return running ? { ...tally, unsent: 0 } : tally;
+}
+
+/**
+ * The built stories whose prototype changed and that the user has to choose about (AB-119): { id, title, gone, epic }.
+ * The overview has no view of the prototype; it holds the list as `prototypeChanged`.
+ */
+export function changedStoriesOf(d) {
+  if (d.prototypeChanged) return d.prototypeChanged;
+  const v = d.prototypeView;
+  if (!v?.epics) return [];
+  const of = (epic) => (s) => ({ id: s.id, title: s.title, gone: Boolean(s.gone), epic });
+  return [...v.epics.flatMap((e) => e.stories.filter((s) => s.change).map(of(e.name))), ...(v.gone ?? []).filter((s) => s.change).map(of(null))];
 }
 
 /** The brief of a card in the column Brief when someone of the team is next, not the user (`card.turn`). A card for which the page has no brief is not one. */

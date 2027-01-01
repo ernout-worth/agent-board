@@ -73,6 +73,20 @@ export function wantSpot(event) {
   const link = event.target.closest('[data-want-spot]');
   if (link && !(event.metaKey || event.ctrlKey || event.shiftKey)) Object.assign(spot, { id: link.dataset.wantSpot, address: link.hash });
 }
+/** A link with `data-open-folds` (a JSON list) has those folds of its project open when you arrive. */
+export function openFolds(event) {
+  const link = event.target.closest('a[data-open-folds]');
+  if (!link) return null;
+  const project = link.dataset.openProject;
+  const folds = foldsOf({ id: project });
+  for (const id of JSON.parse(link.dataset.openFolds)) folds[id] = true;
+  try {
+    localStorage.setItem(`lanes:${project}`, JSON.stringify(folds));
+  } catch {
+    // Without storage the stories start closed.
+  }
+  return project;
+}
 /** The place belongs to the address of its link: on any other one it is not wanted any more. */
 export function lapseSpot() {
   if (spot.id && location.hash !== spot.address) spot.id = null;

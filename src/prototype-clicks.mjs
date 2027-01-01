@@ -43,7 +43,7 @@ async function inDemo(demo, project, { plan, keep, back, stories, version }, tic
   const todo = new Set(all.filter((s) => s.state === 'todo' || (plan && (s.change || s.keptAt))).map((s) => s.id));
   const not = stories.find((s) => !todo.has(s));
   if (not) throw new Refused(`Story ${not} is not there to be chosen any more.`);
-  if (plan) demo.askStories(stories);
+  if (plan) demo.askStories(stories, new Date(), Object.fromEntries(all.filter((s) => stories.includes(s.id) && (s.change || s.keptAt)).map((s) => [s.id, s.changes.at(-1).in])));
   else demo.leaveStory(stories[0], true);
 }
 

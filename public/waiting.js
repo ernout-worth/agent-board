@@ -44,6 +44,18 @@ export function baselineQuestionsRowHtml(project, n, unsent = 0) {
 }
 
 /**
+ * The built stories whose prototype changed, as one row (AB-119). The link opens the tab Prototype with those stories open:
+ * `data-open-folds` names what has to be open there, and the keyboard goes to the first story.
+ */
+export function prototypeRowHtml(project, list) {
+  const folds = list.flatMap((s) => [s.gone ? 'prototype/gone' : `prototype/epic:${s.epic}`, `prototype/${s.id}`]);
+  const gone = list.filter((s) => s.gone).length;
+  let ask = 'whether the product changes too';
+  if (gone) ask = gone === list.length ? `whether ${gone === 1 ? 'it goes' : 'they go'} out of the product too` : 'what the product does with them';
+  return `<li><a href="${esc(href({ project, view: 'prototype' }))}" data-want-spot="pt-story-${esc(list[0].id)}" data-open-project="${esc(project)}" data-open-folds="${esc(JSON.stringify([...new Set(folds)]))}"><span class="tag waits">Prototype</span> Prototype: ${list.length} built ${list.length === 1 ? 'story' : 'stories'} changed</a><span class="muted">${list.map((s) => esc(s.title)).join(', ')}. Choose ${ask}.</span></li>`;
+}
+
+/**
  * The one quiet line under "Waiting for you": how many pull requests are better merged later, and a click shows them. `others` is how many things wait.
  * `rows` is one `<li>` per pull request; `fold` remembers on this project whether the line was open,
  * and `project` names that project on a page that shows more than one. Empty without any.
@@ -64,13 +76,14 @@ export const laterRowHtml = (c, url) => `<li><a href="${esc(url)}">${rowNameHtml
  */
 export function waitListHtml(d, items, { max = items.length, buttons = true, answer = null, opened = false } = {}) {
   // The rows that stand for all the questions of a screen: last, and never cut off.
-  const questions = items.filter((x) => x.specs || x.baselineQuestions !== undefined);
+  const questions = items.filter((x) => x.specs || x.baselineQuestions !== undefined || x.prototype);
   const others = items.filter((x) => !x.choice && !questions.includes(x));
   const choices = items.filter((x) => x.choice);
   const rest = others.slice(max);
   const more = rest.length ? `<p><button type="button" class="quiet" id="waiting-more" data-waiting-more="${choices.length + max}" aria-expanded="${opened}">${opened ? 'Show fewer' : `Show ${rest.length} more`}</button></p>` : '';
   const shown = [...choices, ...(opened ? others : others.slice(0, max)), ...questions];
   const row = (x) => {
+    if (x.prototype) return prototypeRowHtml(d.id, x.prototype);
     if (x.specs) return specsRowHtml(d.id, x.specs);
     if (x.baselineQuestions !== undefined) return baselineQuestionsRowHtml(d.id, x.baselineQuestions, x.baselineUnsent);
     if (x.choice) return choiceRowHtml(d, x.choice, { buttons, answer });
