@@ -315,6 +315,7 @@ const OVERVIEW_PROJECT = {
   chats: (p, html) => has(html, escaped(p.chats[0].title)),
   choices: (p, html) => has(html, 'Which payment provider should the shop start with?'),
   specQuestions: (p, html) => has(html, `Specs: ${p.specQuestions} open question`),
+  baselineQuestions: (p, html) => has(html, `Security: ${p.baselineQuestions} questions about the baselines`),
   problem: (p, html) => has(html, 'Not everything could be read', escaped(p.problem.replace(/[.\s]+$/, ''))),
 };
 

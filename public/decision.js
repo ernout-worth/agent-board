@@ -1,5 +1,6 @@
 // The "Approve and merge" button and what is said around it. Used in the ticket's panel and on Home, so both say the same.
 // Only text in, text out: no page needed, so a test can read the markup.
+import { parseBaselines, questionsOf } from './baselines.js';
 import { aboutOf } from './about.js';
 import { questions, readBrief } from './brief.js';
 import { parseMap } from './map.js';
@@ -415,13 +416,14 @@ export function mergeOrderText(card) {
  */
 export function waitingOf(d) {
   const specs = specQuestionsOf(d);
+  const baselines = baselineQuestionsOf(d);
   const cards = (column) => d.cards.filter((c) => c.column === column);
   const open = (d.choices ?? []).filter((c) => c.status !== 'done');
   // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
   // A request of the board that no lead picked up (`noLead`) asks for the user too: the board can't start a coder itself.
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(d.cards.filter((c) => c.noLead)).map((card) => ({ card })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(inSequence).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(d.cards.filter((c) => c.noLead)).map((card) => ({ card })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(inSequence).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : []), ...(baselines ? [{ baselineQuestions: baselines }] : [])];
 }
 
 /**
@@ -433,6 +435,16 @@ export function specQuestionsOf(d) {
   if (d.specQuestions != null) return d.specQuestions;
   if (!d.map || d.map.draft) return 0;
   return parseMap(d.map.text).questions.filter((q) => q.options.length && !requestsOnQuestion(d.requests, q).running).length;
+}
+
+/**
+ * How many questions about the baselines wait for the user (AB-347): those on Security, so only with the security specialist
+ * and a private repository. The overview holds the number as `baselineQuestions`, and never the words.
+ */
+export function baselineQuestionsOf(d) {
+  if (d.baselineQuestions != null) return d.baselineQuestions;
+  if (!(d.securityRole && d.privateRepo && d.baselines?.text)) return 0;
+  return questionsOf(parseBaselines(d.baselines.text)).length;
 }
 
 /** The brief of a card in the column Brief when someone of the team is next, not the user (`card.turn`). A card for which the page has no brief is not one. */

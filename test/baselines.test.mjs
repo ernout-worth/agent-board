@@ -571,10 +571,12 @@ test('the role says how both kinds of items are decided and what may be copied, 
   const [organisation, application] = /\*\*No, only of process or organisation,\*\*([\s\S]*?)\*\*Yes, also,\*\*([\s\S]*?)\*\*In doubt\*\* it is the second kind/.exec(role).slice(1);
   assert.match(organisation, /`arranged elsewhere` when a source[\s\S]*`gap` with `Follow-up: the organisation\.`[\s\S]*`not looked at` when there is no source/);
   assert.match(application, /whatever the source says[\s\S]*`covered` only with proof there: a file and its test, a decision or a risk[\s\S]*`partly`[\s\S]*`gap` without proof\. An open ticket is no proof/);
-  assert.match(role, /A certificate is no proof[\s\S]*Never write that a project "meets" a baseline[\s\S]*has an end date, or a term[\s\S]*one list in your report[\s\S]*`data\/<project>\/sources\/`[\s\S]*hold no text of it/);
+  assert.match(role, /A certificate is no proof[\s\S]*Never write that a project "meets" a baseline[\s\S]*has an end date, or a term[\s\S]*a question at its item[\s\S]*`data\/<project>\/sources\/`[\s\S]*hold no text of it/);
   assert.match(role, /A paid standard[^\n]*a name in your own words[^\n]*also not the title[^\n]*read its licence first/);
   const lead = /\n## The baselines\n([\s\S]*?)\n## /.exec(await read('team/roles/lead.md'))[1];
-  assert.match(lead, /you put it in `data\/<project>\/sources\/` on this computer\. Never put it, or text of it, in a repository[\s\S]*as one list/);
+  assert.match(lead, /you put it in `data\/<project>\/sources\/` on this computer\. Never put it, or text of it, in a repository/);
+  assert.match(lead, /\*\*Questions for the user\.\*\*[^\n]*Don't repeat them one by one[^\n]*Until there is an answer the item is not looked at, or stays what it was/);
+  assert.doesNotMatch(lead, /one list/);
 });
 
 test('a risk that is gone is a mistake only where a baseline counts', () => {
