@@ -202,18 +202,22 @@ function adviceHtml(d, b, ui) {
     const [icon, word, head, said] = ASKED[a.whole.state];
     return box(head, [icon, word], `<p>${said(a.whole)}</p>`);
   }
+  const closed = a.closed ? '<p class="muted">The pull request for your last request was closed without merging, so nothing changed.</p>' : '';
+  const held = a.busy.length ? `${named(a.busy)} ${a.busy.length === 1 ? 'is' : 'are'}` : '';
+  const heldBy = `${a.busy.length === 1 ? 'it is' : 'they are'} in a request that still runs.`;
+  const busy = held ? `<p class="muted">${held} left out: ${heldBy}</p>` : '';
   if (a.aside) {
     const free = a.behind.filter((l) => !a.busy.includes(l));
-    return `<div class="advice aside" id="advice" tabindex="-1"><p>You put the advice to compare again aside on ${esc(day(localDay(a.aside.at)))}. It comes back at the first production build after ${esc(day(a.aside.until))}.</p>${free.length ? `<p>${button('check', 'Ask to compare again after all', free, ' class="quiet"')}</p>` : ''}${refused}</div>`;
+    return `<div class="advice aside" id="advice" tabindex="-1"><p>You put the advice to compare again aside on ${esc(day(localDay(a.aside.at)))}. It comes back at the first production build after ${esc(day(a.aside.until))}.</p>${free.length ? `<p>${button('check', 'Ask to compare again after all', free, ' class="quiet"')}</p>` : ''}${closed}${busy}${refused}</div>`;
   }
   // A refusal stays to be read, also when the reading after it finds no advice.
-  if (!a.offer.length) return refused ? `<div class="advice aside" id="advice" tabindex="-1">${refused}</div>` : '';
+  // Everything behind is in a request that runs: no button, and the reason in its place.
+  const why = held ? `${closed}<p class="muted">Nothing to ask now: ${held} in a request that still runs.</p>` : '';
+  if (!a.offer.length) return why || refused ? `<div class="advice aside" id="advice" tabindex="-1">${why}${refused}</div>` : '';
   const every = a.offer.length === a.since.size;
   const of = every ? (a.offer.length === 1 ? 'this baseline' : `these ${a.offer.length} baselines`) : named(a.offer);
   const past = a.offer.reduce((n, l) => n + againOf(l, b.today).past.length, 0);
   const along = past ? ` The ${many(past, 'item')} to check again ${past === 1 ? 'comes' : 'come'} along.` : '';
-  const busy = a.busy.length ? `<p class="muted">${named(a.busy)} ${a.busy.length === 1 ? 'is' : 'are'} left out: ${a.busy.length === 1 ? 'it is' : 'they are'} in a request that still runs.</p>` : '';
-  const closed = a.closed ? '<p class="muted">The pull request for your last request was closed without merging, so nothing changed.</p>' : '';
   return box('A good moment to compare again', null, `<p>A build for production was merged on ${esc(day(a.build))}, after the last comparison of ${of}.${along}</p>${closed}${busy}<p class="advice-buttons">${button('check', 'Ask to compare again', a.offer)} ${button('aside', 'Put aside', null, ' class="quiet"')}</p><p class="muted">A job for the security specialist. It uses tokens and starts only after your click.${costs(d)}</p>`);
 }
 

@@ -91,7 +91,7 @@ The user asks it on Security, for items of a baseline that are past their date. 
 ## Comparing again from the board
 The user asks it on Security after a build for production, for whole baselines. Your brief names them and the branch.
 - The job is "The baselines", for those baselines and no other: every item of them is looked at again.
-- Each of them gets the new date. Are they all the baselines that count? Then `Compared:` at the top gets it, also where a baseline has a line of its own. Else each asked one gets a `Compared:` line under its heading, and the line at the top and the other baselines stay as they are.
+- Each of them gets the new date. Are they all the baselines that count? Then `Compared:` at the top gets it, and a baseline with a `Compared:` line of its own gets the new date in that line too. Else each asked one gets a `Compared:` line under its heading, and the line at the top and the other baselines stay as they are.
 - Check the file as in "The baselines" and open one pull request. You never merge it.
 
 ## When the model declines

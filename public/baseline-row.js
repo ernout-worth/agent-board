@@ -157,7 +157,7 @@ function againHtml(d, b, l, i, past, ui) {
   const codes = free.map((x) => x.code);
   const only = free.length === 1 ? 'this one' : `these ${free.length}`;
   const all = advised ? (free.length ? button(codes, head, `Only check ${only}`, ' class="quiet"') : '')
-    : free.length > 1 ? button(codes, head, `Ask to check ${free.length === past.length ? 'these' : 'the other'} ${free.length} again`) : '';
+    : free.length > 1 ? button(codes, head, `Ask to check ${free.length === past.length ? 'these' : 'the other'} ${free.length} again`, b.advice.offer.length ? ' class="quiet"' : '') : '';
   const asked = allNew ? localDay(Math.max(...past.map((x) => Date.parse(requests.get(x.code).at)))) : null;
   const said = asked ? `You asked on ${esc(day(asked))} to check ${past.length === 1 ? 'this one' : `these ${past.length}`} again. The lead starts the security specialist. Until the answer is there, every outcome stays as it was.`
     : advised && free.length ? `${free.length === 1 ? 'This one comes' : `These ${free.length} come`} along when you ask to compare again, at the top of this block.`

@@ -138,6 +138,59 @@ test('closed without a merge or left out for a running request: it says so', () 
   assert.match(html, /data-baselines="\[\{&quot;name&quot;:&quot;Beta&quot;,&quot;edition&quot;:&quot;1&quot;\}\]"/);
 });
 
+test('a list the advice leaves out keeps no big button beside it', () => {
+  const both = [...section('Alpha', '2026-08-28', line('A1', PAST), line('A2', PAST), line('A3', PAST)), ...section('Beta', '2026-12-12', line('B1', PAST), line('B2', PAST))].join('\n');
+  // Beta was compared after the build: its items do not come along, and its button is quiet.
+  const after = draw(page({ releases: releases(env([build('2026-12-01')])) }, both));
+  assert.equal(big(after), 1);
+  assert.match(after, /class="quiet" data-req="check"[^>]*data-codes="B1,B2"[^>]*>Ask to check these 2 again</);
+  // One item of Alpha is asked already, so the advice leaves Alpha out.
+  const one = { n: 1, kind: 'check', baseline: 'Alpha', edition: '1', codes: ['A1'], state: 'new', at: '2026-12-30T10:00:00' };
+  const held = draw(page({ requests: [one] }, both));
+  assert.equal(big(held), 1);
+  assert.match(held, /class="quiet" data-req="check"[^>]*data-codes="A2,A3"[^>]*>Ask to check the other 2 again</);
+});
+
+test('with no advice to give the page still says why, also when it was put aside', () => {
+  const items = (n, baseline, code) => ({ n, kind: 'check', baseline, edition: '1', codes: [code], state: 'new', at: '2026-12-30T10:00:00' });
+  const all = draw(page({ requests: [items(1, 'Alpha', 'A1'), items(2, 'Beta', 'B1')] }));
+  assert.match(box(all), /Nothing to ask now: Alpha, version 1 and Beta, version 1 are in a request that still runs\./);
+  assert.doesNotMatch(box(all), /<button/);
+  const aside = draw(page({ baselinesAside: putAside, requests: [asked('closed'), items(3, 'Alpha', 'A1')] }));
+  assert.match(box(aside), /You put the advice[\s\S]*closed without merging, so nothing changed[\s\S]*Alpha, version 1 is left out: it is in a request that still runs\./);
+  // "After all" asks only what no running request holds.
+  assert.match(box(aside), /data-baselines="\[\{&quot;name&quot;:&quot;Beta&quot;,&quot;edition&quot;:&quot;1&quot;\}\]"/);
+});
+
+test('put aside says nothing when no build came after a comparison', () => {
+  const d = page({ baselinesAside: putAside, releases: releases(env([build('2026-08-01')])) });
+  assert.equal(box(draw(d)), '');
+});
+
+test('of several requests for whole baselines the newest counts', () => {
+  assert.equal(advice({ requests: [asked('new', { n: 2 }), asked('pr', { n: 3 })] }).whole.n, 3);
+  const old = asked('closed', { n: 2, at: '2026-08-01T10:00:00' });
+  const newer = asked('closed', { n: 3 });
+  for (const requests of [[old, newer], [newer, old]]) assert.equal(advice({ requests }).closed, true);
+});
+
+test('a refusal stays to be read when there is no advice, on both screens', () => {
+  const req = { kind: 'check', focus: 'advice', error: 'Nothing was asked: it changed.' };
+  const none = { releases: releases(env([build('2026-08-01')])) };
+  assert.match(box(draw(page(none), req)), /role="alert">Nothing was asked: it changed\./);
+  const rows = [{ ...build('2026-08-01'), commit: 'c'.repeat(40), commitUrl: '', builtUrl: '', prs: [], first: true }];
+  assert.match(part(card({}, req, [env(rows, { path: 'd/', what: '', pending: null })])), /role="alert">Nothing was asked: it changed\./);
+});
+
+test('a name from the file is cleaned in the request and in the issue', () => {
+  const name = 'Gam @team #1 <b>';
+  const text = section(name, '2026-08-28', line('A1', PAST)).join('\n');
+  const r = requestFrom({ baselines: { text, version: 'b1' }, body: whole({ baselines: [{ name: parseBaselines(text).lists[0].name, edition: '1' }] }), now: NOW_DATE });
+  assert.doesNotMatch(r.lists[0].title, /[<>]|@team/);
+  const body = requestBody({ repo: 'example/demo', request: { ...r, lists: [{ title: `${name} [x]` }] } });
+  assert.doesNotMatch(body.split('\n\n')[1], /[<>[\]]|@team|#1/);
+});
+
 test('while one comparison is asked there is no second advice, also for the baselines it leaves out', () => {
   const html = draw(page({ requests: [asked('new', { lists: [{ name: 'Alpha', edition: '1' }] })] }));
   assert.match(box(html), /You asked to compare again/);
