@@ -352,11 +352,12 @@ export function mayBegin({ runs, me, max, free, now = Date.now() }) {
   const same = runs.filter((r) => Boolean(r.light) === me.light);
   const next = nextOf(same, me.light);
   if (next && next.name !== me.name) return false;
-  // A light run next to a heavy one, on a computer with next to nothing free: it waits, though never for long.
+  // A light run next to a heavy one, on a computer with next to nothing free: it waits, though never for long. It has
+  // only just started, so until it has measured nothing says that there is room.
   const heavyGoes = runs.some((r) => !r.light && r.state === 'goes');
   if (me.light && heavyGoes && now - Date.parse(next?.askedAt) < LIGHT_HELD) {
     const left = free();
-    if (left !== null && left < FREE_FOR_LIGHT) return false;
+    if (left === null || left < FREE_FOR_LIGHT) return false;
   }
   const going = same.filter((r) => r.state === 'goes').length;
   if (going === 0) return true;

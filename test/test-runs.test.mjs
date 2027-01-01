@@ -183,12 +183,12 @@ test('two that wait don’t both begin on one measurement: it must be made after
   assert.equal(ask(began(1000)), true);
 });
 
-test('a light run next to a heavy one is held back only when less than one in twenty was free (AB-350)', () => {
+test('a light run next to a heavy one waits until it has measured, and while less than one in twenty was free (AB-350)', () => {
   const runs = [{ name: 'a', state: 'goes' }, { name: 'l', state: 'waits', light: true, askedAt: new Date(0).toISOString() }];
   const ask = (part, now = 60_000) => mayBegin({ runs, me: { name: 'l', light: true }, max: 2, free: () => part, now });
   assert.equal(ask(0.049), false);
   assert.equal(ask(0.05), true);
-  assert.equal(ask(null), true, 'nothing says that the computer is full');
+  assert.equal(ask(null), false, 'not measured yet');
   assert.equal(ask(0, 10 * 60_000), true, 'never longer than ten minutes');
 });
 
@@ -209,6 +209,20 @@ test('a run that waits looks at the processors itself, and begins when it has me
   await q.end('one');
   await q.end('two');
   assert.equal(await two.done, 0);
+});
+
+test('a light run on a full computer is held back, though it has measured nothing yet when it starts (AB-350)', async (t) => {
+  const q = await queue(t);
+  q.start('heavy');
+  await q.starts('heavy');
+  const from = Date.now();
+  let looks = 0;
+  // Nothing free, and ten invented seconds between two looks.
+  const made = meter(() => ({ at: from + ++looks * 10_000, processors: 4, total: looks * 40_000, idle: 0 }));
+  q.start('light', { light: true, deps: { processorsFree: made, freeNow: async () => MIN_FREE } });
+  await q.waits('light');
+  await until(() => looks >= 6, 'it has measured');
+  await q.still('light');
 });
 
 test('the page looks at the processors each time it asks for the queue (AB-350)', async (t) => {
