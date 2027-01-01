@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pickChange, pickClick, pickKey, pickOf } from '../public/prototype-act.js';
+import { somethingToLose } from '../public/shared.js';
 
 const view = (states) => ({ version: 3, epics: [{ name: 'Orders', stories: Object.entries(states).map(([id, state]) => ({ id, title: id, state })) }] });
 
@@ -28,6 +29,24 @@ function page({ answer = { ok: true }, after = null, states = { P1: 'todo', P2: 
 const click = (env, data, more = {}) => pickClick({ ...more, target: { closest: (s) => (Object.hasOwn(data, s) ? { dataset: data[s] } : null) } }, env);
 const press = (env, name, more) => click(env, { [`[data-pt-${name}]`]: {} }, more);
 const tick = (env, data, checked) => pickChange({ target: { dataset: data, checked } }, env);
+
+test('ticks and a click on its way keep the page from reloading itself', async () => {
+  const env = page();
+  for (const id of ['P1', 'P2']) tick(env, { ptTick: id }, false);
+  assert.equal(somethingToLose(), false);
+  tick(env, { ptTick: 'P1' }, true);
+  assert.equal(somethingToLose(), true);
+  press(env, 'untick');
+  assert.equal(somethingToLose(), false);
+  const sent = click(env, { '[data-pt-leave]': { ptLeave: 'P1' } });
+  assert.equal(somethingToLose(), true);
+  // While it is on its way a second one sends nothing, and the question stays as it is.
+  env.pick.asking = true;
+  click(env, { '[data-pt-leave]': { ptLeave: 'P2' } });
+  pickKey({ key: 'Escape', target: { closest: () => ({}) } }, env);
+  assert.deepEqual([env.sent.length, env.pick.asking], [1, true]);
+  await sent;
+});
 
 test('a tick and the tick of an epic add and take away, and stay with their project', () => {
   const env = page();
@@ -110,4 +129,23 @@ test('"Leave out" and "Bring back" send the story, and a refusal stays with it',
   await click(no, { '[data-pt-leave]': { ptLeave: 'P2' } });
   assert.deepEqual([no.pick.failed, no.pick.busy, [...no.pick.ticks]], [{ id: 'P2', text: 'Story P2 is built already.' }, false, ['P2']]);
   assert.deepEqual(no.focused, ['pt-leave-P2']);
+});
+
+test('nothing ticked that is still to do sends nothing; on another project nothing is drawn or focused', async () => {
+  const none = page({ states: { P1: 'board' } });
+  tick(none, { ptTick: 'P1' }, true);
+  await press(none, 'yes');
+  assert.deepEqual([none.sent, none.pick.busy], [[], false]);
+
+  for (const act of [(env) => press(env, 'yes'), (env) => click(env, { '[data-pt-leave]': { ptLeave: 'P1' } })]) {
+    const env = page();
+    tick(env, { ptTick: 'P1' }, true);
+    const id = env.id;
+    let on = id;
+    env.project = () => on;
+    env.load = async () => { on = 'elsewhere'; };
+    await act(env);
+    // Drawn for the tick and for "busy", not once more after you left.
+    assert.deepEqual([env.drawn, env.focused, pickOf(id).busy], [2, [], false]);
+  }
 });
