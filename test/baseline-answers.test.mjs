@@ -8,7 +8,7 @@ import { after, test } from 'node:test';
 import { answeredLineHtml, answerFormHtml, answersOf, answerStandHtml, asideHtml, keepOf, strayAnswersHtml, tallyOf } from '../public/baseline-questions-tab.js';
 import { parseBaselines } from '../public/baselines.js';
 import { MAX_REQUEST } from '../public/request.js';
-import { answerClick, cleanAnswer, readBaselineAnswers } from '../src/baseline-answers.mjs';
+import { answerClick, cleanAnswer, linesToSend, readBaselineAnswers } from '../src/baseline-answers.mjs';
 import { looksSecret } from '../src/post-check.mjs';
 import { Refused } from '../src/requests.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -413,4 +413,23 @@ test('only the board’s server may use the answers, and no other code names the
     if (!['src/store.mjs', 'src/setup-points.mjs'].includes(name)) assert.doesNotMatch(text, /baseline-answers\/|join\([^)]*['"`]baseline-answers['"`]|\/baseline-answers['"`]/, name);
   }
   assert.deepEqual(using.filter((n) => n !== 'server.mjs'), []);
+});
+
+test('what may leave holds the words of an answer for the file, and of any other only its day', () => {
+  const m = model(file([ITEM('A1'), q('Who may join?'), ITEM('A2'), q('Who may stay?')]));
+  const two = (one, other) => linesToSend(m, [rec({ n: 1, ...one }), rec({ n: 2, code: 'A2', question: 'Who may stay?', ...other })]);
+  const [forFile, here] = two({ words: 'Quibblefish “one” #1.' }, { keep: 'here', words: 'Zanzibar.' });
+  assert.deepEqual(Object.keys(forFile), ['baseline', 'edition', 'code', 'question', 'line']);
+  assert.equal(forFile.line, '<!-- Answered by the user, 2026-03-20: “Quibblefish “one” #1.” -->');
+  assert.equal(here.line, '<!-- Answered by the user, 2026-03-20. The answer is not in this file. -->');
+  assert.doesNotMatch(JSON.stringify(here), /Zanzibar/);
+  // Two that stay, with other words and lengths, give the same line.
+  assert.equal(two({ keep: 'here', words: 'A' }, {})[0].line, two({ keep: 'here', words: 'Zanzibar '.repeat(50) }, {})[0].line);
+  // Missing, misspelled, a number: all stay here. So do words a save would not take, written in the file by hand.
+  for (const more of [{ keep: undefined }, { keep: 'File' }, { keep: 'files' }, { keep: 1 }, { words: 'Zanzibar --> x' }, { words: `Zanzibar ghp_${'a1b2'.repeat(6)}` }]) {
+    assert.equal(two(more, {})[0].line, here.line, JSON.stringify(more));
+  }
+  // What the board reads back is what was sent.
+  const back = model(file([ITEM('A1'), q('Who may join?'), forFile.line])).lists[0].items[0].answer;
+  assert.deepEqual([back.day, back.words], ['2026-03-20', 'Quibblefish “one” #1.']);
 });

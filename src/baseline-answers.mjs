@@ -7,7 +7,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { answersOf, heldByFile, keepOf, keyOf } from '../public/baseline-questions-tab.js';
-import { inUse, parseBaselines, waitsFor } from '../public/baselines.js';
+import { answerLine, inUse, parseBaselines, waitsFor } from '../public/baselines.js';
 import { localDay } from '../public/baselines-again.js';
 import { MAX_REQUEST } from '../public/request.js';
 import { looksSecret } from './post-check.mjs';
@@ -48,6 +48,26 @@ export function cleanAnswer(words, keep) {
   if (keepOf(keep) === 'file' && looksSecret(clean)) throw new Refused('This looks like a key or a password, so it can’t go in the project’s file. Take it out, or choose “Only on this computer”.');
   return clean;
 }
+
+/** The words that may go in the file, or null: only exactly `file`, and only words a save would take today. */
+function forFile({ words, keep }) {
+  if (keep !== 'file') return null;
+  try {
+    return cleanAnswer(words, keep);
+  } catch (e) {
+    if (e instanceof Refused) return null;
+    throw e;
+  }
+}
+
+/**
+ * The boundary (AB-349): what may leave this computer, one per answer that was not sent, as { baseline, edition, code,
+ * question, line }. Everything that leaves is made from this and nothing else. The line of an answer that stays here is made
+ * from its day alone, so neither its words nor their length can be told from the result.
+ */
+export const linesToSend = (model, records) => answersOf(model, records).entries
+  .filter((e) => e.state === 'answered')
+  .map(({ list, item, answer }) => ({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text, line: answerLine(answer.day, forFile(answer)) }));
 
 const busy = new Set();
 

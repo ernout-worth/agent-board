@@ -127,6 +127,12 @@ const ALONE = /^<!--(?:(?!<!--|-->).)*-->$/;
 const NOT_ALONE = 'A question or an answer stands alone on its line: never <!-- or --> in its words, and nothing behind the comment. An older board loses the outcome of the item otherwise.';
 const NOTE_FORM = 'This question or answer is not understood. Write it on one line, as "<!-- Question: <the question> Why: <why the code and the documents don’t say it> -->", "<!-- Answered by the user, <YYYY-MM-DD>: “<the words>” -->" or "<!-- Answered by the user, <YYYY-MM-DD>. The answer is not in this file. -->".';
 
+/**
+ * The line of an answer as it stands in the file (AB-349), next to the reader so both keep one form. Without `words` it says
+ * only that it was answered, and on what day.
+ */
+export const answerLine = (day, words = null) => `<!-- Answered by the user, ${day}${words === null ? '. The answer is not in this file.' : `: “${words}”`} -->`;
+
 /** Takes one such line to the item it stands under (`entry`, or null). A line that is wrong is reported and changes no outcome. */
 function noted(entry, n, note, wrong) {
   const question = QUESTION.exec(note);
