@@ -315,3 +315,10 @@ test('an ask names the newest deployment, or without reports the newest build', 
   assert.equal(makeAsk({ n: 1, by: 'lead', now: 0, reports: true, deployments: [], reason: 'Done.' }).reason, 'Done.');
   assert.equal(makeAsk({ n: 1, by: 'you', now: 0, reports: false, rows: [{ kind: 'change', commit: sha('3'), prs: [] }, build(sha('2'), sha('1'))] }).build, sha('2'));
 });
+
+test('a release that may take longer than 30 minutes still goes on after 45, and holds all three', () => {
+  const deployments = [deployment(1, 'IN_PROGRESS', iso(3, 6, 15))];
+  const of = (takes) => standingOf({ reports: true, takes, deployments, rows: [], readAt: at(3, 7), now: at(3, 7) });
+  assert.deepEqual([of(90).going, of(90).stands, holds({ standing: of(90) })], [true, null, ['busy', 'busy', 'busy']]);
+  assert.deepEqual([of(30).going, of(30).stands], [false, 'quiet']);
+});

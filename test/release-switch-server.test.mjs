@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { ownRecord } from '../src/own-record.mjs';
 import { board } from './board-on-fake.mjs';
+import { pull } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -44,8 +46,20 @@ test('the demo: one starts on, a click turns another on and off, and production 
   const autos = async () => Object.fromEntries((await (await fetch(`${base}/api/projects/demo`)).json()).releases.environments.map((e) => [e.name, e.auto]));
   const click = async (body) => (await fetch(`${base}/api/projects/demo/release-switch`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(body) })).status;
   const first = await autos();
-  assert.deepEqual([first.speeltuin.on, first.proefdraai.on, first.winkel.show], [true, false, 'never']);
-  assert.ok(first.speeltuin.next);
+  assert.deepEqual([first.speeltuin.on, first.proefdraai.on, first.winkel.show], [true, true, 'never']);
+  // "Release now" (AB-314): asked once, and the second click is told why not.
+  const release = async (environment, origin = base) => {
+    const res = await fetch(`${base}/api/projects/demo/release-now`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ environment }) });
+    return [res.status, await res.text()];
+  };
+  assert.equal((await release('speeltuin', 'https://elsewhere.example'))[0], 403);
+  assert.deepEqual(await release('speeltuin'), [200, JSON.stringify({ message: 'A release of speeltuin is asked. The lead picks it up.' })]);
+  assert.deepEqual(await release('speeltuin'), [409, 'One release at a time: nothing new was asked.']);
+  assert.deepEqual(await release('winkel'), [409, 'Release by itself is off, so nothing was asked.']);
+  assert.equal((await release('nowhere'))[0], 409);
+  const card = (await (await fetch(`${base}/api/projects/demo`)).json()).releases.environments.find((e) => e.name === 'speeltuin');
+  assert.deepEqual([card.ask.record.by, card.ask.record.n, card.byNow.hold], ['you', 1, 'busy']);
+  assert.ok(card.ask.record.tickets.length > 0);
   assert.equal(await click({ environment: 'proefdraai', on: true, at: '09:15' }), 200);
   const second = await autos();
   assert.deepEqual([second.proefdraai.on, second.proefdraai.at, second.proefdraai.built], [true, '09:15', true]);
@@ -61,7 +75,7 @@ test('the demo: one starts on, a click turns another on and off, and production 
  * A board on the invented GitHub with the switch opened, in its copy only: what AB-315 does with one word. It also reads
  * the documents again at every Refresh.
  */
-async function opened(t, start = {}) {
+async function opened(t, start = {}, more = {}) {
   const change = async (file, from, to) => {
     const text = await readFile(file, 'utf8');
     assert.ok(text.includes(from), from);
@@ -78,6 +92,7 @@ async function opened(t, start = {}) {
   t.after(stop);
   const b = await board(t, {
     start: { releases, ...start },
+    ...more,
     prepare: async (dir) => {
       await change(join(dir, 'src', 'release-switches.mjs'), 'export const BUILT = false;', 'export const BUILT = true;');
       await change(join(dir, 'src', 'github-memory.mjs'), 'export const REFRESH_GAP = 60_000;', 'export const REFRESH_GAP = 0;');
@@ -173,4 +188,68 @@ test('opened: a click before the first reading is refused', async (t) => {
   const { turn } = await opened(t, { slow: 3000 });
   const early = await turn(true);
   assert.deepEqual([early.status, /has not read/.test(early.text)], [409, true], early.text);
+});
+
+test('opened: “Release now” reads GitHub once more, and the card takes up what that reading found', async (t) => {
+  const doc = releases.replace('  - path: `a/`\n', '  - path: `a/`\n  - reports: deployments\n');
+  const deployment = (databaseId, commitOid, state, createdAt) => {
+    const word = { state, createdAt, description: null, logUrl: null };
+    return { databaseId, createdAt, commitOid, description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
+  };
+  const done = deployment(1, 'b'.repeat(40), 'SUCCESS', new Date(Date.now() - 3_600_000).toISOString());
+  const head = 'a'.repeat(40);
+  const { b, turn } = await opened(t, { releases: doc, deployments: [done], compare: { status: 'ahead', total: 1, shas: [head] } });
+  const card = async () => (await b.get()).releases.environments[0];
+  await card();
+  assert.equal((await turn(true)).status, 200);
+  // Begun outside the board, after the page was read.
+  await b.fake.set({ deployments: [done, deployment(2, head, 'IN_PROGRESS', new Date().toISOString())] });
+  const busy = await b.post('release-now', { environment: 'sandbox' });
+  assert.deepEqual([busy.status, busy.text], [409, 'One release at a time: nothing new was asked.']);
+  assert.equal((await card()).report.release.state, 'going', 'without a Refresh');
+  await b.fake.set({ deployments: [done] });
+  await b.get('?refresh=1');
+  const asked = await b.post('release-now', { environment: 'sandbox' });
+  assert.equal(asked.status, 200, asked.text);
+  const after = await card();
+  assert.deepEqual([after.ask.record.by, after.ask.record.commit, after.byNow.hold], ['you', head, 'busy']);
+});
+
+test('opened: a merge of just now holds the ask until its checks can have come', async (t) => {
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const passed = { name: 'test', conclusion: 'SUCCESS', status: 'COMPLETED', detailsUrl: null, startedAt: ago(120), completedAt: ago(119), checkSuite: { workflowRun: { event: 'push', workflow: { name: 'test' } } } };
+  const merged = pull(5, { state: 'MERGED', mergedAt: ago(0), updatedAt: ago(0), baseRefName: 'main', mergeCommit: { oid: 'c'.repeat(40) } });
+  const { b, turn } = await opened(t, { prs: [merged], main: [{ at: ago(120), runs: [passed] }] });
+  await b.get();
+  assert.equal((await turn(true)).status, 200);
+  assert.equal((await b.get()).releases.environments[0].byNow.hold, 'running');
+  const held = await b.post('release-now', { environment: 'sandbox' });
+  assert.deepEqual([held.status, held.text], [409, 'The tests of the main branch are not done yet, so nothing was asked.']);
+});
+
+test('opened: the timer of the board asks the daily moment, without a click and without an open page', async (t) => {
+  const { b, turn, restart } = await opened(t, {}, { refreshSeconds: 1 });
+  await b.get();
+  assert.equal((await turn(true)).status, 200);
+  // As if the switch went on two days ago, and the file of asks was there since then: the moment of today has passed.
+  const before = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const rewrite = async (kind, change) => {
+    const file = join(b.dir, 'data', 'p', 'auto-merge', `${kind}.json`);
+    const state = JSON.parse(await readFile(file, 'utf8'));
+    change(state);
+    const text = JSON.stringify(state, null, 2);
+    await writeFile(file, text);
+    await ownRecord(b.dir).keep('p', kind, text);
+    return file;
+  };
+  await rewrite('release-switches', (state) => Object.assign(state.environments.sandbox, { changedAt: before, since: before }));
+  const asks = await rewrite('release-asks', (state) => delete state.unprovenBefore);
+  await restart();
+  await b.get();
+  let kept;
+  for (let i = 0; i < 100 && !kept?.ask; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    kept = JSON.parse(await readFile(asks, 'utf8')).environments.sandbox;
+  }
+  assert.equal(kept?.ask?.by, 'daily', JSON.stringify(kept));
 });

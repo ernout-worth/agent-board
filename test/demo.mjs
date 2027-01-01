@@ -998,8 +998,8 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
-    // "Release by itself" (AB-313): one test environment of the shop starts with it on.
-    releasesByItself: ['speeltuin'],
+    // "Release by itself" (AB-313): the two test environments of the shop start with it on. One of them failed last (AB-314).
+    releasesByItself: ['speeltuin', 'proefdraai'],
     // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
     // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
     // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A
@@ -1046,6 +1046,8 @@ export function demoProject() {
     // Which ticket was made for a point, and what GitHub would say about two commits.
     links: () => ticketsOfPoints(droppedPoints.get(SHOP.id)),
     compare: (from, to) => shop().compare(from, to),
+    // A release that was asked (AB-314): the invented shop takes it up.
+    asked: (name, ask) => shop().asked(name, ask),
     testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
@@ -1122,7 +1124,7 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
-      releaseReports: shop().reports,
+      releaseReports: shop().reportsNow(),
       testingDoc: true,
       viewer: OWNER,
       testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },

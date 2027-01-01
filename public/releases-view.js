@@ -127,7 +127,7 @@ function cardHtml(d, env, { branch, unread, folds, ui }) {
   else cells = `${latestCell(d, env, newest, folds, ui)}${pendingCell(d, env, folds)}${clickCell(env, newest)}`;
   // How far a release is, where the project reports it, above what was merged.
   const fold = `releases/${env.name}/release`;
-  const release = releaseBlockHtml(env.report, { now, ticketLink: (t) => ticketLink(d, t), fold: { id: fold, open: Boolean(folds[fold]) } });
+  const release = releaseBlockHtml(env.report, { now, ticketLink: (t) => ticketLink(d, t), fold: { id: fold, open: Boolean(folds[fold]) }, ask: env.ask });
   return `<section class="env"><header><h2><code>${esc(env.name)}</code></h2>${what ? `<span class="muted">${what}</span>` : ''}${openHtml(env, now)}</header>${releaseSwitchHtml(env, switchState(d.id), now)}${release}${cells}</section>`;
 }
 
