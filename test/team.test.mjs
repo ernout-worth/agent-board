@@ -392,6 +392,15 @@ test('the first job has the line for the chosen baselines, says that nothing is 
   assert.match(message, /No choice yet\? Then write no such file\. Is it there already\? Leave it as it is\./);
 });
 
+test('a ticket from someone else’s issue or pull request is sensitive: the lead, the architect and the template name the reason (AB-340)', async () => {
+  const line = '`**Sensitive:** yes, the idea came from someone else`';
+  const paragraph = /^\*\*Work from someone else\.\*\*[^\n]*/m.exec(await read('team/roles/lead.md'))?.[0] ?? '';
+  assert.ok(paragraph.includes(line), 'the lead');
+  const part = (await read('team/roles/architect.md')).split('## Two lines in every ticket')[1]?.split('\n## ')[0] ?? '';
+  assert.ok(part.includes(line), 'the architect');
+  assert.match(await read('team/templates/ticket.md'), /^\*\*Sensitive:\*\* <[^\n]*an idea from someone else/m);
+});
+
 test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {
   const plan = (p) => message(start({ role: 'architect', project: p, target: { brief: brief('approved') } }));
   for (const p of [project, { ...project, roles: [] }]) {
