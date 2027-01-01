@@ -116,6 +116,8 @@ test('after a restart the project comes at once with the old time, and the new d
   assert.ok(Date.now() - started < 3000, 'it did not wait for GitHub');
   assert.equal(shown.readAt, saved.readAt);
   assert.equal(shown.reading, true);
+  // The numbers on Team say until when they run (AB-127).
+  assert.equal(shown.asOf, saved.readAt);
   assert.equal(shown.cards.length, 1);
   assert.equal(overview.readAt, saved.readAt);
   assert.equal(overview.reading, true);
@@ -125,6 +127,7 @@ test('after a restart the project comes at once with the old time, and the new d
   }, 'the new reading');
   assert.ok(then.readAt > saved.readAt);
   assert.equal(then.reading, undefined);
+  assert.equal(then.asOf, undefined);
 });
 
 // PR 5 may merge by itself, PR 6 has a finding that sends it back, and PR 7 has a newer report in the session of its reviewer.
@@ -145,7 +148,7 @@ async function untouched(b) {
 
 test('with only old data auto-fix sends nothing back, auto-merge merges nothing, no report is taken in and nothing is recorded', async (t) => {
   const saved = await savedReading(t, world());
-  const b = await running(t, { start: { ...world(), slow: 6000 }, auto: { fix: true, merge: true }, files: files(saved) });
+  const b = await running(t, { start: { ...world(), slow: 6000 }, auto: { fix: true, merge: true }, reviewers: [5, 6], files: files(saved) });
   // The board takes a report only from a session with a folder of its own.
   await b.session('r7', 'Review of PR #7', { cwd: join(b.data, 'rev'), originCwd: b.data });
   // And a report only once it has been as it is for a while.
@@ -189,12 +192,13 @@ test('a reading that ends while the board puts a project together does not make 
 test('when GitHub cannot be read after a restart, the old data stays for looking and a click is refused', async (t) => {
   const saved = await savedReading(t, world());
   // The lists fail, and one pull request can still be asked: without the rule a click would merge on the old data.
-  const b = await running(t, { start: { ...world(), failing: 'orderBy' }, auto: { fix: true, merge: true }, files: files(saved) });
+  const b = await running(t, { start: { ...world(), failing: 'orderBy' }, auto: { fix: true, merge: true }, reviewers: [5, 6], files: files(saved) });
   const shown = await until(async () => {
     const data = await b.get();
     return data.problems.length && !data.reading && data;
   }, 'the reading failed');
   assert.equal(shown.readAt, saved.readAt);
+  assert.equal(shown.asOf, saved.readAt);
   const card = shown.cards.find((c) => c.pr?.number === 5);
   const refused = await b.post(`prs/5/merge`, click(card));
   assert.equal(refused.status, 409, refused.text);
@@ -247,6 +251,11 @@ test('with a used up limit the time of a saved reading of another day is said wi
 // The page is drawn from a saved reading as it is, so a new form of the data needs a new `FORM`.
 /** A commit of a build in the releases, with its pull request. */
 const build = (n) => ({ oid: String(n).repeat(40), committedDate: `2026-05-0${n}T10:00:00Z`, messageHeadline: 'Invented', associatedPullRequests: { nodes: [{ number: n, title: 'Invented', url: 'https://example.test/pull', body: `Built from: ${String(n + 2).repeat(40)}`, state: 'MERGED', mergedAt: `2026-05-0${n}T10:00:00Z`, mergeCommit: { oid: String(n).repeat(40) } }] } });
+/** A release of the `test` environment that was done, as the project reported it. */
+const released = (n) => {
+  const word = { state: 'SUCCESS', description: 'Invented', createdAt: `2026-05-0${n}T10:00:00Z`, logUrl: 'https://example.test/log' };
+  return { databaseId: n, createdAt: word.createdAt, commitOid: String(n).repeat(40), description: 'Invented', environment: 'test', statuses: { nodes: [word] }, latestStatus: word };
+};
 
 test('what a reading holds is what FORM says: change FORM when this changes', async (t) => {
   // One of everything a reading can hold, so a name that changes deep down is seen too.
@@ -254,12 +263,15 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     issues: [anyIssue(1, { body: 'Depends on: other/lib#3', labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: [{ number: 2, repository: { nameWithOwner: 'o/r' } }] } })],
     prs: [pull(5, { commits: checks('SUCCESS'), closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })],
     external: { 'other/lib#3': { title: 'Invented library', state: 'CLOSED' } },
-    releases: '# Releases\n\n## Environments\n- `test`: invented\n  - path: `src/`\n',
+    releases: '# Releases\n\n## Environments\n- `test`: invented\n  - path: `src/`\n  - kind: test\n  - reports: deployments\n',
+    // Two releases, so a compare of their commits is held as well.
+    deployments: [1, 2].map(released),
     map: '# Parts\n\n## Shop\nInvented.\n',
     folder: { 'P1.md': '# Parts\n' },
     baselines: '# Security baselines\n',
     conventions: '# Conventions\n',
     testing: '# Testing\n',
+    docsDay: '2026-05-02T10:00:00Z',
     security: '# Security\n\n## Threats\n- Invented.\n',
     main: [{ at: '2026-05-02T10:00:00Z', runs: [checkRun('test', 'SUCCESS')] }, { at: '2026-05-01T10:00:00Z', runs: [checkRun('lint', 'SUCCESS')] }],
     history: [2, 1].map(build),
@@ -269,26 +281,33 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
   const names = (x, at = '') => (Array.isArray(x) ? x.flatMap((one) => names(one, `${at}[]`)) : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => [`${at}.${k}`, ...names(v, `${at}.${k}`)]) : []);
   const held = [
     '.baselines .baselines.name .baselines.path .baselines.short .baselines.short.state .baselines.status .baselines.statusKind .baselines.summary .baselines.text',
-    '.baselines.title .baselines.url .baselines.version .conventions .docs .docsUnread .docs[].docs .docs[].docs[].name .docs[].docs[].path .docs[].docs[].short',
+    '.baselines.title .baselines.url .baselines.version .conventions .docs .docsCommit .docsUnread .docs[].docs .docs[].docs[].name .docs[].docs[].path .docs[].docs[].short',
     '.docs[].docs[].short.state .docs[].docs[].status .docs[].docs[].statusKind .docs[].docs[].summary .docs[].docs[].text .docs[].docs[].title .docs[].docs[].url',
     '.docs[].docs[].version .docs[].groups .docs[].id .docs[].name .docs[].single .external .external.other/lib#3 .external.other/lib#3.state .external.other/lib#3.title',
-    '.isPrivate .issues .issues[].body .issues[].closedAt .issues[].createdAt .issues[].labels .issues[].number .issues[].state .issues[].stateReason .issues[].subIssues',
+    '.isPrivate .issues .issues[].author .issues[].body .issues[].closedAt .issues[].createdAt .issues[].labels .issues[].number .issues[].state .issues[].stateReason .issues[].subIssues',
     '.issues[].subIssues[].number .issues[].subIssues[].repo .issues[].title .issues[].updatedAt .issues[].url .main .main.at .main.came .main.checks .main.checks[].name',
     '.main.checks[].result .main.checks[].since .main.checks[].source .main.checks[].startedAt .main.checks[].url .main.complete .main.last .main.name .main.usual .main.usual[].name',
     '.main.usual[].result .main.usual[].since .main.usual[].source .main.usual[].startedAt .main.usual[].url .map .map.folder .map.text .map.url .map.version .mapUnread .prs .prs[].additions',
-    '.prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].since .prs[].checks[].source',
-    '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].committedAt .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved',
+    '.prs[].author .prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].since .prs[].checks[].source',
+    '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].committedAt .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved .prs[].fromFork .prs[].headOwner',
     '.prs[].headSha .prs[].intoMain .prs[].isDraft .prs[].mergeCommit .prs[].mergeQueue .prs[].mergeable .prs[].mergedAt .prs[].number .prs[].restComplete .prs[].state',
-    '.prs[].title .prs[].updatedAt .prs[].url .readme .readme.body .readme.path .readme.url .releases .releases.branch .releases.doc .releases.doc.path .releases.doc.text',
-    '.releases.doc.title .releases.doc.url .releases.environments .releases.environments[].error .releases.environments[].more .releases.environments[].name',
+    '.prs[].title .prs[].updatedAt .prs[].url .readme .readme.body .readme.path .readme.url',
+    '.releaseReports .releaseReports.asked .releaseReports.asked.test .releaseReports.askedAt .releaseReports.compares .releaseReports.compares.test',
+    '.releaseReports.compares.test.pair .releaseReports.compares.test.result .releaseReports.compares.test.result.shas .releaseReports.compares.test.result.status .releaseReports.compares.test.result.total .releaseReports.environments',
+    '.releaseReports.environments.test .releaseReports.environments.test[].commitOid .releaseReports.environments.test[].createdAt .releaseReports.environments.test[].databaseId .releaseReports.environments.test[].description .releaseReports.environments.test[].environment',
+    '.releaseReports.environments.test[].latestStatus .releaseReports.environments.test[].latestStatus.createdAt .releaseReports.environments.test[].latestStatus.description .releaseReports.environments.test[].latestStatus.logUrl .releaseReports.environments.test[].latestStatus.state .releaseReports.environments.test[].statuses',
+    '.releaseReports.environments.test[].statuses.nodes .releaseReports.environments.test[].statuses.nodes[].createdAt .releaseReports.environments.test[].statuses.nodes[].description .releaseReports.environments.test[].statuses.nodes[].logUrl .releaseReports.environments.test[].statuses.nodes[].state .releaseReports.error',
+    '.releaseReports.readAt',
+    '.releases .releases.branch .releases.doc .releases.doc.path .releases.doc.text',
+    '.releases.doc.title .releases.doc.url .releases.environments .releases.environments[].error .releases.environments[].kind .releases.environments[].more .releases.environments[].name',
     '.releases.environments[].path .releases.environments[].pending .releases.environments[].pending.base .releases.environments[].pending.head',
     '.releases.environments[].pending.result .releases.environments[].pending.result.more .releases.environments[].pending.result.shas',
-    '.releases.environments[].pending.result.status .releases.environments[].rows .releases.environments[].rows[].at .releases.environments[].rows[].built',
+    '.releases.environments[].pending.result.status .releases.environments[].reports .releases.environments[].rows .releases.environments[].rows[].at .releases.environments[].rows[].built',
     '.releases.environments[].rows[].builtUrl .releases.environments[].rows[].commit .releases.environments[].rows[].commitUrl .releases.environments[].rows[].kind',
     '.releases.environments[].rows[].prs .releases.environments[].rows[].prs[].number .releases.environments[].rows[].prs[].title .releases.environments[].rows[].prs[].url',
     '.releases.environments[].rows[].title .releases.environments[].rows[].versus .releases.environments[].rows[].versus.back .releases.environments[].rows[].versus.base',
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
-    '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc',
+    '.releases.environments[].rows[].versus.result.status .releases.environments[].takes .releases.environments[].takesNamed .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc .viewer',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [4, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [8, held.split(' ')]);
 });

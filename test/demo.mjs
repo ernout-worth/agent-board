@@ -5,29 +5,38 @@ import { crc32, deflateSync } from 'node:zlib';
 import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
+import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
+import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { parseBaselines } from '../public/baselines.js';
+import { summaryOf as baselinesAt, trendsOf } from '../src/baseline-history.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
+import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
+import { demoLooked, demoPlans, demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
 const hours = (n) => new Date(now - n * 3600e3).toISOString();
 const sha = (c) => c.repeat(40);
 
+/** The invented account the demo's board reads with: what it opened is the user's own work. */
+const OWNER = 'demo-owner';
+
 export function issue(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/issues/${number}`, state: 'OPEN', stateReason: null,
-    body: '', createdAt: hours(50), updatedAt: hours(5), closedAt: null, labels: ['build'], ...over,
+    body: '', createdAt: hours(50), updatedAt: hours(5), closedAt: null, labels: ['build'], author: OWNER, ...over,
   };
 }
 export function pull(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/pull/${number}`, state: 'OPEN', isDraft: false, body: '',
     createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true, closesElsewhere: false, intoMain: true, mergeQueue: false,
-    baseRefName: 'main', mergeable: 'MERGEABLE', branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
+    baseRefName: 'main', mergeable: 'MERGEABLE', author: OWNER, fromFork: false, headOwner: OWNER, branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
   };
 }
 export function session(id, title, over = {}) {
@@ -161,13 +170,55 @@ const SECURITY = [
   '',
 ].join('\n');
 
-// An invented comparison of the demo shop with the baselines: every outcome, three gaps and one list that is not used.
+// A long baseline that does not exist: 168 invented items in four groups, with every outcome. In each group its subjects, what every
+// subject asks, and the outcome of each item by its letter in LONG_OUTCOMES.
+const LONG_GROUPS = [
+  ['Agreements', ['suppliers', 'the payment service', 'the delivery service', 'returned parcels', 'gift cards', 'old orders', 'the phone line', 'the newsletter', 'photos of products', 'discount codes', 'the shop calendar', 'borrowed laptops', 'lost keys', 'visitors', 'new shops', 'closing a shop', 'temporary staff', 'the cleaning service', 'spare parts', 'printed labels', 'complaints', 'reviews by customers', 'the yearly count', 'insurance', 'the emergency plan', 'the lawyer', 'translations', 'the paper archive'],
+    [(x) => `Written agreements about ${x}`, (x) => `Someone who answers for ${x}`, (x) => `A yearly look at ${x}`],
+    'gceeecwepceecneepcenecwepcdeecneepceecwepcneecepneecdeepceecwenpceeencepneeecpceenwd'],
+  ['People', ['a first day', 'a last day', 'the till', 'strange letters', 'passwords', 'the phone', 'a break-in', 'a broken parcel'],
+    [(x) => `A short lesson about ${x}`, (x) => `A card on the wall about ${x}`], 'eeepeeneecneeeee'],
+  ['Shops and warehouse', ['the front door', 'the back door', 'the safe', 'the windows', 'the stock room', 'the alarm', 'the cameras', 'the lights', 'the loading dock', 'the bins', 'the meter cupboard'],
+    [(x) => `A lock or a watch on ${x}`, (x) => `A monthly walk past ${x}`], 'eedeeneedeeneedeeneede'],
+  ['The webshop', ['signing in', 'the shop admin', 'paying', 'the basket', 'customer addresses', 'orders', 'gift cards', 'the search box', 'e-mails to customers', 'the stock numbers', 'copies of the data', 'the log', 'updates', 'the test shop', 'secret keys', 'photos', 'prices', 'returns', 'the delivery calendar', 'the app of the courier', 'reports', 'the settings', 'old accounts'],
+    [(x) => `Only the right people reach ${x}`, (x) => `A warning when something is wrong with ${x}`], 'pgcncpcncpcncdcpcnpcncgcnpcncpcncecdcncpccnpcn'],
+];
+const LONG_NAME = 'Shop Security Baseline';
+const LONG_OUTCOMES = {
+  g: () => 'gap', p: () => 'partly', n: () => 'not looked at', d: () => 'does not apply. The shop has none.',
+  c: (i) => `covered. ${['Risk 2', '`src/orders.mjs`, `test/orders.test.mjs`', 'ADR-0005', 'Risk 3, `src/basket.mjs`'][i % 4]}${i % 9 ? '' : '. Check again: every 6 months, people come and go.'}`,
+  e: (i) => `arranged elsewhere. ${['Handbook of the shop owners. Until: 2027-03-01.', 'Handbook of the shop owners. Until: 2027-03-01.', 'Contract with the hosting party. Until: 2027-07-01.', 'Agreement with the landlord. Checked: 2026-11-30. Check again: every 12 months, it has no end date.'][i % 4]}`,
+  w: () => 'covered. `src/admin.mjs`. Checked: 2026-11-30.',
+};
+const longBaseline = () => [
+  `## [${LONG_NAME}](https://example.org/shop-security-baseline), version 1.0`,
+  'Compared: 2026-08-28, by the security specialist.',
+  ...LONG_GROUPS.flatMap(([group, subjects, asks, outcomes], g) => ['', `### ${group}`, ...subjects.flatMap((x, i) => asks.map((ask, j) => {
+    const n = i * asks.length + j;
+    const code = `${g + 5}.${String(i + 1).padStart(2, '0')}.${String(j + 1).padStart(2, '0')}`;
+    return `- ${code} [${ask(x)}](https://example.org/shop-security-baseline/${code}): ${LONG_OUTCOMES[outcomes[n]](n)}`;
+  }))]),
+  '',
+];
+
+// The edition before, that a newer one took the place of.
+const OLDER_TOP_10 = [
+  ['Broken Access Control', 'covered. Risk 2'], ['Cryptographic Failures', 'covered. Risk 3'], ['Injection', 'covered. Risk 6'], ['Insecure Design', 'partly. Risk 1'],
+  ['Security Misconfiguration', 'gap'], ['Vulnerable and Outdated Components', 'not looked at'], ['Identification and Authentication Failures', 'gap. Risk 4'],
+  ['Software and Data Integrity Failures', 'covered. ADR-0005'], ['Security Logging and Monitoring Failures', 'partly'], ['Server-Side Request Forgery (SSRF)', 'does not apply. The shop fetches no address that a visitor gives.'],
+].map(([name, said], i) => {
+  const code = `A${String(i + 1).padStart(2, '0')}`;
+  return `- ${code} [${name}](https://owasp.org/Top10/${code}_2021-${name.replace(/[()]/g, '').replace(/[ -]/g, '_')}/): ${said}`;
+});
+
+// An invented comparison of the demo shop with its baselines: every outcome and every state a baseline can have.
 const BASELINES = [
   '# Security baselines of the demo shop',
   '',
   'Compared: 2026-12-12, by the security specialist.',
   '',
   '## [OWASP Top 10](https://top10.owasp.org/2025/), edition 2025',
+  'Replaces: edition 2021.',
   '- A01 [Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/): covered. Risk 2',
   '- A02 [Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/): partly. ADR-0006',
   '- A03 [Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/): not looked at',
@@ -213,15 +264,79 @@ const BASELINES = [
   '- V16 [Security Logging and Error Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md): gap',
   '- V17 [WebRTC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x26-V17-WebRTC.md): does not apply. The shop has no calls.',
   '',
+  ...longBaseline(),
+  '## [Parcel Safety List](https://example.org/parcel-safety), version 1.1',
+  'Not compared yet.',
+  '',
+  '## [OWASP Top 10](https://owasp.org/Top10/), edition 2021',
+  'Compared: 2026-10-03, by the security specialist.',
+  ...OLDER_TOP_10,
+  '',
+  '## [Till Checklist](https://example.org/till-checklist), version 2',
+  'No longer used since: 2026-11-02.',
+  'Compared: 2026-05-04, by the security specialist.',
+  '- T1.1 [The till locks by itself](https://example.org/till-checklist/T1.1): covered. Risk 2',
+  '- T1.2 [Every cashier has a code](https://example.org/till-checklist/T1.2): gap',
+  '- T2.1 [The till has no internet](https://example.org/till-checklist/T2.1): partly',
+  '',
   '## Gaps',
-  '- Shop staff log in with a password only. Items: A07, API2, V6. Follow-up: Risk 4',
+  `- Shop staff log in with a password only. Items: OWASP Top 10 2025 A07, API2, V6. Follow-up: Risk 4`,
   '- Nothing limits how often someone can try to sign in. Items: API4. Follow-up: ticket #2',
-  '- Nobody is warned when signing in or paying fails many times in a row. Items: A09, V16. Follow-up: no risk yet',
+  `- Nobody is warned when signing in or paying fails many times in a row. Items: OWASP Top 10 2025 A09, V16, ${LONG_NAME} 8.01.02. Follow-up: no risk yet`,
+  '- There is no agreement on how fast a supplier must report a leak. Items: 5.01.01. Follow-up: the organisation.',
+  '- Anyone in the office can open the log. Items: 8.12.01. Follow-up: no risk yet',
   '',
 ].join('\n');
 
-const shopBaselines = () =>
-  readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+// The versions of that file before this one (AB-308), newest first, with only what differs from now. The long list has gone
+// every way there is, over two comparisons before; OWASP ASVS was compared again and nothing changed; the API list was
+// compared once; and in the OWASP Top 10 of before one item could not be read.
+/** The items of a list with what the file said then: for each { was, said, n }, the first `n` not taken yet that are `was` now. */
+function saidThen(lines, changes) {
+  const out = [...lines];
+  const taken = new Set();
+  for (const { was, said, n } of changes) {
+    let left = n;
+    for (const [i, line] of out.entries()) {
+      if (!left || taken.has(i) || !line.startsWith('- ') || !line.includes(`): ${was}`)) continue;
+      out[i] = `${line.slice(0, line.indexOf('): ') + 3)}${said}`;
+      taken.add(i);
+      left -= 1;
+    }
+  }
+  return out;
+}
+/** The part of the file under this heading, compared on `date`. */
+const listOn = (heading, date) => {
+  const lines = BASELINES.split('\n');
+  const from = lines.findIndex((l) => l.startsWith(heading));
+  const to = lines.findIndex((l, i) => i > from && l.startsWith('## '));
+  return [lines[from], `Compared: ${date}, by the security specialist.`, ...lines.slice(from + 1, to).filter((l) => !l.startsWith('Compared'))];
+};
+const longThen = (date, changes) => saidThen(listOn(`## [${LONG_NAME}]`, date), changes);
+// The long list at the two comparisons before this one, each said as it differs from the one after it.
+const LONG_IN_MAY = longThen('2026-05-04', [
+  { was: 'covered', said: 'gap', n: 2 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'partly', n: 3 },
+  { was: 'gap', said: 'covered. Risk 2', n: 1 }, { was: 'partly', said: 'covered. Risk 2', n: 1 },
+  { was: 'gap', said: 'not looked at', n: 1 }, { was: 'partly', said: 'not looked at', n: 4 }, { was: 'covered', said: 'not looked at', n: 6 },
+  { was: 'arranged elsewhere', said: 'covered. Risk 3', n: 6 }, { was: 'does not apply', said: 'covered. Risk 3', n: 1 },
+]);
+const LONG_IN_JANUARY = saidThen([LONG_IN_MAY[0], 'Compared: 2026-01-12, by the security specialist.', ...LONG_IN_MAY.slice(2)], [
+  { was: 'covered', said: 'gap', n: 4 }, { was: 'partly', said: 'gap', n: 2 }, { was: 'covered', said: 'not looked at', n: 5 }, { was: 'gap', said: 'covered. Risk 2', n: 1 },
+]);
+const BEFORE_BASELINES = [
+  [
+    ...saidThen(listOn('## [OWASP Top 10](https://top10', '2026-11-02'), [{ was: 'partly. ADR-0006', said: 'gap', n: 1 }, { was: 'not looked at', said: 'covered. Risk 1', n: 1 }, { was: 'gap. Risk 4', said: 'partly. Risk 4', n: 1 }, { was: 'covered. Risk 6', said: 'fine', n: 1 }]),
+    ...listOn('## [OWASP ASVS]', '2026-10-03'),
+    ...LONG_IN_MAY,
+  ],
+  LONG_IN_JANUARY,
+].map((lines) => ({ lists: baselinesAt(parseBaselines(lines.join('\n'))) }));
+
+const shopBaselines = () => {
+  const doc = readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
+  return { ...doc, trends: { version: doc.version, lists: trendsOf(parseBaselines(BASELINES), BEFORE_BASELINES) } };
+};
 
 // A file in the form of before the threat model, for the second project: one line per risk.
 const OLD_SECURITY = [
@@ -276,9 +391,9 @@ function demoShot() {
 }
 
 /** Two invented test reports of the shop, newest first. */
-const testReports = () => [
+const testReports = ({ walked, third }) => [
   {
-    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(70), commit: sha('b'), model: 'Sonnet', browser: 'Chrome',
+    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(5), commit: walked, model: 'Sonnet', browser: 'Chrome',
     summary: 'Ordering with a delivery day works. One day is offered that should not be: a holiday that falls on a Monday.',
     note: 'Paying: the test page of the payment service was not there, so the tester stopped at the button “Pay”.',
     runs: [{ command: 'npm test', passed: 212, failed: 0 }, { command: 'npm run e2e', passed: 9, failed: 1 }],
@@ -294,7 +409,16 @@ const testReports = () => [
       },
     ],
   },
-  { n: 1, brief: 'returns', asked: null, createdAt: hours(240), commit: sha('c'), model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+  { n: 1, brief: 'returns', asked: null, createdAt: hours(29), commit: third, model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works, but the reason a customer types is not kept.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [{
+    kind: 'bug', sure: true, status: 'open', title: 'The reason for a return is lost', plain: 'What a customer types as the reason does not stand on the order afterwards.', why: 'The shop cannot see why something came back.',
+    source: 'The brief: the shop sees why an order was returned.', steps: ['Start the shop with the invented data.', 'Open an order and ask to return it.', 'Type a reason and send it.', 'Open the order again.'],
+    expected: 'The reason stands on the order.', seen: 'The order says only that it is returned.', width: 390, evidence: { error: 'The request leaves without the field "reason".' },
+  }, {
+    kind: 'bug', sure: true, status: 'open', title: 'The return button stays after sending', plain: 'After a return is sent, the button to return the order is still there.', why: 'A customer may send the same return twice.',
+    source: 'The brief: an order is returned once.', steps: ['Start the shop with the invented data.', 'Return an order.', 'Open the order again.'], expected: 'The button is gone.', seen: 'The button is still there.', width: 390,
+  }] },
+  // A branch that was tested and never merged: its code is in no build.
+  { n: 3, brief: null, asked: 'Try the new search on its branch.', createdAt: hours(48), commit: sha('d'), model: 'Sonnet', browser: 'Chrome', summary: 'Searching works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 190, failed: 0 }], checked: ['A search finds a product by name.'], findings: [] },
 ];
 
 const TESTING_DOC = '# Testing\n\nThe tester walks through the shop on this computer, with invented data.\n\n## Start\n`npm run start:demo` opens the shop on a port of its own.\n\n## Screens\nThe shop and the cart, at 1280 and 390 wide.\n\n## Never\nNo real data and no production.\n';
@@ -410,7 +534,7 @@ const reworded = (status, createdAt) => ({
 });
 const rewordedPull = () => pull(REWORDED.pr, `DEMO-${REWORDED.n} · ${REWORDED.name}`, { closes: [REWORDED.n], branch: `feature/demo-${REWORDED.n}`, headSha: sha(REWORDED.sha), files: ['.github/pull_request_template.md'] });
 const autoIssues = () => [
-  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
+  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: t.sensitive ? `**Sensitive:** yes, ${t.sensitive}` : '**Sensitive:** no' })),
   issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
 ];
 // Auto-merge (D76). With it on: 436 may merge by itself, 437 is held by its open question and 438 by the checks it changes. 439 changes
@@ -425,12 +549,18 @@ const MERGE = [
   { n: 187, pr: 438, name: 'Run the tests on every push', sha: '5', part: 'Shop', files: ['.github/workflows/test.yml'], findings: () => [] },
   // Its check still runs, so it is in Your review and not asked of you (AB-275): e2e/checks-first.e2e.mjs reads it.
   { n: 189, pr: 440, name: 'Send a receipt again', sha: '7', part: 'Shop', checks: () => [{ name: 'build', result: 'IN_PROGRESS', url: null, since: new Date(Date.now() - 8 * 60_000).toISOString() }], findings: () => [] },
+  // Sensitive and otherwise clean: "Almost all tickets" lets it go, "Ordinary tickets" holds it (AB-258).
+  { n: 197, pr: 442, name: 'Stay signed in for a week', sha: 'c', part: 'Shop', sensitive: 'it changes how a customer signs in', findings: () => [] },
   { n: 188, pr: 439, name: 'Draw the stock as a chart', sha: '6', part: 'Warehouse', files: ['src/stock-chart.ts', 'package.json', 'package-lock.json'], findings: () => [] },
 ];
 const mergeReports = () => Object.fromEntries(MERGE.map((t) => [t.pr, {
   pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.4), wouldMerge: true, part: t.part,
   about: [`Invented work of the demo: ${t.name.toLowerCase()}.`, `This belongs to the part ${t.part}.`], verdictLine: 'It does what the ticket asks.',
   summary: `Demo report of ${t.name.toLowerCase()}.`, conventions: 'Read docs/conventions.md: nothing in it applied to this change.', checked: ['The diff against the ticket'], findings: t.findings(),
+}]));
+/** The security specialist looked at the sensitive ones, and found nothing. */
+const mergeSecurity = () => Object.fromEntries(MERGE.filter((t) => t.sensitive).map((t) => [t.pr, {
+  pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.3), summary: `Demo security report of ${t.name.toLowerCase()}.`, checked: ['Who stays signed in'], findings: [],
 }]));
 /** As `node team.mjs own-ticket` saves it. */
 const demoOwnTickets = () => ({ 435: [{ pr: 435, headSha: sha('2'), ticket: 184, titles: ['The slip has no page number'], at: hours(0.2) }] });
@@ -485,10 +615,69 @@ const DESIGN_FILES = {
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
-const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'], rolesOff: ['tester'] };
+const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, prototype: 'prototype', roles: ['security'], rolesOff: ['tester'] };
 
-// The answers of the user about what the shop has set up (AB-213): one not needed, one agreed and one for later. The other projects have none.
-const SHOP_ANSWERS = { tester: { answer: 'no' }, prototype: { answer: 'yes' }, modules: { answer: 'later' } };
+// The answers of the user about what the shop has set up (AB-213): one not needed and one agreed. Week Planner has one for later,
+// the other projects have none.
+const SHOP_ANSWERS = { tester: { answer: 'no' }, modules: { answer: 'yes' } };
+
+// The tab Prototype (AB-112), all invented: three epics with twelve stories in every state, one story that is no longer
+// in the prototype and one that the architect saw in the product. The other projects of the demo have no prototype.
+const protoStory = (id, title, part, more = {}) => ({
+  id, title, part, gone: false,
+  does: [`You can ${title[0].toLowerCase()}${title.slice(1)}.`, 'The screen says at once what happened.'],
+  where: `Shop → ${title}`,
+  files: [`prototype/${id.toLowerCase()}.html`],
+  product: { state: 'none', tickets: [], where: '', note: '' },
+  ...more,
+});
+const DEMO_STORIES = {
+  commit: '4c81d0e'.padEnd(40, '0'),
+  createdAt: '2026-12-21T09:00:00Z',
+  model: 'invented',
+  start: {
+    steps: [
+      { text: 'Start it. It runs until you stop it with Ctrl+C.', command: 'node test/demo-prototype.mjs' },
+      { text: 'Look at the two invented things the shop sells.', command: null },
+    ],
+    port: PROTOTYPE_PORT,
+    note: '',
+  },
+  epics: [
+    { name: 'Ordering', about: 'From a full cart to a paid order.', stories: [
+      protoStory('P1', 'Put a product in the cart', 'Cart'),
+      protoStory('P2', 'Pay for the cart', 'Checkout'),
+      protoStory('P3', 'See the orders you placed', 'Checkout', { product: { state: 'part', tickets: [], where: '', note: 'The list shows no date and no total.' } }),
+      protoStory('P4', 'Search in your orders', 'Checkout'),
+      protoStory('P5', 'Get a mail about a new order', 'Mail'),
+    ] },
+    { name: 'Gift wrapping', about: 'Ordering something as a gift.', stories: [
+      protoStory('P6', 'Wrap one thing as a gift', 'Checkout'),
+      protoStory('P7', 'Write a text for the card', 'Checkout'),
+      protoStory('P8', 'Send a gift to someone else', 'Checkout'),
+      protoStory('P9', 'Keep the price off the packing slip', 'Checkout'),
+      protoStory('P13', 'Pay for wrapping with points', 'Checkout', { gone: true }),
+    ] },
+    { name: 'Catalogue', about: 'What the shop sells.', stories: [
+      protoStory('P10', 'Browse the products', 'Catalogue', { product: { state: 'all', tickets: [], where: 'The page Products', note: '' } }),
+      protoStory('P11', 'Filter the products', 'Catalogue'),
+      protoStory('P12', 'See that a product is sold out', 'Catalogue'),
+    ] },
+  ],
+  shared: [],
+  quiet: [],
+  note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
+};
+// Changed since the stories (AB-117), invented: two stories are touched and one file is new. The demo starts no Git.
+const DEMO_COMPARED = {
+  compared: true,
+  branch: 'main',
+  from: { commit: DEMO_STORIES.commit, at: DEMO_STORIES.createdAt },
+  to: { commit: '9e27b40'.padEnd(40, '0'), at: '2026-12-30T14:00:00Z' },
+  changed: ['prototype/p2.html', 'prototype/p6.html', 'prototype/evening.html'],
+  dirty: false,
+};
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, compared: DEMO_COMPARED });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -519,7 +708,7 @@ function quietProject() {
   return {
     project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: ['security'] },
     github: () => ({
-      readme: null, map: null, docs: greenhouseDocs(), isPrivate: true, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
+      readme: null, map: null, docs: greenhouseDocs(), viewer: OWNER, isPrivate: true, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
       issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }, ...greenhouseEpics()],
       prs: [],
     }),
@@ -536,6 +725,21 @@ function brokenProject() {
   };
 }
 
+/** What the tester saw of the library: its repository is not private, so Input holds only this. */
+const libraryTests = () => ({
+  next: 2,
+  problems: [],
+  reports: [{
+    n: 1, brief: null, asked: 'Lend a book and take it back.', createdAt: new Date(Date.now() - 4 * 3600e3).toISOString(), commit: 'e'.repeat(40), model: 'Sonnet', browser: 'Chrome',
+    summary: 'Lending a book works. A book that came back still counts as lent.', note: 'Printing was not tried.', runs: [{ command: 'npm test', passed: 41, failed: 0 }], checked: ['A neighbour can borrow a book.'],
+    findings: [{
+      kind: 'bug', sure: true, status: 'open', title: 'A returned book stays lent', plain: 'After a book is brought back, the list still says it is away.', why: 'Nobody can borrow it again.',
+      source: 'The brief: a book that is back can be borrowed.', steps: ['Start the library with the invented data.', 'Lend a book and take it back.', 'Open the list of books.'],
+      expected: 'The book is free.', seen: 'It still says lent.', seenTwice: true, width: 1280, evidence: { test: 'a returned book is free: failed' },
+    }, { kind: 'improvement', status: 'open', title: 'The list of books has no order', plain: 'The books stand in the order they were added.', why: 'A neighbour has to read the whole list.' }],
+  }],
+});
+
 /**
  * A fourth invented project, new: it has no tickets yet, so its Home shows the steps. GitHub does not give its map.
  * One brief is approved and has a note; in the other the user answered the question and approved, and the lead has not handled that yet.
@@ -548,6 +752,7 @@ function libraryProject() {
     github: () => ({ readme: null, map: null, mapUnread: 'Couldn’t read docs/map.md on GitHub: gh: Forbidden (HTTP 403)', docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [] }),
     local: () => ({
       ...nothingLocal(),
+      tests: libraryTests(),
       briefs: [
         brief('library', 'Library', 'approved', '## Why\n\nNeighbours lend each other books.\n\n## What it is\n\n- A list of books to borrow.\n', [{ name: 'lending.txt', size: 40, updatedAt: hours(6) }]),
         brief('loans', 'Loans', 'draft', `## What it is\n\n- A loan lasts three weeks.\n\n## Open questions\n\n- ${WHO} Advies: anyone, when nobody waits.`),
@@ -591,12 +796,57 @@ function plannerProject() {
   };
 }
 
+/** A sixth invented project with many finished tickets, for "The last 14 days" on Team (AB-127). */
+function lanternProject() {
+  const repo = 'example/lantern';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'lantern', name: 'Lantern Shop', code: 'L4NT', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], viewer: OWNER, isPrivate: true, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), ...demoPlans(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+    },
+    rounds: () => data().byPr,
+  };
+}
+
+/** A seventh, where only the tester reports bugs: its repository is public, so Team does not compare them (AB-337). */
+function kioskProject() {
+  const repo = 'example/kiosk';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'kiosk', name: 'Kiosk', code: 'K10S', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+    },
+  };
+}
+
+/** At the start one point has its ticket and one is with the lead (AB-72). */
+const demoPoints = () => [
+  { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
+  { report: 1, title: 'The return button stays after sending', kind: 'bug', status: 'asked', at: hours(1) },
+];
+
 export function demoProject() {
+  const droppedPoints = new Map([[SHOP.id, demoPoints()]]);
   const started = Date.now();
+  const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
   const broken = brokenProject();
   const library = libraryProject();
   const planner = plannerProject();
+  const lantern = lanternProject();
+  const kiosk = kioskProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -605,14 +855,17 @@ export function demoProject() {
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, stars, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
-  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS } };
+  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
-  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
+  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, then one
+  // fails, and after a minute it passes again, so the next ticket can be tried (AB-258).
   const main = () => {
     const last = Object.values(merges).flat().at(-1);
-    const result = !last ? 'SUCCESS' : Date.now() - Date.parse(last.doneAt) < 20_000 ? 'IN_PROGRESS' : 'FAILURE';
-    const at = last?.doneAt ?? hours(4);
+    const age = last ? Date.now() - Date.parse(last.doneAt) : Infinity;
+    const result = age < 20_000 ? 'IN_PROGRESS' : age < 60_000 ? 'FAILURE' : 'SUCCESS';
+    // Passing again, it is a run of now: the demo gives every merged pull request the time of this reading (`afterMerges`).
+    const at = !last ? hours(4) : age < 60_000 ? last.doneAt : new Date().toISOString();
     const usual = ['build', 'tests'].map((name) => ({ name, source: 'Demo/push' }));
     return { name: 'main', at, last: at, complete: true, came: true, usual, checks: usual.map((c) => ({ ...c, url: null, result: c.name === 'build' && last ? 'SUCCESS' : result })) };
   };
@@ -666,13 +919,66 @@ export function demoProject() {
   };
   // AGENT_BOARD_DEMO_STILL=1 keeps every card where it is, for the tests through the screens.
   const moved = () => process.env.AGENT_BOARD_DEMO_STILL !== '1' && Math.floor((Date.now() - started) / 20_000) % 2 === 1;
-  return {
+  /** The sessions of a project as `teamSessionsOf` in src/local.mjs gives them. */
+  const demoTeam = (id, pause) => {
+    const minutes = (n) => Date.now() - n * 60e3;
+    const agent = (s, over = {}) => ({ id: s.id, title: s.title, link: s.link, isArchived: false, lastActivityAt: s.lastActivityAt, chat: false, startedSessions: false, turnOpenAt: null, writtenAt: null, lastTurn: 'completed', waiting: false, ...over });
+    // In a turn that takes long already: only its transcript was written a short while ago.
+    const works = (n) => ({ turnOpenAt: minutes(40), writtenAt: minutes(n), lastActivityAt: minutes(40), lastTurn: null });
+    const at = pause.paused ? pause.stands?.at?.map((s) => s.id) ?? [] : null;
+    const ifAtWork = (s, n) => (!at || at.includes(s.id) ? works(n) : {});
+    if (id === SHOP.id) {
+      const over = {
+        local_demo2: (s) => ifAtWork(s, 4), local_demo5: (s) => ifAtWork(s, 2), local_review430: (s) => ifAtWork(s, 0),
+        local_demo18: () => ({ lastActivityAt: minutes(50) }), 'local_design-gift': () => ({ lastActivityAt: minutes(125), lastTurn: null }),
+      };
+      const footer = session('footer', 'Try a new footer');
+      return [
+        // The chat that waits on Home is the lead's.
+        ...demo.chats().map((c, i) => agent(c, { chat: true, startedSessions: i === 0, waiting: true, lastTurn: 'blocked' })),
+        ...demo.sessions().map((s) => agent(s, over[s.id]?.(s))),
+        agent(footer, { chat: true, ...ifAtWork(footer, 3) }),
+      ];
+    }
+    const old = (name, title, hoursAgo) => agent(session(name, title), { lastActivityAt: minutes(hoursAgo * 60) });
+    if (id === quiet.project.id) {
+      const [plants, seeds] = [session('plants', 'GH-1 · Water the plants'), session('seeds', 'GH-2 · Count the seeds')];
+      return [agent(plants, ifAtWork(plants, 1)), agent(seeds, at ? ifAtWork(seeds, 1) : {})];
+    }
+    if (id === library.project.id) return [old('plan-library', sessionTitle('plan', 'Library'), 3)];
+    return id === planner.project.id ? [old('map-planner', sessionTitle('map', 'Week Planner'), 26)] : [];
+  };
+  const demoQueue = (paused) => {
+    const at = (n) => new Date(Date.now() - n * 60e3).toISOString();
+    const run = (name, project, ticket, session, over) => ({ name: `${name}.json`, project, ticket, session, light: false, same: name, ...over });
+    const runs = [
+      run('one', SHOP.id, 'DEMO-5', 'local_demo5', { state: 'goes', askedAt: at(9), since: at(6) }),
+      run('two', quiet.project.id, 'GH-2', 'local_seeds', { state: 'waits', askedAt: at(5) }),
+      run('three', SHOP.id, 'DEMO-18', 'local_demo18', { state: 'waits', askedAt: at(4) }),
+    ];
+    return { runs: runs.filter((r) => r.project !== paused), unread: [], names: { [SHOP.id]: SHOP.name, [quiet.project.id]: quiet.project.name }, max: 1, busy: 0, processors: 8 };
+  };
+  const demo = {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern, kiosk].find((p) => p.project.id === id),
+    // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
+    // The reviewer of 435 is not: with auto-merge on that one says so.
+    prove: (cards) => {
+      for (const card of cards) {
+        if (card.report && card.reviewers?.length) card.reportProof = {};
+        if (card.securityReport && card.securitySessions?.length) card.securityProof = {};
+      }
+    },
+    // The review rounds the board keeps on disk; only the project with many finished tickets has some.
+    rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
+    // Only there the tokens are counted (AB-129).
+    tokens: (id) => (id === lantern.project.id ? demoTokens() : { counted: { sessions: [], unreadable: [], counting: false, at: Date.now() }, sessions: [] }),
+    // And only there the board wrote down when its tickets changed column (AB-130).
+    turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project, kiosk.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },
@@ -681,7 +987,16 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
-    atWork: (id, pause) => (pause.paused ? (pause.stands.at?.length ?? 0) : { [SHOP.id]: 3, [quiet.project.id]: 1 }[id] ?? 0),
+    // "Release by itself" (AB-313): one test environment of the shop starts with it on.
+    releasesByItself: ['speeltuin'],
+    // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
+    // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
+    // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A
+    // project on pause has none.
+    teamOf: (id, pause) => {
+      const testQueue = demoQueue(pause?.paused ? id : null);
+      return { teamSessions: demoTeam(id, pause), testRuns: testQueue.runs.filter((r) => r.project === id), testQueue };
+    },
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. After Play (AB-267) the line is on its way for 20 seconds,
     // then says the lead is busy where agents work, until 40 seconds, then what to paste. The demo plays the lead 70 seconds
@@ -694,13 +1009,20 @@ export function demoProject() {
         return { ...pause, playWaits: waits, ...(waits && { playStage: playStage(pause.changedAt, { found: true, inTurn: lead }, Date.now(), 20_000) }), notes: [], unread: [] };
       }
       const still = process.env.AGENT_BOARD_DEMO_STILL === '1';
-      const agents = id === SHOP.id ? ['DEMO-2: Sign-in page', 'DEMO-5: Search in orders'] : id === quiet.project.id ? ['PLANT-1: Water the seedlings', 'Review of PR #7'] : [];
-      const at = agents.map((title, i) => ({ id: `local_pause${i}`, title, link: `claude://claude.ai/epitaxy/local_pause${i}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
+      const agents = id === SHOP.id ? [['demo2', 'DEMO-2 · Sign-in page'], ['demo5', 'DEMO-5: Search in orders']] : id === quiet.project.id ? [['plants', 'GH-1 · Water the plants'], ['seeds', 'GH-2 · Count the seeds']] : [];
+      const at = agents.map(([name, title]) => ({ id: `local_${name}`, title, link: `claude://claude.ai/epitaxy/local_${name}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
       return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
     },
+    prototype: (id) => (id === SHOP.id ? demoPrototype() : null),
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
-    tests: () => ({ next: 3, reports: testReports(), problems: [] }),
+    tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
+    // What was done with a point from a test, per project: in memory, gone after a restart.
+    testPoints: (id) => droppedPoints.get(id) ?? [],
+    savePoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
+    // Which ticket was made for a point, and what GitHub would say about two commits.
+    links: () => ticketsOfPoints(droppedPoints.get(SHOP.id)),
+    compare: (from, to) => shop().compare(from, to),
     testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
@@ -716,8 +1038,15 @@ export function demoProject() {
       const { [point]: _, ...rest } = setupAnswers[id] ?? {};
       setupAnswers[id] = answer ? { ...rest, [point]: { answer } } : rest;
     },
-    // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
-    waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
+    // Three pull requests the lead advises to merge later, as `node team.mjs wait` writes it: after another one, after a step
+    // of the user and after a ticket that has no pull request yet.
+    // An order of merging, as `node team.mjs order` writes it (AB-278): DEMO-13 goes before DEMO-12.
+    mergeOrder: () => ({ orders: [{ prs: [427, 426], reason: 'Both change the receipt, and the smaller one goes first.', at: new Date(started).toISOString() }], broken: false }),
+    waits: () => ({
+      424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() },
+      445: { pr: 445, step: true, reason: 'First build the new version of the app.', at: new Date(started - 24 * 3600e3).toISOString() },
+      446: { pr: 446, issue: 193, ticket: 'DEMO-193', reason: 'The monthly letter has to be there first.', at: new Date(started - 24 * 3600e3).toISOString() },
+    }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
@@ -757,6 +1086,12 @@ export function demoProject() {
         ? { labels: [...i.labels, 'status:accepted'] }
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
+    // What the board saw change (AB-154). Invented, and nothing is written. In the other projects of the demo nothing did.
+    changes: (id) => (id !== 'demo' ? { since: daysBefore(60), docs: {}, decisions: {} } : {
+      since: daysBefore(60),
+      docs: { 'docs/adr/0006-one-mail-service.md': { kind: 'new', at: daysBefore(6) }, 'docs/adr/0004-password-sign-in.md': { kind: 'changed', at: daysBefore(3) }, 'docs/design/buttons.md': { kind: 'changed', at: daysBefore(9) } },
+      decisions: { '0004': { kind: 'changed', at: daysBefore(3) } },
+    }),
     github: () => afterMerges({
       main: main(),
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n\n## The story\n\nSam orders two loaves on Friday evening. On Saturday morning the box is at the door, with a note that says what is in it.\n' },
@@ -764,27 +1099,29 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
+      releaseReports: shop().reports,
       testingDoc: true,
+      viewer: OWNER,
       testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,
       external: {},
       issues: [
-        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Sensitive:** yes, the first sign-in and its secrets' }),
+        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Prototype:** P1\n**Sensitive:** yes, the first sign-in and its secrets' }),
         issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Part:** Accounts\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
-        issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
+        issue(3, 'DEMO-3 · Order overview', { body: '**Prototype:** P3, P4\n**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3\n**Part:** Whole product' }),
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
         issue(11, 'DEMO-11 · Product photos', { body: '## Done when\n\n- [ ] A product shows its photos.' }),
         issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n**Part:** Chekout\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
-        issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: 'Closed by hand, before its pull request was merged.' }), // issue closed, pull request still open
+        issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: '**Prototype:** P6, P7\nClosed by hand, before its pull request was merged.' }), // issue closed, pull request still open
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
         // Two small tickets built together: one pull request closes both.
         issue(23, 'DEMO-14 · Sort the orders by date', { body: '**Depends on:** #1\n**Sensitive:** no\n\n## Done when\n\n- [ ] The newest order is at the top.' }),
         issue(24, 'DEMO-15 · Show the order date', { body: '**Depends on:** #23\n**Sensitive:** no\n\n## Done when\n\n- [ ] Every order shows its date.' }),
         // A bundle that is only planned (the plan says so), and one a coder is building now.
         issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no\n**Part:** Catalogue' }),
-        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
+        issue(72, 'DEMO-17 · Filter the products', { body: '**Prototype:** P8, P11\n**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
         issue(73, 'DEMO-18 · Keep the stock per product', { body: '**Sensitive:** no' }),
         issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no\n**Large:** yes, it touches 23 files of code' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**Part:** Checkout\n**Page:** Checkout\n\n**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
@@ -810,6 +1147,9 @@ export function demoProject() {
         // Sensitive, and only the reviewer has reported: it waits in Pre-review for the security report (D59b).
         issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Large:** yes, it touches 17 files of code\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
+        // Finished, and better merged later for something that is no pull request (AB-279).
+        issue(82, 'DEMO-82 · Delivery notes in the app', { body: '**Sensitive:** no' }),
+        issue(88, 'DEMO-88 · Mail the monthly figures', { body: '**Sensitive:** no' }),
         ...autoIssues(),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
@@ -817,11 +1157,14 @@ export function demoProject() {
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
         // An epic whose tickets are not listed yet, so its brief has no numbers.
         issue(194, 'DEMO · Opening hours', { labels: ['epic'], body: 'The tickets follow.' }),
+        // Finished days ago, so Board leaves it out until you ask for it (AB-339).
+        issue(941, 'DEMO · Invoices', { labels: ['epic'], body: '## Basics\n\n- [ ] #942\n- [ ] #943' }),
+        ...['Invoice as PDF', 'Number the invoices'].map((name, i) => issue(942 + i, `DEMO-${942 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (4 + i)) })),
         // A small epic that is under way with nothing to review, for the line "Now" of its brief.
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
         issue(193, 'DEMO-193 · The monthly letter', { labels: ['build', 'status:ready'] }),
-      ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: ['idea', ...(t.kind === 'idea' ? [] : [`kind:${t.kind}`]), ...(t.stars ? [`stars:${t.stars}`] : []), ...(Date.now() - t.at > 20_000 ? ['epic:8'] : [])], body: t.part ? `**Part:** ${t.part}\n\n${t.text}` : t.text, createdAt: new Date(t.at).toISOString() })))),
+      ].map(decided).concat(issue(871, 'Please add a shopping list I can share', { author: 'invented-visitor', labels: [], createdAt: hours(30) }), shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: ['idea', ...(t.kind === 'idea' ? [] : [`kind:${t.kind}`]), ...(t.stars ? [`stars:${t.stars}`] : []), ...(Date.now() - t.at > 20_000 ? ['epic:8'] : [])], body: t.part ? `**Part:** ${t.part}\n\n${t.text}` : t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
         ...(moved() ? [pull(30, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
@@ -839,10 +1182,13 @@ export function demoProject() {
         pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         ...autoPulls(),
+        pull(445, 'DEMO-82 · Delivery notes in the app', { closes: [82], branch: 'feature/demo-82-delivery-notes', headSha: sha('4') }),
+        pull(446, 'DEMO-88 · Mail the monthly figures', { closes: [88], branch: 'feature/demo-88-figures', headSha: sha('5') }),
         rewordedPull(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
         pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
+        pull(872, 'Fix a typo on the checkout page', { author: 'another-visitor', fromFork: true, headOwner: 'another-visitor', branch: 'patch-1', createdAt: hours(7) }),
       ],
     }, mergedPrs),
     // Answers live in memory. After 20 seconds the demo plays the lead: the question leaves "Open questions" and the choice goes under "What it is".
@@ -897,12 +1243,13 @@ export function demoProject() {
       return { ...made, ...c, ...(answer ? { answer } : {}) };
     })),
     sessions: () => [
-      session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
+      session('demo2', 'DEMO-2 · Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
       // These reviewers are done: their last turn has ended.
       session('security423', 'Security review of PR #423', { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } }),
+      ...MERGE.filter((t) => t.sensitive).map((t) => session(`security${t.pr}`, `Security review of PR #${t.pr}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       ...[423, 434, ...MERGE.map((t) => t.pr)].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
       session('demo18', 'DEMO-18, DEMO-19 · Stock of products', { branch: 'feature/demo-18-demo-19-stock' }),
@@ -917,7 +1264,7 @@ export function demoProject() {
         { pr: 429, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
         { pr: 429, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
-      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, outcomes: [] }],
+      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.', lookbackAt: null }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, lookbackAt: null, outcomes: [] }],
     // Where the reviewers are, and which reports the board took from their folders: as src/found-reports.mjs finds them.
     atReview: () => ({
       430: { review: { state: 'working', since: now - 4 * 60e3 } },
@@ -928,6 +1275,7 @@ export function demoProject() {
     fromSpecialist: () => ({ 429: true }),
     security: () => ({
       ...olderReports().security,
+      ...mergeSecurity(),
       // The reviewer would merge this one; security still has an important point open.
       427: {
         pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. A receipt can be opened by someone else.',
@@ -1003,6 +1351,8 @@ export function demoProject() {
       },
       433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
+      445: { pr: 445, headSha: sha('4'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The notes show in the app.', checked: ['The diff against the ticket'], findings: [] },
+      446: { pr: 446, headSha: sha('5'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The figures are mailed on the first.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       ...autoReports(),
       [REWORDED.pr]: reworded('resolved', hours(0.4)),
@@ -1013,4 +1363,5 @@ export function demoProject() {
       },
     }),
   };
+  return demo;
 }

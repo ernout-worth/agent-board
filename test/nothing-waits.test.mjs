@@ -19,6 +19,9 @@ import { keepReports } from '../src/rounds.mjs';
 import { firstBrief, readPlans } from '../src/start.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
+/** The invented account that reads, and opened what these answers hold. */
+const WHO = { __typename: 'User', login: 'invented' };
+
 // Home hooks its buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
 globalThis.document ??= { getElementById: element };
@@ -195,8 +198,8 @@ async function serve(t, fails, { none = false } = {}) {
   });
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
-  const issues = { data: { repository: { isPrivate: true, issues: page([{ number: 2, title: 'A-1 · One', url: 'https://example.test/2', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] } }]) } } };
-  const prs = { data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: true, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: 'a'.repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } };
+  const issues = { data: { viewer: WHO, repository: { isPrivate: true, issues: page([{ number: 2, title: 'A-1 · One', url: 'https://example.test/2', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, author: WHO }]) } } };
+  const prs = { data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: true, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: 'a'.repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] }, author: WHO, isCrossRepository: false, headRepositoryOwner: WHO }]) } } };
   const blob = (text) => ({ oid: 'o', byteSize: text.length, isBinary: false, isTruncated: false, text });
   const documents = { data: { repository: { defaultBranchRef: { name: 'main' }, adr: null, design: null, security: blob('# Security\n') } } };
   const releases = { data: { repository: { defaultBranchRef: { name: 'main' }, releases: none ? null : blob(doc.text) } } };

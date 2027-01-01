@@ -1,9 +1,12 @@
 // Writes down what the board sees, in data/<project>/numbers/, and keeps one clock that reads the projects when no page is
-// open. Only the server makes a recorder, so the demo and team.mjs write nothing. It only reads GitHub.
+// open. After a round the tokens of the sessions are counted (src/tokens.mjs). Only the server makes a recorder, so the demo
+// and team.mjs write nothing. It only reads GitHub.
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readFixes } from './fixes.mjs';
 import { saveJson } from './store.mjs';
+import { dirOf } from './project.mjs';
+import { createTokenCounter } from './tokens.mjs';
 import { closeTimes, updateTimes } from './ticket-times.mjs';
 
 /** Every project is read once in this time, by a page or else by the clock. */
@@ -30,10 +33,23 @@ const isTicketFile = (v) => Array.isArray(v?.turns) && Array.isArray(v.conflicts
 const isLooked = (v) => Number.isFinite(Date.parse(v?.began)) && Array.isArray(v.stretches);
 
 /**
- * `root` is the board's folder. `projects()` gives the projects now, and `read(project)` reads one as for an open page,
- * which ends in `look`. `now`, `every`, `setTimer` and `clearTimer` are there for the tests.
+ * What was written down of these cards of project `id`, for the page (AB-130): { turns: { <card id>: lines }, began }. A card
+ * without a file, or with one that can't be read, has none; `began` is since when the board keeps times, or null. For the
+ * conflicts (AB-128) also `conflicts` per card id, `unread` (the card ids whose file can't be read) and `looked`: since when
+ * and in which stretches the board looked, undefined when it never did and null when that can't be read.
  */
-export function createRecorder({ root, projects, read, every = EVERY, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, log = console.error }) {
+export async function readTurns(root, id, cardIds) {
+  const dir = join(root, 'data', id, 'numbers');
+  const [looked, ...files] = await Promise.all([readOwn(join(dir, 'looked.json'), isLooked), ...cardIds.map((card) => readOwn(join(dir, 'tickets', `${card}.json`), isTicketFile))]);
+  const read = (key) => Object.fromEntries(cardIds.flatMap((card, i) => (files[i] ? [[card, files[i][key]]] : [])));
+  return { turns: read('turns'), began: looked?.began ?? null, conflicts: read('conflicts'), unread: cardIds.filter((_, i) => files[i] === null), looked };
+}
+
+/**
+ * `root` is the board's folder. `projects()` gives the projects now, and `read(project)` reads one as for an open page,
+ * which ends in `look`. `tokens` counts the tokens of the sessions. `now`, `every`, `setTimer` and `clearTimer` are there for the tests.
+ */
+export function createRecorder({ root, projects, read, every = EVERY, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, log = console.error, tokens = createTokenCounter({ root, now, log }) }) {
   const lastLook = new Map(); // project id -> when it was last written down
   const lastTry = new Map(); // project id -> when the clock last tried
   const newest = new Map(); // project id -> when the newest reading that was written down started
@@ -41,6 +57,8 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
   const said = new Map(); // project id -> the notices of the last reading that was written down
   let timer = null;
   let running = false;
+  let counting = null; // the count that is going on
+  let counted = -Infinity; // when the last one began
 
   async function write(project, { cards, issues = [], prs = [] }) {
     const at = now();
@@ -128,12 +146,23 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
     return run;
   }
 
+  /** Counts tokens at most once in `every`. Nobody waits for it: the first time it can take a while. */
+  function count(list) {
+    if (counting || now() - counted < every) return;
+    counted = now();
+    counting = tokens.count(list.map((p) => ({ id: p.id, dir: dirOf(p, root) })))
+      // Never its message: these files hold conversations.
+      .catch((e) => log(`The tokens could not be counted (${e.code ?? e.name}).`))
+      .finally(() => (counting = null));
+  }
+
   /** Reads every project that nobody read in the last `every`. One round at a time, and one that fails does not stop the others. */
   async function round() {
     if (running) return;
     running = true;
     try {
-      for (const project of await projects()) {
+      const list = await projects();
+      for (const project of list) {
         if (!project.repo) continue;
         const seen = Math.max(lastLook.get(project.id) ?? -Infinity, lastTry.get(project.id) ?? -Infinity);
         if (now() - seen < every) continue;
@@ -144,6 +173,7 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
           log(`The clock could not read the project ${project.id}:`, e);
         }
       }
+      count(list);
     } catch (e) {
       log(e);
     } finally {
@@ -154,11 +184,14 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
   return {
     look,
     round,
+    /** The count that is going on, or null. */
+    counting: () => counting,
     // It looks more often than it reads, so a project is never much longer than `every` without a reading.
     start: () => (timer ??= setTimer(round, Math.ceil(every / 10))),
     stop: () => {
       if (timer != null) clearTimer(timer);
       timer = null;
+      tokens.stop();
     },
   };
 }

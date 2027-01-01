@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { reviewStats, NO_KIND } from '../src/review-stats.mjs';
 import { reviewsLine, statusText } from '../src/team.mjs';
-import { reviewsHtml } from '../public/report-view.js';
 
 const finding = (kind, extra = {}) => ({ severity: 'minor', ...(kind ? { kind } : {}), title: 'Invented', status: 'open', ...extra });
 const report = (pr, kinds, at = '2026-01-02T10:00:00Z') => ({ pr, createdAt: at, findings: kinds.map((k) => finding(k)) });
@@ -93,20 +92,4 @@ test('the status has one line about the reviews', () => {
   const text = statusText({ name: 'Demo', cards: [], columns: [], stats: reviewStats({ reports, security }) });
   assert.match(text, /\n\nReviews: 12 reports/);
   assert.match(statusText({ name: 'Demo', cards: [], columns: [] }), /Reviews: no reviews yet$/);
-});
-
-test('Home shows the numbers as text, and says so when there are no reviews', () => {
-  const d = { id: 'demo', repo: 'example/demo', cards: [{ id: 'pr-12', pr: { number: 12 } }], reviewStats: reviewStats({ reports, security }) };
-  const html = reviewsHtml(d);
-  assert.match(html, /PR #12<\/a><span class="bar" aria-hidden="true">.*?<\/span><span>4 findings<span class="muted"> \(3 findings in the review, 1 finding in the security report/);
-  assert.match(html, /href="#\/demo\/board\/pr-12"/); // a pull request on the board goes to its ticket
-  assert.match(html, /href="https:\/\/github\.com\/example\/demo\/pull\/11"/); // one that is not goes to GitHub
-  assert.match(html, /<th scope="row">Test missing<\/th><td>3 in 2 pull requests<\/td><td>none<\/td><td><span class="tag">comes back<\/span>/);
-  assert.match(html, /<th scope="row">No kind<\/th>/);
-  assert.match(html, /older reports/);
-  const gone = reviewsHtml({ ...d, reviewStats: reviewStats({ reports: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, report(i + 1, i < 10 ? ['convention'] : ['test'])])) }) });
-  assert.match(gone, /<th scope="row">Against a convention<\/th><td>none<\/td><td>10 in 10 pull requests<\/td><td><span class="muted">stayed away/);
-  const none = reviewsHtml({ ...d, reviewStats: reviewStats({}) });
-  assert.match(none, /No reviews yet/);
-  assert.doesNotMatch(none, /<table|<ol/);
 });

@@ -8,6 +8,7 @@ import { roleOf } from './session-titles.mjs';
 // team.mjs imports BUNDLE_MAX from here: fine, as neither uses the other before both are loaded.
 import { reportProblems } from './team.mjs';
 import { starsOf } from './stars.mjs';
+import { accounts, split } from './writers.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
 
 export const COLUMNS = [
@@ -316,7 +317,7 @@ export const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.p
 export const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
 
 /** Comments and pieces of code taken out: what is there is not what the ticket says. */
-const ownText = (body) => body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
+export const ownText = (body) => body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
 
 /** The lines "<word>: <value>" of a body, in any notation: [{ value, why }]. `why` keeps what the ticket wrote, HTML too: the page shows it as text. */
 function linesAbout(body, word) {
@@ -369,8 +370,11 @@ export const sensitiveSays = (issue) => ticketSays(issue).sensitive;
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => sensitiveSays(issue) === 'yes';
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, testRuns = [], mapText = null, securityRole = false, memory = {} }) {
+export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = null, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, testRuns = [], mapText = null, securityRole = false, memory = {} }) {
   const about = mapWithModules(mapText);
+  // What is not the user's is left out before there is a card, so nothing below has to remember it: no card, no epic,
+  // no key and no ticket of a pull request. Only whether such an issue is closed is still looked at (`stateOf`).
+  const { issues, prs, others, onInput } = split(everyIssue, everyPr, writers);
   // Where the reviewer and the security specialist of a pull request are, and whether their report came out of their own folder. Only there when there is something to say.
   const reviewOf = (pr) => ({
     // 'done': that session is finished with an earlier round, so there is nothing to show, and nobody is on the new one.
@@ -409,6 +413,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const reviewersOf = (pr) => [...(reviewing.get(pr?.number) ?? [])];
   const securityOf = (pr) => [...(securing.get(pr?.number) ?? [])];
   const byNumber = new Map(issues.map((i) => [i.number, i]));
+  const stateByNumber = new Map(everyIssue.map((i) => [i.number, i.state]));
   // What each ticket says about "Sensitive" and "Large" is read once per build; the cards look it up here.
   const says = new Map(issues.map((i) => [i.number, ticketSays(i)]));
   // With what the board remembers (`memory`, src/auto.mjs): a ticket that was sensitive or large stays it, also when its line is gone.
@@ -426,7 +431,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   };
   const stateOf = (d) => {
     const here = !d.repo || d.repo.toLowerCase() === repo.toLowerCase();
-    return here ? byNumber.get(d.number)?.state : external[`${d.repo}#${d.number}`.toLowerCase()]?.state;
+    return here ? stateByNumber.get(d.number) : external[`${d.repo}#${d.number}`.toLowerCase()]?.state;
   };
   const describe = (d) => {
     const here = !d.repo || d.repo.toLowerCase() === repo.toLowerCase();
@@ -643,7 +648,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const forgotten = forgottenEpics(cards, briefs, plans);
   const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
 
-  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays };
+  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays, closed: everyIssue.filter((i) => i.state === 'CLOSED').map((i) => i.number), others, onInput, accounts: writers ? accounts(writers) : [], ...(writers?.problem && { writersProblem: writers.problem }) };
 }
 
 /**
@@ -699,7 +704,8 @@ function countHeldUp(cards) {
     const reached = new Set(own);
     // A set also visits what is added to it while it is walked, and adds nothing twice.
     for (const n of reached) for (const next of waitingFor.get(n) ?? []) reached.add(next);
-    card.holdsUp = reached.size - own.length;
+    card.heldUpBy = [...reached].filter((n) => !own.includes(n));
+    card.holdsUp = card.heldUpBy.length;
   }
 }
 

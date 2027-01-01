@@ -1,10 +1,14 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, sortIdea and ideaToTicket.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, addTestTicket, sortIdea and ideaToTicket.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
-import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { MAX_BYTES, BASELINES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
+import { deploymentsOf, releaseReportsQuery } from './release-reports.mjs';
+import { accountOf } from './writers.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
@@ -41,7 +45,7 @@ function limitError(until) {
 /** When the used up limit starts again. Asking this costs nothing of it. */
 async function resetTime(env) {
   try {
-    const { stdout } = await run('gh', ['api', 'rate_limit'], { env, timeout: 20_000, windowsHide: true });
+    const { stdout } = await run('gh', ['api', 'rate_limit'], { env, timeout: 20_000, ...HARD });
     const spent = Object.values(JSON.parse(stdout).resources).filter((r) => r.remaining === 0);
     // None is at zero: GitHub's limit on many questions in a short time, which passes in about a minute.
     return spent.length ? Math.max(...spent.map((r) => r.reset * 1000)) : Date.now() + 60_000;
@@ -52,6 +56,8 @@ async function resetTime(env) {
 
 /** How long one call may take. A shorter time is only for the tests. */
 const GH_MS = Number(process.env.AGENT_BOARD_GH_MS) || 60_000;
+/** A `gh` that runs out of time is killed outright: one that ignores a polite signal would be waited for (AB-305). */
+const HARD = { killSignal: 'SIGKILL', windowsHide: true };
 
 /** Uses the project's own account, whichever one is active in the GitHub CLI. */
 const tokens = new Map();
@@ -59,8 +65,11 @@ async function gh(args, account) {
   const env = { ...process.env };
   if (account) {
     if (!tokens.has(account)) {
-      const { stdout } = await run('gh', ['auth', 'token', '--user', account], { windowsHide: true }).catch(() => {
-        throw new Error(`The GitHub CLI is not signed in as ${account}. Run: gh auth login`);
+      const { stdout } = await run('gh', ['auth', 'token', '--user', account], { timeout: GH_MS, ...HARD }).catch((e) => {
+        if (!e.killed) throw new Error(`The GitHub CLI is not signed in as ${account}. Run: gh auth login`);
+        // With `stderr` it counts as trouble with GitHub, like any other call of `gh` that fails.
+        const why = `\`gh\` did not give the token of ${account} in time.`;
+        throw Object.assign(new Error(why), { stderr: why });
       });
       tokens.set(account, stdout.trim());
     }
@@ -70,7 +79,7 @@ async function gh(args, account) {
   const until = limitUntil(account);
   if (until) throw limitError(until);
   try {
-    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: GH_MS, windowsHide: true })).stdout;
+    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: GH_MS, ...HARD })).stdout;
   } catch (e) {
     // Only what gh itself says: an answer on stdout holds the words of issues.
     if (!/API rate limit|secondary rate limit|rate limit (already )?exceeded/i.test(e.stderr ?? '')) throw e;
@@ -83,7 +92,7 @@ async function gh(args, account) {
 /** The accounts the GitHub CLI is signed in with: [{ login, active }]. */
 export async function readAccounts() {
   try {
-    const { stdout } = await run('gh', ['auth', 'status', '--json', 'hosts'], { windowsHide: true, timeout: 20_000 });
+    const { stdout } = await run('gh', ['auth', 'status', '--json', 'hosts'], { timeout: 20_000, ...HARD });
     return (JSON.parse(stdout).hosts['github.com'] ?? []).filter((a) => a.state === 'success').map(({ login, active }) => ({ login, active }));
   } catch {
     return [];
@@ -186,6 +195,8 @@ export function ideaArgs({ repo, isPrivate, text, kind, part, modules, stars }) 
  * `args` are `{ label, issue }` from `ideaArgs` or `requestArgs`, which refuse a repository that is not private themselves.
  */
 async function makeIssue(account, args) {
+  // Until the issue itself is asked for, and after a clear no, it is certain that there is none.
+  let asked = false;
   try {
     for (const label of [args.label, args.kind, args.stars].filter(Boolean)) {
       await gh(label, account).catch((e) => {
@@ -193,12 +204,22 @@ async function makeIssue(account, args) {
         if (!/already exists/i.test(e.stderr || e.message)) throw e;
       });
     }
+    asked = true;
     const url = (await gh(args.issue, account)).trim().split('\n').pop();
     return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
   } catch (e) {
-    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+    throw Object.assign(new Error(`GitHub did not take it: ${lastLine(e)}`), { notMade: !asked || saidNo(e) });
   }
 }
+
+/**
+ * Did `gh` or GitHub clearly say no? A timeout, a lost connection or an error of GitHub's own leaves it unknown. Only what
+ * `gh` itself says counts: the message of a failed command holds the whole command, so also the text of the ticket.
+ */
+const saidNo = (e) => {
+  const said = e.stderr ?? '';
+  return Boolean(e.limitUntil) || e.code === 'ENOENT' || (/HTTP 4\d\d|GraphQL: |rate limit|gh auth login|Bad credentials|could not add label/i.test(said) && !/something went wrong/i.test(said));
+};
 
 /** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
 export const addIdea = async ({ repo, account }, { isPrivate, ...added }) => makeIssue(account, ideaArgs({ ...added, repo, isPrivate }));
@@ -219,6 +240,25 @@ export function requestArgs({ repo, isPrivate, request }) {
 
 /** Writes the issue of a request to GitHub as the project's account, and gives { number, title, url }. */
 export const addRequestIssue = async ({ repo, account }, { isPrivate, request }) => makeIssue(account, requestArgs({ repo, isPrivate, request }));
+
+/**
+ * The gh calls for the ticket of a point from a test (AB-72): for a bug the label `bug` (made when the repository has none),
+ * then the issue. The repository is the project's own and nothing else, also a public one: the user clicked "Make ticket".
+ * Refuses itself, whoever calls it, what `checkTicketText` refuses.
+ */
+export function testTicketArgs({ project, projects, text, kind }) {
+  const { refused, title, body } = checkTicketText(text, project, projects);
+  if (refused.length) throw new Error(refused.join('\n'));
+  if (!project.repo) throw new Error('This project has no repository on GitHub.');
+  const bug = kind === 'bug';
+  return {
+    ...(bug && { label: ['label', 'create', 'bug', '--repo', project.repo, '--description', 'A bug found by the tester'] }),
+    issue: ['issue', 'create', '--repo', project.repo, '--title', title, '--body', body, ...(bug ? ['--label', 'bug'] : [])],
+  };
+}
+
+/** Writes that issue to GitHub as the project's account, and gives { number, title, url }. */
+export const addTestTicket = async (project, added) => makeIssue(project.account, testTicketArgs({ project, ...added }));
 
 /**
  * The gh calls for an idea that becomes a ticket: the label `status:ticket` (made when the repository has none),
@@ -335,6 +375,40 @@ export async function readMapFile(repo, account) {
   }
 }
 
+/**
+ * The gh arguments that ask where `head` left the branch `base`: a plain read of a compare, so never a change. A test
+ * looks at them.
+ */
+export function mergeBaseArgs({ repo, base, head }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/i.test(head) || !base || base.includes('..')) throw new Error('Not a branch and a commit to compare.');
+  return ['api', `repos/${repo}/compare/${base.split('/').map(encodeURIComponent).join('/')}...${head}?per_page=1`, '--jq', '.merge_base_commit.sha'];
+}
+
+/** The commit where the branch of a pull request left its base (the merge base). */
+export async function readMergeBase(repo, base, head, account) {
+  const sha = (await gh(mergeBaseArgs({ repo, base, head }), account).catch((e) => {
+    throw e.limitUntil ? e : new Error(`Couldn’t ask GitHub where the branch left ${base}: ${lastLine(e)}`);
+  })).trim();
+  if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(`GitHub did not say where the branch left ${base}.`);
+  return sha;
+}
+
+/** The whole map at one commit, as text: docs/map.md with the pieces in docs/map/, or null when there is no docs/map.md. */
+export async function readMapAt(repo, commit, account) {
+  if (!/^[0-9a-f]{40}$/i.test(commit)) throw new Error('Not a commit.');
+  let text;
+  try {
+    text = Buffer.from(await gh(['api', `repos/${repo}/contents/docs/map.md?ref=${commit}`, '--jq', '.content'], account), 'base64').toString('utf8');
+  } catch (e) {
+    if (/HTTP 404/.test(e.stderr ?? '')) return null;
+    if (e.limitUntil) throw e;
+    throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
+  }
+  const [owner, name] = repo.split('/');
+  const { repository } = await graphql(`query($owner:String!,$name:String!,$folder:String!){repository(owner:$owner,name:$name){${FOLDER_QUERY.replace(`"HEAD:${PIECE_FOLDER}"`, '$folder')}}}`, { owner, name, folder: `${commit}:${PIECE_FOLDER}` }, account);
+  return withPieces({ text }, piecesOf(repository.mapFolder)).text;
+}
+
 /** docs/security.md on the default branch, as text, or null when there is none. Any other failure is thrown. */
 export async function readSecurityDoc(repo, account, path = 'docs/security.md') {
   try {
@@ -371,8 +445,8 @@ function testingOf(repository, repo) {
 /** The documents for the tabs ADR and Design system, the comparison with the baselines, the folder of the map and docs/conventions.md, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
 export async function readDocsAndFolder(repo, account) {
   const [owner, name] = repo.split('/');
-  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY}`), { owner, name }, account);
-  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc), testing: testingOf(repository, repo) };
+  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY} ${DOCS_COMMIT_QUERY}`), { owner, name }, account);
+  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc), testing: testingOf(repository, repo), docsCommit: docsCommitOf(repository) };
 }
 
 export const readDocs = async (repo, account) => (await readDocsAndFolder(repo, account)).docs;
@@ -419,7 +493,7 @@ export function compareReader(ask, keep = 500) {
   };
 }
 
-const readCompare = compareReader(gh);
+export const readCompare = compareReader(gh);
 
 /**
  * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.
@@ -455,6 +529,45 @@ export async function readReleases(repo, account) {
   return { ...attachCompares(rel, got), ...(incomplete && { incomplete }) };
 }
 
+/**
+ * What the project reported of its releases to these environments, as `afterAsking` wants it: { environments }, or
+ * { error } when GitHub could not be asked, so the rest of the reading goes on (AB-312). One question for all of them.
+ */
+export async function readReleaseReports(repo, account, environments) {
+  const [owner, name] = repo.split('/');
+  const query = releaseReportsQuery(environments);
+  let repository;
+  try {
+    ({ repository } = await graphql(query, { owner, name }, account));
+  } catch (e) {
+    return { error: e.message };
+  }
+  return { environments: deploymentsOf(repository, environments) };
+}
+
+/**
+ * The blob id of docs/security-baselines.md in each commit of the default branch that changed it, newest first and at
+ * most 50, null where the commit took it away; `more` says there are older ones (AB-308). One question.
+ */
+export async function readBaselineVersions(repo, account) {
+  const [owner, name] = repo.split('/');
+  const path = JSON.stringify(BASELINES);
+  const data = await graphql(`query($owner:String!,$name:String!){${RATE} repository(owner:$owner,name:$name){defaultBranchRef{target{... on Commit{history(first:50,path:${path}){pageInfo{hasNextPage} nodes{oid file(path:${path}){oid}}}}}}}}`, { owner, name }, account);
+  noteRate(account, data.rateLimit);
+  const { pageInfo, nodes } = data.repository.defaultBranchRef.target.history;
+  return { versions: nodes.map((n) => n.file?.oid ?? null), more: pageInfo.hasNextPage };
+}
+
+/** The blobs with these ids, in one question: [{ oid, byteSize, isBinary, isTruncated, text }]. One that is not there is left out. */
+export async function readBaselineTexts(repo, blobs, account) {
+  const [owner, name] = repo.split('/');
+  const declared = blobs.map((_, i) => `,$b${i}:GitObjectID!`).join('');
+  const asked = blobs.map((_, i) => `b${i}:object(oid:$b${i}){... on Blob{oid byteSize isBinary isTruncated text}}`).join(' ');
+  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} repository(owner:$owner,name:$name){${asked}}}`, { owner, name, ...Object.fromEntries(blobs.map((b, i) => [`b${i}`, b])) }, account);
+  noteRate(account, data.rateLimit);
+  return Object.values(data.repository).filter((found) => found?.oid);
+}
+
 /** The full messages of a PR's commits, oldest first. */
 export async function commitMessages({ repo, account }, number) {
   const out = await gh(['api', `repos/${repo}/pulls/${number}/commits?per_page=100`, '--jq', '[.[].commit.message]'], account);
@@ -480,14 +593,17 @@ async function graphql(query, vars, account) {
   }
 }
 
-const ISSUE = 'number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}}';
+/** Who opened an issue or a pull request, and whose a repository is. The type tells a bot from a person. */
+const WHO = '{__typename login}';
+
+const ISSUE = `number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}} author${WHO}`;
 
 /** The checks on a commit: check runs, and commit statuses, which some projects use in their place. */
 const rollup = (n) => `statusCheckRollup{contexts(first:${n}){pageInfo{hasNextPage} nodes{
     ... on CheckRun{name conclusion status detailsUrl startedAt completedAt checkSuite{workflowRun{event workflow{name}}}}
     ... on StatusContext{context state targetUrl createdAt}}}}`;
 
-const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
+const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles author${WHO} isCrossRepository headRepositoryOwner${WHO}
   files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
   closingIssuesReferences(first:20){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}
   commits(last:1){nodes{commit{committedDate ${rollup(50)}}}}`;
@@ -507,9 +623,10 @@ async function ask(repo, account, parts, vars = {}) {
   const [owner, name] = repo.split('/');
   const types = { after: 'String', since: 'DateTime!', n: 'Int!' };
   const declared = Object.keys(types).filter((v) => parts.includes(`$${v}`)).map((v) => `,$${v}:${types[v]}`).join('');
-  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} repository(owner:$owner,name:$name){isPrivate defaultBranchRef{name} ${parts}}}`, { owner, name, ...vars }, account);
+  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} viewer{login} repository(owner:$owner,name:$name){isPrivate defaultBranchRef{name} ${parts}}}`, { owner, name, ...vars }, account);
   noteRate(account, data.rateLimit);
-  return data.repository;
+  // The account that reads: what it opened is the user's own work (src/writers.mjs).
+  return { ...data.repository, viewer: data.viewer?.login ?? null };
 }
 
 /** All pages of one connection, after the `first` page when there is one already. `enough` stops early, `along` is asked with the first page only. */
@@ -521,6 +638,7 @@ async function pages(repo, account, { field, args, first = null, vars = {}, enou
       const repository = await ask(repo, account, `${connection(field, `${args},after:$after`)} ${out.main === undefined ? along : ''}`, vars);
       out.isPrivate ??= repository.isPrivate;
       out.main ??= repository.defaultBranchRef ?? null;
+      out.viewer ??= repository.viewer;
       page = repository[field];
     }
     out.push(...page.nodes);
@@ -533,6 +651,7 @@ async function pages(repo, account, { field, args, first = null, vars = {}, enou
 
 const toIssue = (i) => ({
   ...i,
+  author: accountOf(i.author),
   labels: i.labels.nodes.map((l) => l.name),
   subIssues: i.subIssues.nodes.map((s) => ({ repo: s.repository.nameWithOwner, number: s.number })),
 });
@@ -585,8 +704,11 @@ export function mainOf(ref) {
 }
 
 /** `main` is the name of the default branch. */
-const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, closingIssuesReferences, commits, files, ...p }) => ({
+const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, closingIssuesReferences, commits, files, author, isCrossRepository, headRepositoryOwner, ...p }) => ({
   ...p,
+  author: accountOf(author),
+  fromFork: typeof isCrossRepository === 'boolean' ? isCrossRepository : null,
+  headOwner: accountOf(headRepositoryOwner),
   // Whether it goes into the default branch, and whether GitHub merges there from a queue, on its own time.
   intoMain: Boolean(main) && p.baseRefName === main,
   mergeQueue: isMergeQueueEnabled !== false,
@@ -611,7 +733,7 @@ const ALL_PRS = 'first:50,orderBy:{field:CREATED_AT,direction:DESC}';
 export async function readRepo(repo, account) {
   const [issues, prs] = await Promise.all([pages(repo, account, { field: 'issues', args: ALL_ISSUES }), pages(repo, account, { field: 'pullRequests', args: ALL_PRS, along: MAIN })]);
   // Only a repository that says it is private may show its reports.
-  return { isPrivate: issues.isPrivate === true, main: mainOf(prs.main), issues: issues.map(toIssue), prs: prs.map(toPr(repo, prs.main?.name)) };
+  return { isPrivate: issues.isPrivate === true, viewer: issues.viewer ?? null, main: mainOf(prs.main), issues: issues.map(toIssue), prs: prs.map(toPr(repo, prs.main?.name)) };
 }
 
 /**
@@ -627,7 +749,7 @@ export async function readChanged(repo, account, since) {
   const parts = Object.entries({ changed, epics, open, recent });
   const first = await ask(repo, account, parts.map(([as, q]) => `${as}: ${connection(q.field, q.args)}`).join(' ') + ` ${MAIN}`, { since });
   const [c, e, o, r] = await Promise.all(parts.map(([as, q]) => pages(repo, account, { ...q, first: first[as] })));
-  return { isPrivate: first.isPrivate === true, main: mainOf(first.defaultBranchRef), issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo, first.defaultBranchRef?.name)) };
+  return { isPrivate: first.isPrivate === true, viewer: first.viewer, main: mainOf(first.defaultBranchRef), issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo, first.defaultBranchRef?.name)) };
 }
 
 /** One pull request as GitHub has it at this moment, and the checks of the default branch. */

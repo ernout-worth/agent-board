@@ -1,0 +1,199 @@
+// One baseline in the block "Compared with the baselines" on Security: its row with a square for every item and the counts
+// in words, and what is behind it. The board only shows what the file says: no score and no percentage. Text in, text out.
+import { countsOf } from './baselines.js';
+import { esc } from './markdown.js';
+import { markHtml } from './marks.js';
+
+export const many = (n, word, words = `${word}s`) => `${n} ${n === 1 ? word : words}`;
+export const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const listed = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]);
+
+/** The names and links come from a file: only an https address is ever a link. */
+const https = (url) => typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url);
+export const out = (url, html) => (https(url) ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${html}</a>` : html);
+/** A link in the words of the file reads as its text. */
+export const plain = (text) => String(text ?? '').replace(/\[([^\]]+)\]\([^()]*\)/g, '$1').replace(/[*`]/g, '');
+
+/** Every outcome: its mark and words, its square, how a row counts it and what it means. The order is that of `ORDER`. */
+const OUTCOMES = {
+  gap: { mark: 'open', words: 'Gap', square: 'gap', counted: (n) => many(n, 'gap'), means: 'nothing in place', open: true },
+  partly: { mark: 'partly', words: 'Partly covered', square: 'partly', counted: (n) => `${n} partly`, means: 'a measure is missing or not built', open: true },
+  'not looked at': { mark: 'later', words: 'Not looked at', square: 'nl', counted: (n) => `${n} not looked at`, means: 'says nothing about how safe it is', open: true },
+  covered: { mark: 'holds', words: 'Covered', square: 'cov', counted: (n) => `${n} covered`, means: 'nothing found missing' },
+  'arranged elsewhere': { mark: 'elsewhere', words: 'Arranged elsewhere', square: 'else', counted: (n) => `${n} arranged elsewhere`, means: 'the file names where; the board did not see it itself' },
+  'does not apply': { mark: 'apart', words: 'Does not apply', square: 'na', counted: (n) => `${n} ${n === 1 ? 'does' : 'do'} not apply`, means: 'with the reason' },
+};
+const NOT_KNOWN = { mark: 'later', words: 'Not known', square: 'unk', counted: (n) => `${n} not known`, open: true };
+const kindOf = (outcome) => OUTCOMES[outcome] ?? NOT_KNOWN;
+export const markOf = (outcome) => markHtml(kindOf(outcome).mark, kindOf(outcome).words);
+
+const square = (outcome) => `<i class="q ${kindOf(outcome).square}">${outcome === null ? '?' : ''}</i>`;
+/** One square for every item. They are decoration: the counts beside them say it all, so a screen reader skips them. */
+const squaresHtml = (counts) => `<span class="sq" aria-hidden="true">${counts.map((c) => square(c.outcome).repeat(c.n)).join('')}</span>`;
+const countsHtml = (counts) => `<span class="cnt">${counts.map((c) => `<span${kindOf(c.outcome).open ? ' class="open"' : ''}><span aria-hidden="true">${square(c.outcome)}</span>${kindOf(c.outcome).counted(c.n)}</span>`).join(' ')}</span>`;
+
+export const outcomesHtml = (ui) => `<details class="words"${foldOf('security:baseline-words', ui)}><summary>What the six outcomes mean</summary><ul class="results-key">${Object.entries(OUTCOMES).map(([id, o]) => `<li><span aria-hidden="true">${square(id)}</span>${markOf(id)}${o.means}</li>`).join('')}</ul></details>`;
+
+export const foldOf = (id, ui) => ` data-fold-id="${id}"${ui.folds?.[id] ? ' open' : ''}`;
+
+/** The fold of the baseline at this place, and the start of the folds inside it. */
+export const baselineId = (i) => `security:baseline-${i}`;
+
+/** A link to an attack of the list above; a number that is not there stays text. */
+export function riskLink(b, n, text = `Risk ${n}`) {
+  return b.risks.some((r) => r.number === n) ? `<button type="button" class="link-like" data-open-attack="risk-${n}">${esc(text)}</button>` : esc(text);
+}
+
+export function ticketLink(d, number) {
+  const card = d.cards.find((c) => c.number === number);
+  return out(card?.url, esc(card?.key ?? `#${number}`));
+}
+
+/** What an item hangs on, with its risks and tickets as links and its files as text. */
+function hangsOn(d, b, note) {
+  const words = (text) => plain(text).split(/(\brisks?\s+#?\d+(?:\s*(?:[,&]|\band\b)\s*\d+)*|#\d+)/i).map((part, i) => {
+    if (i % 2 === 0) return esc(part);
+    if (part.startsWith('#')) return ticketLink(d, Number(part.slice(1)));
+    return part.split(/(#?\d+)/).map((x, j, all) => (j % 2 === 0 ? esc(x) : riskLink(b, Number(x.replace('#', '')), j === 1 ? `${all[0]}${x}` : x))).slice(1).join('');
+  }).join('');
+  return note.split(/`([^`]+)`/).map((part, i) => (i % 2 ? `<code>${esc(part)}</code>` : words(part))).join('');
+}
+
+/** The day of a time where the board runs, as "2026-03-10": the file has a day and no time, and it is written there. */
+const localDay = (time) => {
+  const at = new Date(time);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+};
+const mergedDays = (card) => [card.pr, ...(card.otherPrs ?? [])].filter((p) => p?.state === 'MERGED' && p.mergedAt).map((p) => localDay(p.mergedAt));
+
+/** The tickets marked sensitive with a pull request merged after the day of the comparison. */
+export function changedSince(cards, compared) {
+  if (!compared) return [];
+  return cards.filter((c) => c.sensitive && mergedDays(c).some((d) => d > compared));
+}
+
+/** Those merged on the day itself and not after it: the board cannot know which came first. */
+export function changedThatDay(cards, compared) {
+  if (!compared) return [];
+  return cards.filter((c) => c.sensitive && mergedDays(c).includes(compared) && !mergedDays(c).some((d) => d > compared));
+}
+
+const sinceMark = (n, when) => markHtml('later', `${many(n, 'sensitive change')} ${when}`);
+
+function sinceHtml(d, compared) {
+  const line = (cards, when, said) => {
+    if (!cards.length) return '';
+    const one = cards.length === 1;
+    return `<p class="since">${sinceMark(cards.length, when)}<span>${listed(cards.map((c) => out(c.url, esc(c.key ?? `#${c.number}`))))} ${one ? 'is' : 'are'} marked sensitive and ${one ? 'was' : 'were'} merged ${said(one)}</span></p>`;
+  };
+  return line(changedSince(d.cards, compared), 'since', (one) => `after ${esc(day(compared))}. The comparison does not cover ${one ? 'it' : 'them'}.`)
+    + line(changedThatDay(d.cards, compared), 'that day', (one) => `on ${esc(day(compared))}, the day of the comparison itself. ${one ? 'It' : 'They'} may or may not be in the comparison.`);
+}
+
+function itemHtml(d, b, x) {
+  const elsewhere = x.outcome === 'arranged elsewhere';
+  const said = [
+    elsewhere ? esc(plain(x.where)) : hangsOn(d, b, x.note),
+    x.until ? `Until ${esc(day(x.until))}.` : '',
+    x.term ? `Check again every ${x.term.months === 1 ? 'month' : `${x.term.months} months`}: ${esc(plain(x.term.reason))}.` : '',
+  ].filter(Boolean).map((part) => `<span>${part}</span>`).join('');
+  const checked = x.checked ? `Checked ${esc(day(x.checked))}` : x.outcome === 'not looked at' ? 'Never checked' : 'Not known when it was checked';
+  return `<li>${markOf(x.outcome)}<span>${out(x.url, `<span class="code">${esc(x.code)}</span> ${esc(x.name)}`)}</span><span class="on">${said}</span><span class="at">${checked}</span></li>`;
+}
+
+const rowsHtml = (d, b, items) => (items.length ? `<ul class="r">${items.map((x) => itemHtml(d, b, x)).join('')}</ul>` : '');
+
+/** The end of what is arranged in one place. They can differ: then the first one is named, and each item says its own. */
+function untilText(items) {
+  const [first, ...later] = new Set(items.map((x) => x.until).sort()); // one without a date comes last
+  if (!first) return '';
+  return `${later.length ? 'the first until' : 'until'} ${esc(day(first))}`;
+}
+
+/** The items of a baseline or of one group: what is open first, and the rest folded. */
+function itemsHtml(d, b, items, id, ui) {
+  const counts = countsOf(items);
+  const of = (outcome) => items.filter((x) => x.outcome === outcome);
+  const open = counts.filter((c) => kindOf(c.outcome).open).flatMap((c) => of(c.outcome));
+  const folded = counts.filter((c) => !kindOf(c.outcome).open).map(({ outcome, n }) => {
+    const { square: name } = kindOf(outcome);
+    let said = outcome === 'does not apply' ? 'each with its reason' : '';
+    let inside = rowsHtml(d, b, of(outcome));
+    if (outcome === 'arranged elsewhere') {
+      // Places are the same only when their text is exactly the same.
+      const places = Map.groupBy(of(outcome), (x) => x.where);
+      said = `in ${many(places.size, 'place')}. The board did not see it itself: the file says so.`;
+      inside = [...places].map(([where, at], i) => `<details class="sub"${foldOf(`${id}:${name}-${i}`, ui)}><summary><strong>${esc(plain(where))}</strong> <span class="count">${at.length}</span> <span class="muted">${untilText(at)}</span></summary>${rowsHtml(d, b, at)}</details>`).join('');
+    }
+    return `<details class="sub"${foldOf(`${id}:${name}`, ui)}><summary>${markOf(outcome)} <strong>${n}</strong> <span class="muted">${said}</span></summary>${inside}</details>`;
+  }).join('');
+  return rowsHtml(d, b, open) + folded;
+}
+
+export const editionOf = (l) => (l.edition ? `${l.label} ${l.edition}` : '');
+/** How a baseline names another: only its edition when it is the same list. */
+const besides = (l, other) => (other.name.toLowerCase() === l.name.toLowerCase() && other.edition ? editionOf(other) : [other.name, editionOf(other)].filter(Boolean).join(', '));
+/** The one that counts now in the place of an older one, over those between that were replaced as well. */
+function takenBy(b, l) {
+  let newer = b.model.lists[l.newer];
+  while (newer?.closed === 'replaced') newer = b.model.lists[newer.newer];
+  return newer;
+}
+
+function closedMark(b, l) {
+  if (l.closed === 'replaced') return markHtml('apart', `Replaced by ${besides(l, takenBy(b, l))}`);
+  return markHtml('apart', `No longer used since ${day(l.dropped)}`);
+}
+
+/** Of a baseline without an outcome that was read: is there a line or an item that was not understood? Then the board can't say that nobody compared it. */
+export const isUnclear = (l) => l.unread > 0 || l.items.some((x) => x.outcome === null);
+
+/** A baseline that the specialist looked at, or has items of: the row, and behind it everything in it. */
+function compared(d, b, l, i, ui, trend) {
+  const id = baselineId(i);
+  const counts = countsOf(l.items);
+  const looked = l.state === 'compared';
+  const by = b.by ? '' : l.by ? ` by ${esc(plain(l.by))}` : '; the file does not say by whom';
+  const when = !looked ? markHtml('later', isUnclear(l) ? 'Not known if it was compared' : 'Not compared yet') : `<span>${l.compared ? `${l.closed ? 'Last compared' : 'Compared'} on ${esc(day(l.compared))}${by}` : 'The file does not say when it was compared'}</span>`;
+  const since = l.closed ? 0 : changedSince(d.cards, l.compared).length;
+  const same = l.closed ? 0 : changedThatDay(d.cards, l.compared).length;
+  const newer = l.closed ? null : b.model.lists[l.newer];
+  const foot = [
+    when, since ? sinceMark(since, 'since') : '', same ? sinceMark(same, 'that day') : '',
+    newer?.state === 'not yet' && !newer.closed ? markHtml('later', `Newer: ${besides(l, newer)}, ${isUnclear(newer) ? 'could not be read' : 'not compared yet'}`) : '', l.closed ? closedMark(b, l) : '',
+  ].filter(Boolean).join(' ');
+  const elsewhere = l.items.filter((x) => x.outcome === 'arranged elsewhere').length;
+  const nothingOpen = !counts.some((c) => kindOf(c.outcome).open) && !l.unread
+    ? `<p><strong>The specialist found nothing open${l.compared ? ` on ${esc(day(l.compared))}` : ''}.</strong> That is not the same as safe: it says what was seen that day${elsewhere ? `, and ${many(elsewhere, 'item')} ${elsewhere === 1 ? 'is' : 'are'} arranged elsewhere, which the board did not see itself` : ''}.</p>` : '';
+  const groups = l.groups.map((g, j) => ({ name: g.name, id: `${id}:g${j}`, items: l.items.filter((x) => x.group === g.name) })).filter((g) => g.items.length);
+  const loose = l.items.filter((x) => x.group === null);
+  const inside = [
+    l.closed ? `<p class="muted">Its last comparison. It does not count any more, not at the top of this screen and not among the gaps.</p>` : '',
+    l.reason === null ? '' : `<p class="muted">The file also says this list is not compared: ${esc(plain(l.reason))}</p>`,
+    nothingOpen, l.closed ? '' : sinceHtml(d, l.compared), trend.fold, itemsHtml(d, b, loose, id, ui),
+    groups.length ? `<h3>${many(groups.length, 'group')} <span class="muted">What is open stands first in each.</span></h3><div class="gs">${groups.map((g) => {
+      const own = countsOf(g.items);
+      return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own)} ${countsHtml(own)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
+    }).join('')}</div>` : '',
+    https(l.url) ? `<p class="muted">${out(l.url, 'Open the list')}</p>` : '',
+  ].join('');
+  // The links stand inside: one in the line that opens the baseline could not be told from opening it.
+  return `<details class="b-card${l.closed ? ' b-old' : ''}"${foldOf(id, ui)}><summary><span class="b-main"><span class="b-name"><strong>${esc(l.name)}</strong> <span class="muted">${[esc(editionOf(l)), many(l.items.length, 'item')].filter(Boolean).join(' · ')}</span></span> ${squaresHtml(counts)} ${countsHtml(counts)} <span class="b-foot">${foot}</span></span>${trend.side}</summary><div class="b-in">${inside}</div></details>`;
+}
+
+/**
+ * One baseline, whatever its state. `i` is its place in the file. `trend` is what changed since the comparison before,
+ * drawn already (public/baselines-trend.js): beside the row and as a fold inside.
+ */
+export function baselineHtml(d, b, l, i, ui, trend = { side: '', fold: '' }) {
+  if (l.items.length) return compared(d, b, l, i, ui, trend);
+  const name = `<strong>${out(l.url, esc(l.name))}</strong> <span class="muted">${esc(editionOf(l))}</span>`;
+  if (l.closed) return `<div class="b-empty"><p class="b-name">${name} ${closedMark(b, l)}</p><p>It was never compared.</p></div>`;
+  if (l.state === 'not used') return `<div class="b-empty"><p class="b-name">${name} ${markHtml('later', 'Not used')}</p><p>${esc(plain(l.reason) || 'The file does not say why.')}</p></div>`;
+  if (isUnclear(l)) return `<div class="b-empty"><p class="b-name">${name} ${markHtml('later', 'Not known if it was compared')}</p><p>${many(l.unread, 'line')} of this baseline could not be read, and nothing else is in it.</p></div>`;
+  const older = b.model.lists.find((x) => x.newer === i && !x.closed && x.state === 'compared');
+  const said = older
+    ? `This is the newer one. Until it is compared, ${esc(besides(l, older))} still counts at the top of this screen.`
+    : `Nobody has laid ${esc(d.name)} next to this list. That does not mean all is fine. Ask the lead to start the comparison.`;
+  return `<div class="b-empty"><p class="b-name">${name} ${markHtml('later', 'Not compared yet')}</p><p>${said}</p></div>`;
+}

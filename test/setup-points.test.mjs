@@ -49,6 +49,16 @@ test('what is there wins over the answer, and a role that is on while the answer
   assert.equal(at('environments', { releases: releases('- `sandbox`: to try') }, { answer: 'no' }).state, 'there');
 });
 
+test('the environments are there with and without their kind, and the note names those that do not say it', () => {
+  const unsaid = at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `production`: y\n- `trial`: z\n  - kind: maybe') });
+  assert.equal(unsaid.state, 'there');
+  assert.equal(unsaid.note, 'What kind is not said for: production, trial. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.');
+  assert.deepEqual(at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `trial`: z\n  - kind: sandbox\n  - reports: deployments') }), { state: 'there' });
+  // A test or sandbox environment that does not report is named; production never is.
+  const silent = at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `trial`: z\n  - kind: sandbox\n- `check`: y\n  - kind: test\n- `ok`: o\n  - kind: test\n  - reports: deployments') });
+  assert.deepEqual([silent.state, silent.note], ['there', 'How a release went is not reported for: trial, check. Once the project makes a deployment on GitHub for each release, add “- reports: deployments” under each.']);
+});
+
 test('a security specialist without docs/security.md is there, with the first picture still to be made', () => {
   assert.match(at('security', { roles: ['security'] }).note, /first picture .* still to be made/);
   assert.match(at('security', { roles: ['security'], securityDoc: null }).note, /could not be read/);
@@ -120,7 +130,7 @@ test('the moments: an approved brief, a repository (past the start), a finished 
 test('the count leaves out not needed and can’t be here, and says how many are not known', () => {
   assert.deepEqual(countOf(['there', 'agreed', 'later', 'not-needed', 'not-yet', 'not-set-up', 'impossible', 'unknown']), { there: 1, of: 6, unknown: 1 });
   const { points, count } = setupOf({ facts: facts({ isPrivate: false, prototype: 'p', releases: { unread: 'no answer' } }), answers: { designs: { answer: 'no' } }, reached: 'finished' });
-  assert.deepEqual(points.map((p) => p.state), ['impossible', 'not-set-up', 'not-set-up', 'not-needed', 'there', 'not-set-up', 'unknown']);
+  assert.deepEqual(points.map((p) => p.state), ['impossible', 'impossible', 'not-set-up', 'not-set-up', 'not-needed', 'there', 'not-set-up', 'unknown']);
   assert.deepEqual(count, { there: 1, of: 5, unknown: 1 });
 });
 
@@ -145,7 +155,7 @@ test('a new project is asked at each moment what has come and has no answer, nev
   assert.deepEqual(ids({ reached: 'finished', answers: all }), ['environments']);
   assert.deepEqual(ids({ reached: 'finished' }), ['security', 'tester', 'language', 'designs', 'prototype']);
   // What is there, or can't be, is not asked about.
-  assert.deepEqual(ids({ reached: 'start', over: { roles: ['security', 'tester'], conventions: conventions('- Language: English.') } }), []);
+  assert.deepEqual(ids({ reached: 'start', over: { roles: ['security', 'tester'], conventions: conventions('- Language: English.') } }), ['baselines']);
   assert.deepEqual(ids({ reached: 'repository', answers, over: { isPrivate: false, prototype: 'p', designs: true } }), ['modules']);
 });
 
@@ -185,6 +195,58 @@ test('every point has a question, advice and a way to arrange it, and one withou
   for (const k of ['ask', 'advise', 'arrange']) assert.deepEqual(without([{ ...POINTS[0], [k]: ' ' }]), [`security: ${k}`]);
 });
 
+/* ---------- which baselines (AB-307) ---------- */
+
+const heading = (name) => `## [${name}](https://example.org/x), version 1`;
+const baselineFile = (...parts) => ['# Security baselines', '', ...parts.flat(), ''].join('\n');
+const waiting = (name, ...more) => [heading(name), ...more, 'Not compared yet.', ''];
+const on = { roles: ['security'] };
+
+test('the baselines: there with a list in use, not needed with none, off with the specialist off', () => {
+  const two = baselineFile(waiting('Parcel List'), 'Compared: 2026-01-02, by the security specialist.', '', heading('Till List'), '- T1.1 [Locks](https://example.org/t): covered. D1');
+  const found = at('baselines', { ...on, baselines: two });
+  assert.deepEqual(found, { state: 'there', note: 'In use: Parcel List, version 1; Till List, version 1. Not compared yet: 1.' });
+  const none = at('baselines', { ...on, baselines: baselineFile('None.') });
+  assert.deepEqual(none, { state: 'not-needed', none: true, note: 'docs/security-baselines.md says that this project uses none.' });
+  const dropped = at('baselines', { ...on, baselines: baselineFile(heading('Till List'), 'No longer used since: 2026-01-02.', '- T1.1 [Locks](https://example.org/t): covered. D1') }, { answer: 'yes' });
+  assert.deepEqual([dropped.state, dropped.note], ['not-needed', 'No baseline in docs/security-baselines.md is in use.']);
+  const unfit = at('baselines', { ...on, baselines: baselineFile(heading('AI List'), 'Not compared: there is no AI model.') });
+  assert.deepEqual(unfit, { state: 'not-needed', none: true, note: 'No baseline in docs/security-baselines.md is in use.' });
+  assert.equal(at('baselines', { ...on, baselines: null }).state, 'not-set-up');
+  assert.equal(at('baselines', { ...on, baselines: 'Nothing here\n' }).state, 'not-set-up');
+  assert.deepEqual(at('baselines', { ...on, baselines: { unread: 'no answer' } }, { answer: 'yes' }), { state: 'unknown', note: 'no answer' });
+  for (const answer of [null, 'yes']) assert.deepEqual(at('baselines', { baselines: two }, { answer }), { state: 'impossible', note: 'The security specialist is off.' });
+  // A repository that was made public with the specialist on: the choice would be written there.
+  for (const isPrivate of [false, undefined]) assert.deepEqual(at('baselines', { ...on, isPrivate, baselines: two }), { state: 'impossible', note: 'The repository is not private.' });
+  assert.equal(at('baselines', { ...on, hasRepo: false, isPrivate: undefined, baselines: null }).state, 'not-set-up');
+  assert.equal(at('baselines', { ...on, baselines: null }, { answer: 'yes' }).state, 'agreed');
+});
+
+test('the baselines are asked once as soon as the specialist is on, also with tickets and with a file, and after no answer again', () => {
+  const file = baselineFile(waiting('Parcel List'));
+  const ask = (answers, over = {}, more = {}) => ids({ reached: 'repository', hasTickets: true, answers, over: { ...on, ...over }, ...more });
+  assert.deepEqual(ask({}), ['baselines']);
+  assert.deepEqual(ask({}, { baselines: file }), ['baselines']);
+  assert.deepEqual(ask({}, { baselines: baselineFile('None.') }), ['baselines']);
+  for (const answer of ['yes', 'no', 'later']) assert.deepEqual(ask({ baselines: saved(answer, 'repository') }, { baselines: file }), []);
+  // Also not in a project that got the questions at its start, where “later” does come back for other points.
+  const begun = { tester: saved('no', 'start'), environments: saved('no', 'finished') };
+  assert.deepEqual(ids({ reached: 'finished', hasTickets: true, answers: { ...begun, baselines: saved('later', 'repository') }, over: on }), []);
+  assert.deepEqual(ask({}, { roles: [] }), []);
+  assert.deepEqual(ask({}, { baselines: { unread: 'no answer' } }), []);
+  // A broken answer is not "no answer".
+  const { points } = setupOf({ facts: facts({ ...on, baselines: file }), reached: 'repository' });
+  assert.deepEqual(toAsk({ points, broken: { baselines: 'broken' }, reached: 'repository', hasTickets: true }), []);
+  // What it found is in the question.
+  const [asked] = toAsk({ points, reached: 'repository', hasTickets: true });
+  assert.equal(asked.ask, 'Which baselines does this project use? In use: Parcel List, version 1. Not compared yet: 1. Is that right?');
+});
+
+test('a new project is asked about the baselines right after the specialist, and “later” comes back there', () => {
+  assert.deepEqual(ids({ reached: 'repository', over: on, answers: { security: saved('yes', 'start') } }), ['baselines', 'tester', 'language', 'designs', 'prototype']);
+  assert.ok(ids({ reached: 'finished', over: on, answers: { baselines: saved('later', 'repository') } }).includes('baselines'));
+});
+
 /* ---------- GitHub that did not answer ---------- */
 
 /** A `gh` of our own, first on the PATH: it answers from `answers.json` in its folder. Nothing reaches GitHub. */
@@ -197,7 +259,7 @@ async function standIn(answers = {}) {
 const s = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(state)}, 'utf8'));
 const a = process.argv.slice(2);
 const fail = (why) => { console.error('gh: invented ' + why); process.exit(1); };
-const say = (repository) => console.log(JSON.stringify({ data: { repository } }));
+const say = (repository) => console.log(JSON.stringify({ data: { viewer: { __typename: 'User', login: 'invented' }, repository } }));
 const query = a.find((x) => x.startsWith('query=')) ?? '';
 require('node:fs').appendFileSync(${JSON.stringify(join(bin, 'asked'))}, JSON.stringify(query) + '\\n');
 const blob = (text) => ({ oid: 'x', byteSize: s.releasesSize ?? text.length, isBinary: false, isTruncated: false, text });
@@ -205,7 +267,7 @@ const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: nul
 if (s.down) fail('HTTP 502');
 else if (a[1]?.endsWith('/contents/docs/map.md')) fail('HTTP 404');
 else if (query.includes('releases:')) s.releasesDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, releases: s.releases ? blob(s.releases) : null });
-else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null, testdoc: s.testing && query.includes('docs/testing.md') ? { oid: 'x' } : null, conventions: s.conventions ? { ...blob(s.conventions), byteSize: s.conventionsSize ?? s.conventions.length } : null });
+else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null, baselines: s.baselines ? blob(s.baselines) : null, testdoc: s.testing && query.includes('docs/testing.md') ? { oid: 'x' } : null, conventions: s.conventions ? { ...blob(s.conventions), byteSize: s.conventionsSize ?? s.conventions.length } : null });
 else if (query.includes('issues(')) say({ isPrivate: s.isPrivate !== false, issues: page(s.issues ?? []) });
 else if (query.includes('pullRequests(')) say({ pullRequests: page([]) });
 else fail('nothing');
@@ -278,7 +340,7 @@ test('looking at a project changes nothing: the same config.json and no new file
   const [{ dir, config }, gh] = [await board(), await standIn()];
   const shop = await cli(dir, gh, 'shop');
   const idea = await cli(dir, gh, 'idea');
-  assert.match(shop, /^Shop: 2 of 7 set up\n/);
+  assert.match(shop, /^Shop: 2 of 8 set up\n/);
   assert.match(shop, /Security specialist \(security\): There\n {2}Someone who looks only at security.*\n {2}The first picture/);
   assert.match(shop, /Designs \(designs\): Not set up/);
   assert.match(shop, /Environments \(environments\): Comes later/);
@@ -293,20 +355,20 @@ test('the command reads what is there: a sketch, a finished epic, the releases d
   const epic = epicOf(2);
   await writeFile(join(project, 'sketches', 'a.html'), '<p>invented</p>');
   await gh.set({ issues: [epic, issue(2)], security: true, releases: releases('- `sandbox`: to try') });
-  assert.match(await cli(dir, gh, 'shop'), /^Shop: 4 of 7 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
+  assert.match(await cli(dir, gh, 'shop'), /^Shop: 4 of 8 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
   // The epic is finished, so environments without a document is due.
   await gh.set({ issues: [epic, issue(2)] });
   assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not set up/);
   await gh.set({ releasesDown: true, docsDown: true });
   const some = await cli(dir, gh, 'shop');
-  assert.match(some, /^Shop: 3 of 7 set up, 3 not known\n/);
+  assert.match(some, /^Shop: 3 of 8 set up, 4 not known\n/);
   assert.match(some, /Environments \(environments\): Not known/);
   assert.match(some, /Whether docs\/security\.md is there could not be read/);
   await gh.set({ down: true });
   assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}GitHub could not be read/);
 });
 
-const issue = (number, over) => ({ number, title: `T-${number} · Invented`, url: 'u', state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: { nodes: [] }, subIssues: { nodes: [] }, ...over });
+const issue = (number, over) => ({ number, title: `T-${number} · Invented`, url: 'u', state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: { nodes: [] }, subIssues: { nodes: [] }, author: { __typename: 'User', login: 'invented' }, ...over });
 const epicOf = (...numbers) => epicIn('o/shop', ...numbers);
 const epicIn = (repo, ...numbers) => issue(1, { labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: numbers.map((number) => ({ number, repository: { nameWithOwner: repo } })) } });
 
@@ -415,7 +477,7 @@ test('the command saves and takes away an answer, turns nothing on, refuses what
   assert.match(await cli(dir, gh, 'idea', 'security', 'yes'), /Security specialist \(security\): Agreed, not there yet/);
   assert.match(await cli(dir, gh, 'idea', 'designs', 'open'), /taken away\.\nDesigns \(designs\): Comes later/);
   await assert.rejects(readFile(file), { code: 'ENOENT' });
-  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, tester, language, designs, prototype, modules, environments\./);
+  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, baselines, tester, language, designs, prototype, modules, environments\./);
   await assert.rejects(cli(dir, gh, 'idea', 'designs', 'maybe'), /yes, later, no or open, not "maybe"/);
   await assert.rejects(cli(dir, gh, 'idea', 'designs'), /yes, later, no or open/);
   await writeFile(file, '{ broken');
@@ -463,6 +525,49 @@ test('the tester that is off is turned on by a yes, and open names an answer it 
   assert.match(await team(dir, gh, 'open', 'shop'), /## Set up\n[\s\S]*Environments[\s\S]*\nYour answer in data\/shop\/setup\/language\.json could not be read/);
 });
 
+test('the question, its answer and the board’s word for it: nothing but the answer is saved, and it holds no name', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  await gh.set({ baselines: '# Security baselines\n\n## [Parcel List](https://example.org/x), version 1\nNot compared yet.\n', issues: [epicOf(2), issue(2)] });
+  assert.match(await team(dir, gh, 'status', 'shop'), /## Set up: ask the user now[^\n]*\n- Security baselines \(baselines\): Which baselines does this project use\? In use: Parcel List, version 1\. Not compared yet: 1\. Is that right\?/);
+  await team(dir, gh, 'setup', 'shop', 'baselines', 'yes');
+  const written = (await files(dir)).filter((f) => f.endsWith('.json') && !f.endsWith('last-status.json'));
+  assert.deepEqual(written, [join('shop', 'setup', 'baselines.json')]);
+  assert.doesNotMatch(await readFile(join(dir, 'data', 'shop', 'setup', 'baselines.json'), 'utf8'), /Parcel/);
+  assert.doesNotMatch(await team(dir, gh, 'status', 'shop'), /ask the user now|Parcel/);
+  // The file is what the board goes by, whatever the answer says.
+  await answer(dir, 'shop', 'baselines', 'repository', 'no');
+  assert.match(await team(dir, gh, 'setup', 'shop'), /Security baselines \(baselines\): There\n.*\n {2}In use: Parcel List/);
+  // The brief of a comparison names what the file has, with either answer on this computer.
+  await gh.set({ security: true, baselines: '# Security baselines\n\n## [Parcel List](https://example.org/x), version 1\nNot compared yet.\n' });
+  const briefs = [];
+  for (const said of ['no', 'later']) {
+    await answer(dir, 'shop', 'baselines', 'repository', said);
+    briefs.push(JSON.parse(await team(dir, gh, 'start', 'security', 'shop', 'baselines')).then.message);
+  }
+  assert.match(briefs[0], /on its default branch: Parcel List, version 1\./);
+  assert.equal(briefs[1], briefs[0]);
+  // Turning the specialist on, the answers and a merged choice ask the lead for nothing: no request, and no session is started.
+  await team(dir, gh, 'role', 'shop', 'security', 'off');
+  await team(dir, gh, 'role', 'shop', 'security', 'on');
+  assert.deepEqual((await files(dir)).filter((f) => f.includes('requests')), []);
+  // GitHub gives no documents: a comparison says that, and not that docs/security.md is missing.
+  await gh.set({ docsDown: true });
+  await assert.rejects(team(dir, gh, 'start', 'security', 'shop', 'baselines'), (e) => /on the default branch of Shop could not be read[\s\S]*Nothing is started/.test(e.stderr) && !/has no docs\/security\.md/.test(e.stderr));
+  // An answer that can't be read is not "no answer": the question is not asked again.
+  await gh.set({ baselines: '# Security baselines\n\nNone.\n', issues: [epicOf(2), issue(2)] });
+  await writeFile(join(dir, 'data', 'shop', 'setup', 'baselines.json'), '{ broken');
+  const unread = await team(dir, gh, 'open', 'shop');
+  assert.match(unread, /Your answer in data\/shop\/setup\/baselines\.json could not be read/);
+  assert.doesNotMatch(unread, /Which baselines does this project use/);
+  // A file that is there and too large to read is not "no file".
+  await gh.set({ baselines: 'x'.repeat(200_001) });
+  assert.match(await team(dir, gh, 'setup', 'shop'), /Security baselines \(baselines\): Not known\n.*\n {2}docs\/security-baselines\.md is too large/);
+  // Without the file the yes is agreed, not there.
+  await gh.set({});
+  await answer(dir, 'shop', 'baselines', 'repository', 'yes');
+  assert.match(await team(dir, gh, 'setup', 'shop'), /Security baselines \(baselines\): Agreed, not there yet/);
+});
+
 test('a design put in the folder that open and setup name is found: a command takes the code, data/ the id', async () => {
   const [{ dir }, gh] = [await board(), await standIn()];
   const named = async (...args) => /each design in (data\/\S+\/designs\/)/.exec(await team(dir, gh, ...args))[1];
@@ -477,9 +582,12 @@ test('a design put in the folder that open and setup name is found: a command ta
 test('open and status say nothing to ask of a project that exists, and ask it about the end only after questions at its start', async () => {
   const [{ dir }, gh] = [await board(), await standIn()];
   await gh.set({ issues: [epicOf(2), issue(2)] });
+  // The specialist is on: the baselines are the one thing such a project is asked (AB-307).
+  assert.match(await team(dir, gh, 'open', 'shop'), /Ask now.*\n- Security baselines \(baselines\)/);
+  await answer(dir, 'shop', 'baselines', 'repository', 'later');
   for (const command of ['open', 'status']) assert.doesNotMatch(await team(dir, gh, command, 'shop'), /Ask now|ask the user now|Where does the product run/);
   const open = await team(dir, gh, 'open', 'shop');
-  assert.match(open, /^Set up: \d of 7 set up\.$/m);
+  assert.match(open, /^Set up: \d of 8 set up\.$/m);
   assert.equal(open.match(/Set up/g).length, 1);
   await answer(dir, 'shop', 'designs', 'start', 'no');
   assert.match(await team(dir, gh, 'status', 'shop'), /## Set up: ask the user now[^\n]*\n- Environments \(environments\): Where does the product run/);

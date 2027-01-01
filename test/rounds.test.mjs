@@ -14,6 +14,9 @@ import { keepFixes, keepReport, keepReports, readRounds, roundsOf } from '../src
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
+/** The invented account that reads, and opened what these answers hold. */
+const WHO = { __typename: 'User', login: 'invented' };
+
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const open = (title) => ({ title, status: 'open' });
@@ -111,6 +114,17 @@ test('where the reports can’t tell, the count says “at least”', () => {
   assert.deepEqual(of({ reports: [report('a', open('X')), report('b', done('Other'), open('New'))] }), { rounds: 0, atLeast: true });
   // Solved without ever being open in a report.
   assert.deepEqual(of({ reports: [report('a'), report('b', done('W'))] }), { rounds: 0, atLeast: true });
+});
+
+test('readRounds opens only the copies of the pull requests asked for', async (t) => {
+  const root = await folder(t);
+  const dir = join(root, 'data', 'p', 'reviews', 'rounds');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, '5-aaa.json'), '{"headSha":"aaa","findings":[]}');
+  // Broken, so opening it would give a line.
+  await writeFile(join(dir, '6-bbb.json'), 'not json');
+  const { byPr, notices } = await readRounds(root, 'p', {}, new Set([5]));
+  assert.deepEqual([Object.keys(byPr), byPr[5].reports.length, notices], [['5'], 1, []]);
 });
 
 test('readRounds hands the answers to the questions to the count', async (t) => {
@@ -312,8 +326,8 @@ async function board(t) {
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const sha = 'a'.repeat(40);
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
-  const issues = JSON.stringify({ data: { repository: { isPrivate: true, issues: page([]) } } });
-  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'A thing', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] } }]) } } });
+  const issues = JSON.stringify({ data: { viewer: WHO, repository: { isPrivate: true, issues: page([]) } } });
+  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'A thing', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] }, author: WHO, isCrossRepository: false, headRepositoryOwner: WHO }]) } } });
   await mkdir(join(dir, 'bin'));
   await mkdir(join(dir, 'sessions'));
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');

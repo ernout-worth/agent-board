@@ -4,7 +4,7 @@ import { esc } from './markdown.js';
 import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
 import { designsHtml, fit, keepDesign } from './designs.js';
-import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
+import { drawDocs, drawReleases, drawSpecs, partChosen } from './docs-tab.js';
 import { drawAway, drawFeedback, inputShown } from './feedback-tab.js';
 import { homeHtml } from './home.js';
 import './drawing-point.js';
@@ -13,8 +13,11 @@ import { barCount, overviewHtml } from './overview.js';
 import { pauseButtonHtml, pauseLineHtml, signHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
+import { keepStart, prototypeHtml, storyShown } from './prototype.js';
 import { storiesHtml } from './stories.js';
-import { testsHtml } from './tests.js';
+import { drawTests } from './tests-tab.js';
+import { plansHtml } from './team-plans.js';
+import { teamHtml } from './team-tab.js';
 import './setup.js';
 import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
@@ -41,7 +44,7 @@ function renderSync() {
 }
 
 let viewHtml = '';
-const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: (d) => testsHtml(d, { ago, folds: foldsOf(d) }), board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
+const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: drawTests, board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }), plans: (d, r) => plansHtml(d, r, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
 
 /** Scrolls the row, never the page, until the whole link is in view: a redraw while you read further down leaves you there. */
 function keepInView(row, link) {
@@ -113,8 +116,9 @@ function render() {
   const signs = state.projects.map((p) => signHtml(standsOf(p.id)));
   const projectLink = (p, i) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}${signs[i]}</a>`;
   drawBar(overview + state.projects.map(projectLink).join(''), signs);
-  drawTabs(r);
+  // The button first: it makes the row of tabs narrower, and the row then scrolls to the current tab.
   drawRow('pause-slot', open ? pauseButtonHtml(open) : '');
+  drawTabs(r);
   // Only when it changed: a redraw would take the keyboard from a link or the Copy button in it.
   const line = pauseLineHtml(open);
   if (line !== pausedHtml) $('paused').innerHTML = pausedHtml = line;
@@ -125,16 +129,19 @@ function render() {
   const d = state.data;
   if (!d || d.id !== r.project) return;
   document.title = `${d.name} · Agent board`;
-  const base = { project: r.project, view: r.view };
+  // What is chosen on a screen stands in the query of the address.
+  const base = { project: r.project, view: r.view, query: r.query };
   const html = drawView(d, base);
   if (html !== viewHtml) {
     viewHtml = html;
     const design = keepDesign();
+    const start = keepStart($);
     const back = keepPlace($('view'));
     $('view').innerHTML = html;
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
     back({ moved: navigating });
     design();
+    start();
     fit.disconnect();
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
@@ -252,11 +259,36 @@ $('view').addEventListener(
     localStorage.setItem(`lanes:${project.id}`, JSON.stringify(folds));
     // The page already shows this, so the next refresh has nothing to redraw.
     const r = route();
-    viewHtml = r.overview ? overviewHtml(state.overview) : drawView(state.data, { project: r.project, view: r.view });
+    viewHtml = r.overview ? overviewHtml(state.overview) : drawView(state.data, { project: r.project, view: r.view, query: r.query });
   },
   true,
 );
 $('view').addEventListener('click', wantSpot);
+// Team: a line of "Next to the 14 days before" goes to its block, and opens it, without leaving the screen (AB-132).
+$('view').addEventListener('click', (e) => {
+  const jump = e.target.closest('[data-team-jump]');
+  if (!jump || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  const at = $(jump.dataset.teamJump);
+  const fold = at.closest('details.tm-row');
+  if (fold) fold.open = true;
+  if (at.tagName !== 'SUMMARY') at.tabIndex = -1;
+  at.focus({ preventScroll: true });
+  at.scrollIntoView();
+});
+// The tab Prototype: which stories are shown, and on a narrow screen the way to how you open it.
+$('view').addEventListener('click', (e) => {
+  const show = e.target.closest('[data-story-show]');
+  if (show) {
+    storyShown.set(route().project, show.dataset.storyShow);
+    render();
+    $(`story-show-${show.dataset.storyShow}`)?.focus();
+  }
+  if (e.target.closest('[data-pt-jump]')) {
+    $('pt-start')?.focus();
+    $('pt-start')?.scrollIntoView();
+  }
+});
 // A copied line (the commands under /team) is on Home, on Specs and under the tabs after Play.
 for (const id of ['view', 'paused']) {
   $(id).addEventListener('click', async (e) => {

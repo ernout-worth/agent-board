@@ -112,8 +112,14 @@ export function planSecurityHtml(plan, d) {
   return `<h3>Security report</h3><div class="md page">${markdown(plan.security, d.repo, { levels: true })}</div>`;
 }
 
-/** Under a plan on Home, after the security report: how many points got each outcome, and the look-back the architect wrote. Nothing when there is neither. */
+/**
+ * Under a plan on Home, after the security report. A plan that "Per plan" on Team has gets one link there (AB-336). Else: how many
+ * points got each outcome, and the look-back the architect wrote; nothing when there is neither.
+ */
 export function planLookbackHtml(plan, d) {
+  if (d.numbers?.plans?.some((p) => p.slug === plan.slug)) {
+    return `<p><a id="${esc(`home-numbers-${plan.slug}`)}" href="${esc(href({ project: d.id, view: 'plans', query: { plan: plan.slug } }))}" data-want-spot="plan-name">Numbers and look-back</a></p>`;
+  }
   const list = plan.outcomes ?? [];
   if (!list.length && plan.lookback == null) return '';
   // A look-back that exists but has nothing in it yet is still to come.
@@ -125,25 +131,3 @@ export function planLookbackHtml(plan, d) {
 }
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** "5 in 3 pull requests", also for none: the number is always in words, never only a bar or a colour. */
-const countText = ({ points, prs }) => (points ? `${points} in ${plural(prs, 'pull request')}` : 'none');
-
-/** How many findings the reviews had, and which kind comes back. No goal and no warning colour: it only shows what is. */
-export function reviewsHtml(d) {
-  const stats = d.reviewStats;
-  if (!stats?.prs.length) return '<p class="muted">No reviews yet. The numbers appear here after the first review report.</p>';
-  const shown = stats.prs.slice(0, 20);
-  const most = Math.max(1, ...shown.map((p) => p.total));
-  const prLink = (n) => {
-    const card = d.cards.find((c) => c.pr?.number === n);
-    const to = card ? href({ project: d.id, view: 'board', item: card.id }) : d.repo ? `https://github.com/${d.repo}/pull/${n}` : null;
-    return to ? `<a href="${esc(to)}"${card ? '' : ' target="_blank" rel="noopener noreferrer"'}>PR #${n}</a>` : `PR #${n}`;
-  };
-  const of = (p) => [p.review !== null && `${plural(p.review, 'finding')} in the review`, p.security !== null && `${plural(p.security, 'finding')} in the security report`].filter(Boolean).join(', ');
-  const rows = shown.map((p) => `<li>${prLink(p.pr)}<span class="bar" aria-hidden="true"><i style="width:${Math.round((p.total / most) * 100)}%"></i></span><span>${plural(p.total, 'finding')}<span class="muted"> (${esc(of(p))}${p.at ? `, ${esc(ago(p.at))}` : ''})</span></span></li>`).join('');
-  const kinds = stats.kinds.map((k) => `<tr><th scope="row">${esc(k.kind === 'none' ? 'No kind' : kindLabel(k.kind))}</th><td>${countText(k.last)}</td><td>${countText(k.before)}</td><td>${k.comesBack ? '<span class="tag">comes back</span>' : k.stayedAway ? '<span class="muted">stayed away</span>' : ''}</td></tr>`).join('');
-  return `<p class="muted">The last ${plural(Math.min(shown.length, 20), 'pull request')} with a report, the newest first. A finding counts when it is open, fixed or a question.</p>
-    <ol class="stats">${rows}</ol>
-    <table class="kinds"><caption>Findings per kind: the last ten pull requests, and the ten before</caption><thead><tr><th scope="col">Kind</th><th scope="col">Last ten</th><th scope="col">The ten before</th><th scope="col"><span class="visually-hidden">Note</span></th></tr></thead><tbody>${kinds}</tbody></table>
-    ${stats.kinds.some((k) => k.kind === 'none') ? '<p class="muted">“No kind” are findings of older reports, from before every finding got a kind.</p>' : ''}`;
-}

@@ -3,6 +3,7 @@
 //
 // Does a change ask something of a project (a new role, setting, document or folder in data/)? Then it gets a point here,
 // or a row in NEVER_ASKED. test/setup-points.test.mjs fails until it has one.
+import { fullName, inUse, parseBaselines } from '../public/baselines.js';
 import { agreementsOf } from './agreements.mjs';
 import { environmentsOf } from './releases.mjs';
 
@@ -38,7 +39,8 @@ export function saysNone(text) {
  * One entry per point. `covers` names what in the code belongs to it (roles, settings of a project, documents, names in data/<project>/).
  * `ask` is the question in plain words, `advise` when to advise yes and `arrange` how a yes is arranged, filled in by `arrangeOf`.
  * `look(facts)` gives what is really there: { there, note? }, { unknown: why }, { impossible: why }, { none } or {} when there is nothing.
- * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, conventions: text|null|{ unread }, designs: true|false|{ unread }, releases: text|null|{ unread }, githubUnread }.
+ * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, conventions: text|null|{ unread }, designs: true|false|{ unread }, releases: text|null|{ unread }, baselines: text|null|{ unread }, githubUnread }.
+ * `once`: asked as soon as it can be and has no answer, also about what is there already, and whatever else the project has.
  */
 export const POINTS = [
   {
@@ -49,7 +51,7 @@ export const POINTS = [
     advise: 'Advise yes when people sign in, pay or leave personal data.',
     arrange: '`node team.mjs role <project> security on`, then start its first job ("Starting a role" in team/roles/lead.md). Private repository only: without a repository save `yes` and do it right after `connect`.',
     moment: 'start',
-    covers: { roles: ['security'], settings: ['roles', 'rolesOff'], documents: ['docs/security.md', 'docs/security-baselines.md'], data: [] },
+    covers: { roles: ['security'], settings: ['roles', 'rolesOff'], documents: ['docs/security.md'], data: [] },
     look({ roles, hasRepo, isPrivate, securityDoc, githubUnread }) {
       if (roles.includes('security')) {
         if (securityDoc === true) return { there: true };
@@ -59,6 +61,32 @@ export const POINTS = [
       if (hasRepo && githubUnread) return { unknown: githubUnread };
       if (hasRepo && isPrivate !== true) return { impossible: 'The repository is not private.' };
       return {};
+    },
+  },
+  {
+    id: 'baselines',
+    name: 'Security baselines',
+    gives: 'The lists the security specialist holds your product against, chosen by you.',
+    ask: 'Which baselines does this project use?',
+    advise: 'Advise the lists of OWASP that fit: the Top 10 and ASVS for a web application, the list for APIs, the list for AI models. Name no other list yourself.',
+    arrange: 'They go in docs/security-baselines.md, or `None.`: see "Baselines of a project" in team/roles/lead.md.',
+    moment: 'start',
+    once: true,
+    covers: { roles: [], settings: [], documents: ['docs/security-baselines.md'], data: [] },
+    look({ roles, hasRepo, isPrivate, baselines }) {
+      if (!roles.includes('security')) return { impossible: 'The security specialist is off.' };
+      if (baselines?.unread) return { unknown: baselines.unread };
+      // The choice goes into the repository, so never ask for it once that is not private.
+      if (hasRepo && isPrivate !== true) return { impossible: 'The repository is not private.' };
+      if (baselines === null) return {};
+      const model = parseBaselines(baselines);
+      const used = inUse(model);
+      if (!used.length) {
+        if (model.lists.length) return { none: true, note: 'No baseline in docs/security-baselines.md is in use.' };
+        return model.state === 'none' ? { none: true, note: 'docs/security-baselines.md says that this project uses none.' } : {};
+      }
+      const waiting = used.filter((l) => l.state === 'not yet').length;
+      return { there: true, note: `In use: ${used.map(fullName).join('; ')}.${waiting ? ` Not compared yet: ${waiting}.` : ''}` };
     },
   },
   {
@@ -139,7 +167,15 @@ export const POINTS = [
     covers: { roles: [], settings: ['addresses'], documents: ['docs/releases.md'], data: [] },
     look({ releases }) {
       if (releases?.unread) return { unknown: releases.unread };
-      if (environmentsOf(releases).length) return { there: true };
+      const environments = environmentsOf(releases);
+      const unsaid = environments.filter((env) => !env.kind).map((env) => env.name);
+      // Where things are tried out, a project can report how each release went (AB-312).
+      const silent = environments.filter((env) => (env.kind === 'test' || env.kind === 'sandbox') && !env.reports).map((env) => env.name);
+      const note = [
+        unsaid.length && `What kind is not said for: ${unsaid.join(', ')}. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.`,
+        silent.length && `How a release went is not reported for: ${silent.join(', ')}. Once the project makes a deployment on GitHub for each release, add “- reports: deployments” under each.`,
+      ].filter(Boolean).join(' ');
+      if (environments.length) return { there: true, ...(note && { note }) };
       return saysNone(releases) ? { none: true } : {};
     },
   },
@@ -160,8 +196,11 @@ export const NEVER_ASKED = {
     code: 'given by the board',
     dir: 'chosen when the project is added',
     id: 'given by the board',
+    keys: 'read from the issue titles by post-test-ticket',
+    mayMention: 'added by you when the check on a ticket refuses a word',
     name: 'given when the project starts',
     repo: 'made when the project starts',
+    writers: 'added by the lead on your yes, when someone else works along',
   },
   documents: {
     'docs/adr': 'written when a decision is taken',
@@ -172,17 +211,21 @@ export const NEVER_ASKED = {
   data: {
     answers: 'made by your clicks',
     'auto-merge': 'made by your clicks',
+    'changes.json': 'the board notes it itself',
     'merged-seen': 'the lead notes it',
     'auto-fix-stuck.json': 'the board notes it itself',
     github: 'the board keeps its last reading there',
     'play-taken.json': 'the lead notes it',
+    'refused-reports.json': 'the board notes it itself',
     'waiting-for-play': 'made by the work',
+    'test-points': 'made by your clicks',
     'test-runs': 'made by the work',
     'own-tickets': 'made by the work',
     briefs: 'made by the work',
     'choice-answers': 'made by your clicks',
     choices: 'made by the work',
     'feedback-order.json': 'made by your clicks',
+    'merge-order.json': 'made by the work',
     fixes: 'made by the work',
     handoffs: 'made by the work',
     ideas: 'made by your clicks',
@@ -214,7 +257,7 @@ export function standing({ point, real, answer = null, broken = null, reached })
   if (real.unknown) return { state: 'unknown', note: real.unknown };
   if (real.there) return { state: 'there', ...(real.note ? { note: real.note } : {}) };
   if (real.impossible) return { state: 'impossible', note: real.impossible };
-  if (real.none) return { state: 'not-needed', none: true };
+  if (real.none) return { state: 'not-needed', none: true, ...(real.note ? { note: real.note } : {}) };
   if (broken) return { state: 'unknown', note: broken };
   if (answer === 'yes') return { state: 'agreed' };
   if (answer === 'later') return { state: 'later' };
@@ -239,15 +282,21 @@ export const ASK_AT_MOST = 5;
  * without an answer whose moment has come. A project with tickets only when it got the questions at its start (an answer given at the
  * moment `start`, also when that point was answered again later), and then only the points of `finished`. In both, a point on "later" comes back at each moment later than the one it
  * was answered at. Any other project: nothing.
+ *
+ * A point with `once` goes by its own rule: it is asked in every project while it has no answer, also when it is there, and the question
+ * then says what it found. An answer that can't be read (`broken`) is not "no answer". With tickets, "later" stays on Home.
  */
-export function toAsk({ points, answers = {}, reached, hasTickets }) {
+export function toAsk({ points, answers = {}, broken = {}, reached, hasTickets }) {
   const at = MOMENTS.indexOf(reached);
-  if (hasTickets && !Object.values(answers).some((a) => a.moment === 'start' || a.start)) return [];
+  const begun = !hasTickets || Object.values(answers).some((a) => a.moment === 'start' || a.start);
+  const firstTime = (p) => p.once && !answers[p.id] && !broken[p.id];
   return points.filter((p) => {
     if (MOMENTS.indexOf(p.moment) > at) return false;
+    if (firstTime(p)) return ['not-set-up', 'there', 'not-needed'].includes(p.state);
+    if (!begun || (p.once && hasTickets)) return false;
     if (p.state === 'later') return at > MOMENTS.indexOf(answers[p.id]?.moment);
     return p.state === 'not-set-up' && (!hasTickets || p.moment === 'finished');
-  }).slice(0, ASK_AT_MOST);
+  }).slice(0, ASK_AT_MOST).map((p) => (firstTime(p) && p.note ? { ...p, ask: `${p.ask} ${p.note} Is that right?` } : p));
 }
 
 /** Every point with where it stands, and the count. `answers` and `broken` are by point id. */

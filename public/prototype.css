@@ -1,0 +1,7 @@
+/* The tab Prototype: that the prototype changed since its stories, or why the board can't know (AB-117). Grey on
+   purpose: a yellow block on the board is something that waits for you. */
+.pt-note, .pt-cant { background: var(--paper); border-radius: 12px; box-shadow: inset 5px 0 0 var(--edge); padding: .85rem 1.1rem .9rem 1.3rem; display: grid; gap: .3rem; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.pt-note h2 { font-size: 1.15rem; line-height: 1.3; }
+.pt-note details > summary { color: var(--link); cursor: pointer; }
+.pt-note ul { padding-left: 1.15rem; }
+.pt-note li, .pt-note code { overflow-wrap: anywhere; }

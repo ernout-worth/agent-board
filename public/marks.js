@@ -11,12 +11,26 @@ const MARKS = {
   partly: { cls: 'partly', sign: '◐' }, // Some of it holds.
   later: { cls: 'later' }, // Not started, waits on something else, or not known.
   turn: { cls: 'turn' }, // Someone of the team has the turn.
+  elsewhere: { cls: 'elsewhere', sign: '↗' }, // Someone else has it in place, and the board did not see it itself. Never green.
+  apart: { cls: 'apart', sign: '–' }, // Does not apply: no part of the count of what is right or missing.
 };
 
 export function markHtml(kind, text) {
   if (!Object.hasOwn(MARKS, kind)) throw new Error(`No mark of the kind "${kind}"`);
   const { cls, sign } = MARKS[kind];
   return `<span class="tag ${cls}">${sign ? `<span aria-hidden="true">${sign}</span> ` : ''}${esc(text)}</span>`;
+}
+
+// The calendar day of a time on this computer, so "1 day ago" means yesterday.
+const dayOf = (time) => {
+  const at = new Date(time);
+  return Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
+};
+/** "New 6 days ago" or "Changed today" (AB-154): `changed` is { kind: 'new' | 'changed', at }. */
+export function changedHtml(changed, now = Date.now()) {
+  const days = Math.max(0, Math.round((dayOf(now) - dayOf(changed.at)) / 86_400_000));
+  const when = days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
+  return `<p class="rule-changed">${markHtml('later', `${changed.kind === 'new' ? 'New' : 'Changed'} ${when}`)}</p>`;
 }
 
 /** The part of the product is not a status: a neutral tag with an outline, without a status colour. */

@@ -7,22 +7,22 @@
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
-// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
+// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), the older versions of docs/security-baselines.md (src/baseline-history.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
 // switches as off when their file was changed outside the board.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
+import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs, mergeRecord } from './src/actions.mjs';
 import { buildBoard, rememberChecks } from './src/board.mjs';
-import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
+import { buildFeedback, cleanReason, feedbackBlocks, isFeedback } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
@@ -33,21 +33,39 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { reviewStats } from './src/review-stats.mjs';
-import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
+import { compareAll } from './src/compare.mjs';
+import { planNumbers, planTickets } from './src/plan-numbers.mjs';
+import { conflictPeriods, prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
+import { readCounted } from './src/tokens.mjs';
+import { readRounds } from './src/rounds.mjs';
+import { overviewOf, usable } from './src/overview.mjs';
+import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
+import { portsOf, prototypeView, readPrototype } from './src/prototype.mjs';
+import { createLooker } from './src/prototype-running.mjs';
+import { comparedAtMost } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
+import { withReports } from './src/release-reports.mjs';
+import { baselineHistory, historyFile } from './src/baseline-history.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
+import { split, writersOf } from './src/writers.mjs';
 import { privateOnly } from './src/private-only.mjs';
-import { createRecorder } from './src/recorder.mjs';
+import { createRecorder, readTurns } from './src/recorder.mjs';
+import { bugsFound } from './src/bugs.mjs';
+import { noteChanges } from './src/changes.mjs';
+import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge } from './src/project.mjs';
+import { createReleaseSwitches, environmentsRead, withSwitches } from './src/release-switches.mjs';
+import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readRemembered, readSettings } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
-import { testShot, testsOfPage } from './src/test-reports.mjs';
+import { saveNext } from './src/store.mjs';
+import { askRecord, dropRecord, markPoints, pickRecords, readTestPoints, testPoints, withPoints } from './src/test-points.mjs';
+import { readTests, testShot, testsOfPage } from './src/test-reports.mjs';
+import { compareStore, joinTested } from './src/tested.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects, setRole, turnRole } from './src/setup.mjs';
 import { removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { POINTS } from './src/setup-points.mjs';
@@ -63,10 +81,15 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 // Read at the start: the mark of the code this server runs, which travels with what the page asks for.
 const versionHeaders = await boardVersion(here);
 
+if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of the switches in ${recordDir()}, from ${RECORD_ENV}.`);
 // Read at the start and kept here after that.
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+// "Release by itself" per environment (AB-313).
+const releaseSwitches = createReleaseSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
+if (demo) for (const environment of demo.releasesByItself) await releaseSwitches.set(demo.project.id, { environment, on: true }, environmentsRead(demo.github().releases));
+const compared = comparedAtMost(config.refreshSeconds);
 // The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
 for (const { id } of demo ? projects : []) {
   if (demo.paused.includes(id)) await pauses.set(id, true);
@@ -78,7 +101,7 @@ const everSensitive = createSensitive({ root: here, demo: Boolean(demo) });
 const setProjects = async (next) => {
   const gone = projects.filter((p) => !next.some((n) => n.id === p.id));
   projects = next;
-  await Promise.all(gone.map((p) => switches.leave(p.id)));
+  await Promise.all(gone.flatMap((p) => [switches.leave(p.id), releaseSwitches.leave(p.id)]));
 };
 
 // project id -> { data, readAt, error, pending, and for clicks: `seq` counts what happened, `done` is the `seq` the last
@@ -88,6 +111,10 @@ const github = new Map();
 // A shorter time is only for the tests.
 const CLICK_WAIT_MS = Number(process.env.AGENT_BOARD_CLICK_WAIT_MS) || 10_000;
 const memory = createMemory({ root: here });
+// Which tested commit is in which build, asked beside the page (AB-165).
+const compares = compareStore(readCompare);
+// What changed per baseline since it was compared before (AB-308). The demo invents it.
+const history = demo ? null : baselineHistory({ fileOf: (id) => historyFile(here, id), readVersions: readBaselineVersions, readTexts: readBaselineTexts });
 // What is read of the sessions is kept, so that after a restart the first page does not wait for all of them (AB-282).
 if (!demo) keepSessions(here, () => projects.map((p) => dirOf(p, here)));
 const LIMIT = 'GitHub’s limit is used up';
@@ -212,7 +239,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -234,17 +261,30 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
+  // Asked beside the page, and never on a reading from before this start: that may say private of a repository that is public now.
+  const trends = history && baselines && !gh.old ? await history.look(project, { isPrivate, security: roleOn(project, 'security'), file: baselines, refresh: force }) : null;
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
+  // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
+  const changes = demo ? { marks: demo.changes(project.id) } : project.repo ? await noteChanges(here, project.id, { fresh: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.docsUnread && !mapUnread), readAt: gh.readAt, docs, map: map?.text, commit: gh.data?.docsCommit }) : { marks: null };
+  if (changes.notice) notices.push(changes.notice);
+  const marks = changes.marks;
   // Which tickets were ever sensitive or large: the cards are built with it, so the word, the column, the security review and
   // auto-merge agree. A list from before is only taken over once GitHub has been read, and a kept
   // reading (AB-249) adds nothing: what it says may no longer be so.
   const remembered = await everSensitive(project.id, gh.data && !gh.old ? saidByTickets(issues) : null);
+  // Whose work each one is (src/writers.mjs): what is not the user's goes into no number, list or record below.
+  const writers = writersOf(project, { viewer: gh.data?.viewer, isPrivate });
+  const yours = split(issues, prs, writers);
+  // What Input holds: a report of the app counts there whoever wrote it, also in the number of bugs on Team.
+  const onInput = issues.filter((i) => isFeedback(i) || yours.issues.includes(i));
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
-    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
-    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
+    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, writers, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
+    : await buildWithReports({ project, root: here, gh: { issues, prs, isPrivate, viewer: gh.data?.viewer, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
+  demo?.prove(board.cards);
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
+  if (board.writersProblem) notices.push(board.writersProblem);
   const blocked = !demo && problems.length > 0;
   // The same function as for `status` (D283). What only the server and the demo know goes along.
   const { fixing, circles, merging, briefs } = await applyRules({
@@ -256,12 +296,23 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Before any click or request of this round can write over a request that was sent (D95).
   if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
   for (const [number, what] of fixing.send) send.set(number, what);
+  // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
+  // counts, with the time it was made.
+  const found = project.prototype ? (demo ? demo.prototype(project.id) : await readPrototype(here, project)) : null;
+  // Whether it changed since its stories, from Git on this computer (AB-117). The demo brings its own and starts no Git.
+  if (!demo && found?.read?.stories) found.compared = await compared(project, found.read.stories.commit);
+  const prototype = found ? prototypeView(found, {
+    issues: yours.issues,
+    stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
+    unread: Boolean(project.repo && !gh.data),
+    asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
+  }) : null;
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   notices.push(...circles.map((circle) => circle.notice));
   notices.push(...merging.notices);
   // Only a reading of GitHub that went well is written down.
-  if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
+  if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues: yours.issues, prs: yours.prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
   const { setup: setUp, notice: setupNotice } = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
   if (setupNotice) notices.push(setupNotice);
@@ -274,8 +325,50 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
+  // "The last 14 days" on Team (AB-127). Counted on every reading, so also after midnight. Without any reading of GitHub
+  // nothing is known; an older one counts, with the time it was made.
+  const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] }
+    : await readRounds(here, project.id, local, new Set([...prsForTokens(board.cards), ...planTickets(board.cards, briefs, local.plans).prs])).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
+  notices.push(...rounds.notices);
+  const unreadableReports = [...Object.keys(local.unreadReports ?? {}), ...(local.unreadableSecurity ?? [])];
+  const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports });
+  // What the numbers of each plan (AB-134) are counted from, once the tokens and the times are read.
+  let ofPlans = null;
+  // Where the tokens went (AB-129). Without any reading of GitHub nobody knows the tickets, so it goes along with the numbers.
+  if (numbers) {
+    const tokens = demo ? demo.tokens(project.id) : { sessions: local.teamSessions, found: local.found, unread: Boolean(local.unreadAt), counted: await readCounted(here, project.id).catch((e) => void notices.push(`The board can’t read the tokens it counted: ${e.message}`)) };
+    numbers.tokens = tokenNumbers({ ...tokens, cards: board.cards, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, code: project.code });
+    // What work waits on (AB-130), with the times the recorder wrote down.
+    const { finished, open } = ticketsForWaiting(board.cards);
+    const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...new Set([...[...finished, ...open].map((t) => t.id), ...planTickets(board.cards, briefs, local.plans).ids])]);
+    numbers.waiting = waitingPeriods({ cards: board.cards, ...times, counted: tokens.counted });
+    // And which of the finished tickets had a merge conflict (AB-128).
+    numbers.conflicts = conflictPeriods({ cards: board.cards, ...times, prs: yours.prs });
+    ofPlans = { tokens, times };
+  }
+  const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
+  // Who works on what (AB-123). Every "at work" on the page counts by this.
+  const team = teamOfPage({ project, local: demo ? { ...local, ...demo.teamOf(project.id, shownPause) } : local, cards: board.cards, designs });
+  // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
+  // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
+  // The same when only the releases document could not be read.
+  const builds = releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses);
+  // How far a release is, where the project reports it (AB-312).
+  const reported = withReports(builds, gh.data?.releaseReports, { cards: board.cards, epics: board.epics, prs, unread: gh.stale ?? gh.error });
+  // Whether an environment releases by itself (AB-313). Only a document that was just read says who may.
+  const byItself = await releaseSwitches.look(project.id, project.repo && !releasesUnread && justRead(gh) ? environmentsRead(builds) : null);
+  // And what of it was tested, through the commit (AB-165).
+  const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
+  // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
+  if (numbers) numbers.bugs = bugsFound({ issues: onInput, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
+  if (numbers) numbers.plans = planNumbers({ ...ofPlans, cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, prs: yours.prs, tests: tested.tests.reports, testsUnread: Boolean(tested.tests.unread), saved: local.testPoints, code: project.code });
+  // What is clearly better or worse than before (AB-132), from the numbers the rows show.
+  if (numbers) numbers.compare = compareAll(numbers);
+  // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
+  const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
+  notices.push(...fromTests.problems);
   // The page gets each brief with its epic; what was found is for `status`.
-  const { forgotten: _, ...shown } = board;
+  const { forgotten: _, closed: __, accounts: ___, writersProblem: ____, onInput: _____, ...shown } = board;
   return {
     id: project.id,
     name: project.name,
@@ -287,29 +380,31 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // The lead can add a project or connect a repository too, so the page hears about it here.
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
-    docs,
-    baselines,
+    prototype: project.prototype ?? null,
+    prototypeView: prototype,
+    docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
+    ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
+    baselines: trends ? { ...baselines, trends } : baselines,
     setup: setUp,
-    tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }),
-    // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
-    // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
-    // The same when only the releases document could not be read.
-    releases: releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses),
-    feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
+    tests: markPoints(tested.tests, fromTests),
+    releases: withSwitches(tested.releases, byItself, { demo: Boolean(demo) }),
+    feedback: withPoints(buildFeedback({ issues: onInput, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
     briefs: briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
-    reviewStats: reviewStats(local),
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
-    requests: requestsOnPage(local.requests, prs, project.repo, board.cards),
+    requests: requestsOnPage(local.requests, yours.prs, project.repo, board.cards),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
     auto,
-    pause: shownPause,
-    atWork: demo ? demo.atWork(project.id, shownPause) : atWorkOf(local),
+    pause: pauseWithAgents(shownPause, team),
+    team,
+    atWork: atWorkOf(team),
+    numbers,
+    ...(numbersAsOf && { asOf: numbersAsOf }),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
@@ -479,6 +574,26 @@ async function endCutOff(project) {
   }
 }
 
+/** What goes into the file of a try, for a later look back (AB-258). The demo has no memory of its own to add. */
+async function recordOf(project, card, cards, position) {
+  const memory = demo ? {} : (await readRemembered(here, project.id, null)).tickets;
+  return mergeRecord(card, { cards, position, specialist: card.autoMerge.specialist, memory });
+}
+
+/** Whether this is a reading from GitHub that went well, and not one kept from before. */
+const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.releasesUnread);
+
+/** One click on "Release by itself". It goes by the document as the board has it: nothing is asked of GitHub. */
+function setReleaseSwitch(project, body) {
+  const gh = demo ? { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github() } : github.get(project.id);
+  return releaseSwitches.set(project.id, body, justRead(gh) ? environmentsRead(gh.data.releases) : null);
+}
+
+/** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */
+function setSwitch(id, which, { on, position }) {
+  return which === 'merge' && position !== undefined ? switches.setPosition(id, position) : switches.set(id, which, on);
+}
+
 /**
  * Merges one pull request without a click, in its line. Everything is read again: it and its tickets from GitHub, the rest from
  * this computer. Then, in one go that a click on Pause or on the switch comes before or after: write down the attempt, and merge.
@@ -503,14 +618,15 @@ async function mergeByItself(project, { number, tickets }) {
   // `stale`: the rest of the project could not be read lately.
   if ((!demo && (asked.stale || data.problems.length)) || !card || card.column !== 'review' || !mayMerge(card)) return false;
   const { pr } = card;
-  const merge = { pr: number, headSha: pr.headSha, ticket: card.key ?? null, at: new Date().toISOString(), result: 'merging' };
+  const { position } = card.autoMerge;
+  const merge = { pr: number, headSha: pr.headSha, ticket: card.key ?? null, at: new Date().toISOString(), result: 'merging', ...(await recordOf(project, card, data.cards, position)) };
   let refused = null;
   const tried = await pauses.whilePlaying(project.id, () => switches.whileOn(project.id, 'merge', async () => {
     if (demo) return demo.mergeByItself(merge);
     if (!(await createMerge(here, project.id, merge))) return false;
     await mergePr(project, { number, headSha: pr.headSha, ...squashMessage(pr, messages) }).catch((e) => (refused = e));
     return true;
-  }));
+  }, position));
   if (!tried.value?.value) return false;
   if (demo) return true;
   try {
@@ -528,6 +644,12 @@ async function mergeByItself(project, { number, tickets }) {
     console.error(`The board could not ask what came of merging PR #${number} of ${project.id}:`, e.message);
   }
   return true;
+}
+
+/** What may merge by itself, in the one sequence of the pull requests (AB-278). */
+function inSequence(ready, cards) {
+  const placeOf = new Map(cards.filter((c) => c.pr).map((c) => [c.pr.number, c.place]));
+  return [...ready].sort(([a], [b]) => placeOf.get(a) - placeOf.get(b));
 }
 
 let autoRunning = false;
@@ -550,7 +672,7 @@ async function autoRound() {
         for (const number of send.keys()) await inLine(`${project.id}/${number}`, () => sendBack(project, number)).catch((e) => console.error(`The board could not send PR #${number} of ${project.id} back:`, e.message));
         const ready = new Map(); // a pull request can stand on more than one card
         for (const card of data.cards) if (card.column === 'review' && mayMerge(card)) ready.set(card.pr.number, [...(ready.get(card.pr.number) ?? []), ...(card.number == null ? [] : [card.number])]);
-        for (const [number, tickets] of [...ready].sort(([a], [b]) => a - b)) {
+        for (const [number, tickets] of inSequence(ready, data.cards)) {
           const tried = await inLine(`${project.id}/${number}`, () => mergeByItself(project, { number, tickets })).catch((e) => console.error(`The board could not merge PR #${number} of ${project.id} by itself:`, e.message));
           if (tried) break;
         }
@@ -650,6 +772,61 @@ async function act(project, number, action, body) {
   }
   if (!demo) await showWritten(project, (repo, account) => readPull(repo, account, number));
   return { message: 'Merged.' };
+}
+
+const dropping = new Set();
+
+/**
+ * One click that saves something about points from a test. `save` gets the reports and the saved points as they are now,
+ * and `keep`, which writes one file. A project is busy with one such click at a time: two could both pass the checks.
+ */
+async function onPoints(project, save) {
+  const invented = demo && (project.id === demo.project.id ? demo : demo.other(project.id));
+  const dir = join(here, 'data', project.id, 'test-points');
+  if (dropping.has(project.id)) throw new Refused('Your other point is still being saved. Try again in a moment.');
+  dropping.add(project.id);
+  try {
+    const tests = invented ? (project.id === demo.project.id ? demo.tests() : invented.local().tests) : await readTests(join(here, 'data', project.id, 'tests'));
+    const saved = invented ? demo.testPoints(project.id) : (await readTestPoints(dir)).saved;
+    const keep = async (record) => {
+      if (invented) return demo.savePoint(project.id, record);
+      await mkdir(dir, { recursive: true });
+      await saveNext(dir, 1, record);
+    };
+    // What the demo says after what it did: it saves nothing.
+    const kept = invented ? ' The demo keeps nothing: after a restart it is back.' : null;
+    return await save({ reports: testsOfPage({ project, tests }).reports, saved, keep, kept });
+  } finally {
+    dropping.delete(project.id);
+  }
+}
+
+/** The checks of src/test-points.mjs, as a refusal of the click. */
+const checked = (make) => {
+  try {
+    return make();
+  } catch (e) {
+    throw new Refused(e.message);
+  }
+};
+
+/** "Drop" or "Make ticket" on a point from a test: saved on this computer, nothing is asked of or sent to GitHub. The point is checked on the reports as they are now. */
+async function savePoint(project, report, body, action) {
+  if (action === 'ticket' && !project.repo) throw new Refused('This project has no repository on GitHub.');
+  return onPoints(project, async ({ reports, saved, keep, kept }) => {
+    await keep(checked(() => (action === 'ticket' ? askRecord : dropRecord)({ reports, saved, report, title: body.title, reason: body.reason })));
+    const [done, more] = action === 'ticket' ? ['The lead is writing the ticket.', ''] : ['Dropped.', ' Tests says so.'];
+    return { message: `${done}${kept ?? more}` };
+  });
+}
+
+/** "Send to Input" on Tests: the ticked points of the latest report, one file for each, saved on this computer only. */
+async function pickPoints(project, report, body) {
+  return onPoints(project, async ({ reports, saved, keep, kept }) => {
+    const records = checked(() => pickRecords({ reports, saved, report, titles: body.titles }));
+    for (const record of records) await keep(record);
+    return { message: `Sent to Input: ${records.length} point${records.length === 1 ? '' : 's'}.${kept ?? ''}` };
+  });
 }
 
 const deciding = new Set();
@@ -1025,16 +1202,23 @@ const server = createServer(async (req, res) => {
       const sw = /^\/api\/projects\/([\w-]+)\/auto-(fix|merge)$/.exec(path);
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
+      const rs = /^\/api\/projects\/([\w-]+)\/release-switch$/.exec(path);
+      const releaser = rs && projects.find((p) => p.id === rs[1]);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
+      const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
+      const dropper = tp && projects.find((p) => p.id === tp[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper && !arranger) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
-        if (switcher) return send(res, 200, { message: await switches.set(switcher.id, sw[2], (await readBody(req)).on) });
+        if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
+        if (releaser) return send(res, 200, { message: await setReleaseSwitch(releaser, await readBody(req)) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
+        if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
+        if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
@@ -1063,7 +1247,8 @@ const server = createServer(async (req, res) => {
     const api = /^\/api\/projects\/([\w-]+)$/.exec(path);
     if (api) {
       const project = projects.find((p) => p.id === api[1]);
-      return project ? send(res, 200, await projectData(project, url.searchParams.has('refresh')), await versionHeaders()) : send(res, 404, 'Unknown project');
+      // Only here, where its own page reads a project: whether something runs on the port of its prototype (AB-121).
+      return project ? send(res, 200, await withRunning(await projectData(project, url.searchParams.has('refresh'))), await versionHeaders()) : send(res, 404, 'Unknown project');
     }
     const file = /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/([^/]+)$/.exec(path);
     if (file) {
@@ -1108,6 +1293,9 @@ const server = createServer(async (req, res) => {
   }
 });
 
+// Never the board's own port, also when it runs on another one than the settings say.
+const withRunning = createLooker({ ownPorts: () => [server.address().port, ...portsOf(config.port)] });
+
 server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. The board may already be running: http://localhost:${port}` : e);
   process.exit(1);
@@ -1115,8 +1303,11 @@ server.on('error', (e) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`);
   // Only a board that has its port: a second one that could not start writes nothing.
+  switches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
+  releaseSwitches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
+  for (const p of projects) releaseSwitches.look(p.id).catch((e) => console.error(e));
   recorder?.start();
   // Also without an open page.
   const every = config.refreshSeconds * 1000;

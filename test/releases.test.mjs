@@ -4,6 +4,7 @@ import { compareArgs, compareReader, readQueryArgs } from '../src/github.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets } from '../src/releases.mjs';
 import { latestHtml, releasesHtml, rowHtml } from '../public/releases.js';
+import { autoMergeBlocks } from '../src/actions.mjs';
 import { state, viewsOf } from '../public/shared.js';
 import { demoProject } from './demo.mjs';
 
@@ -12,11 +13,54 @@ const doc = (envs) => `# Releases\n\n## Environments\n${envs}\n\n## When we roll
 test('the environments are the list under ## Environments: a name with or without backticks, with or without path:', () => {
   const text = doc('- `speeltuin`: where we try things\n  - path: `omgevingen/speeltuin/`\n- proefdraai: the rehearsal\n  - path: omgevingen/proefdraai\n- `kaal`: no path here\n- `leeg`:\n  - path: ``');
   assert.deepEqual(environmentsOf(text), [
-    { name: 'speeltuin', what: 'where we try things', path: 'omgevingen/speeltuin/' },
-    { name: 'proefdraai', what: 'the rehearsal', path: 'omgevingen/proefdraai' },
-    { name: 'kaal', what: 'no path here', path: null },
-    { name: 'leeg', what: '', path: null },
+    { name: 'speeltuin', what: 'where we try things', path: 'omgevingen/speeltuin/', kind: null },
+    { name: 'proefdraai', what: 'the rehearsal', path: 'omgevingen/proefdraai', kind: null },
+    { name: 'kaal', what: 'no path here', path: null, kind: null },
+    { name: 'leeg', what: '', path: null, kind: null },
   ]);
+});
+
+const kinds = (envs) => environmentsOf(doc(envs)).map((e) => e.kind);
+const under = (...lines) => `- \`a\`: x\n${lines.map((l) => `  ${l}`).join('\n')}`;
+
+test('the line kind says production, test or sandbox, also with capitals and in backticks, before or after the path', () => {
+  assert.deepEqual(['production', 'test', 'sandbox'].map((word) => kinds(under(`- kind: ${word}`))[0]), ['production', 'test', 'sandbox']);
+  for (const line of ['- Kind: Production', '- kind: `production`', '- `kind: PRODUCTION`', '* KIND : production ']) assert.deepEqual(kinds(under(line)), ['production'], line);
+  const after = under('- path: `p`', '- kind: test');
+  const before = under('- kind: test', '- path: `p`');
+  for (const envs of [after, before]) assert.deepEqual(environmentsOf(doc(envs)), [{ name: 'a', what: 'x', path: 'p', kind: 'test' }]);
+  // More than one may be production, and the same line twice says the same.
+  assert.deepEqual(kinds(`${under('- kind: production', '- kind: Production')}\n- b: y\n  - kind: production`), ['production', 'production']);
+});
+
+test('another word, an empty line or two lines that differ give no kind', () => {
+  for (const lines of [['- kind: live'], ['- kind: production (the shop)'], ['- kind:'], ['- kind: ``'], ['- kind: production', '- kind: test'], ['- kind: test', '- kind: live'], ['- kind:', '- kind: sandbox']]) {
+    assert.deepEqual(kinds(under(...lines)), [null], lines.join(' / '));
+  }
+});
+
+test('a kind in a piece of code, under another heading or under another item is not read', () => {
+  assert.deepEqual(kinds(under('```', '- kind: production', '```')), [null]);
+  assert.deepEqual(kinds(`${under()}\n\n## Who rolls out\n  - kind: production`), [null]);
+  assert.deepEqual(kinds(`${under()}\n- not an environment: \`x\`: y\n  - kind: production`)[0], null);
+});
+
+test('a kind that is commented out is not read, and one after a closed comment is', () => {
+  assert.deepEqual(kinds(under('<!--', 'was:', '- kind: sandbox', '-->')), [null]);
+  assert.deepEqual(kinds(under('<!-- old:', '- kind: test', '-->', '- kind: production')), ['production']);
+  assert.deepEqual(kinds(under('<!-- a note -->', '- kind: test')), ['test']);
+});
+
+test('without the line the kind is null, also for an environment that is called production', () => {
+  assert.deepEqual(environmentsOf(doc('- `production`: the live shop\n  - path: `p`')), [{ name: 'production', what: 'the live shop', path: 'p', kind: null }]);
+});
+
+test('the kind of an environment changes nothing in what the board merges by itself: every path holds it back', () => {
+  for (const word of ['production', 'test', 'sandbox', 'other']) {
+    const environments = environmentsOf(doc(under('- path: `deploy`', `- kind: ${word}`)));
+    const held = (file) => autoMergeBlocks({ pr: { number: 1, state: 'OPEN', files: [file], checks: [] } }, { environments }).some((b) => b.id === 'environment');
+    assert.deepEqual([held('deploy/x.yaml'), held('src/x.mjs')], [true, false], word);
+  }
 });
 
 test('None., no list, no such heading, or a heading followed by another heading give no environment', () => {
@@ -91,9 +135,9 @@ test('without docs/releases.md there is no document and no tab', () => {
   const found = releasesDocOf({ defaultBranchRef: { name: 'main' }, releases: blob(doc('None.')) }, 'o/r');
   assert.equal(found.url, 'https://github.com/o/r/blob/main/docs/releases.md');
   state.data = { id: 'p', docs: [], releases: null };
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team', 'plans']);
   state.data = { id: 'p', docs: [{ id: 'security', name: 'Security' }], releases: { doc: {}, environments: [] } };
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'board', 'stories', 'releases']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'board', 'stories', 'releases', 'team', 'plans']);
 });
 
 const ui = { ago: () => 'just now' };
@@ -313,8 +357,9 @@ test('the demo: a build with more than a hundred pull requests reads in one scre
   const gh = demo.github();
   const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, sessions: [], reports: {}, security: {}, briefs: [], fixes: {}, reviewAnswers: {}, external: {} });
   const rel = withTickets(gh.releases, { cards: board.cards, epics: board.epics, prs: gh.prs });
-  assert.deepEqual(rel.environments.map((e) => e.name), ['speeltuin', 'proefdraai']);
-  const [speeltuin, proefdraai] = rel.environments;
+  assert.deepEqual(rel.environments.map((e) => [e.name, e.kind]), [['speeltuin', 'sandbox'], ['proefdraai', 'test'], ['winkel', 'production']]);
+  const [speeltuin, proefdraai, winkel] = rel.environments;
+  assert.equal(winkel.rows[0].kind, 'build');
   const big = speeltuin.rows.find((r) => r.kind === 'build' && r.prs.length === 2);
   assert.ok(big.counts.prs > 100);
   assert.ok(big.counts.tickets > 40 && big.counts.lines > 20 && big.noTicket.length > 3 && big.counts.commits > 3);
@@ -396,4 +441,18 @@ test('Home line in the demo: the shop has one, a project with no environment has
   const rel = withTickets(gh.releases, { cards: board.cards, epics: board.epics, prs: gh.prs });
   assert.match(text(line(rel)), /^Latest build on speeltuin: merged ago\(.+\), 4\d tickets?$/);
   assert.equal(line(withTickets(demo.quiet.github().releases, { cards: [], epics: [], prs: [] })), '');
+});
+
+test('the lines "reports" and "takes": capitals, backticks, before and after the path, twice and in a piece of code (AB-312)', () => {
+  const of = (...lines) => {
+    const [env] = environmentsOf(doc(`- \`a\`: x\n${lines.map((l) => `  ${l}`).join('\n')}`));
+    return [env.reports, env.takes, env.takesNamed];
+  };
+  assert.deepEqual(of('- reports: deployments', '- takes: 45 minutes', '- path: `p`'), [true, 45, true]);
+  assert.deepEqual(of('- path: `p`', '- `Reports`: `Deployments`', '- `TAKES`: `5 Minutes`'), [true, 5, true]);
+  assert.deepEqual(of('- reports: deployments', '- reports: deployments'), [true, 30, false]);
+  assert.deepEqual(of('- takes: 10 minutes', '- takes: 20 minutes'), [false, 30, false]);
+  for (const value of ['0 minutes', '721 minutes', 'half an hour', '']) assert.deepEqual(of(`- takes: ${value}`), [false, 30, false], value);
+  // Without a line that counts, the environment is as it was: in code, commented out, or none at all.
+  for (const lines of [['- path: p'], ['```', '- reports: deployments', '```'], ['<!--', '- reports: deployments', '-->']]) assert.deepEqual(of(...lines), [undefined, undefined, undefined], lines.join(' '));
 });

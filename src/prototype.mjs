@@ -4,9 +4,12 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseMap } from '../public/map.js';
+import { isEpic, ownText, splitTitle } from './board.mjs';
+import { isLoneFeedback } from './feedback.mjs';
 import { readMap, readRepo } from './github.mjs';
 import { mapFile, mapOf } from './project.mjs';
-import { lastCommitOf, lookInGit } from './prototype-git.mjs';
+import { isLoneIdea } from './ideas.mjs';
+import { lastCommitOf, lookInGit, touchedBy } from './prototype-git.mjs';
 
 export const storiesDir = (root, id) => join(root, 'data', id, 'prototype', 'stories');
 const VERSION = /^([1-9]\d*)\.json$/;
@@ -22,6 +25,9 @@ const numberOf = (id) => Number(id.slice(1));
 
 /** The ports no prototype can have: the board's and the demo's, which is one higher. */
 export const portsOf = (boardPort = 4317) => [Number(boardPort), Number(boardPort) + 1];
+
+/** Whether a prototype can run on `port`: a whole number from 1024 to 65535 that is none of `ports`, the board's. */
+export const isPrototypePort = (port, ports) => Number.isInteger(port) && port >= 1024 && port <= 65535 && !ports.includes(port);
 
 /** Why this is not a path from the root of the repository, or null. `folders` also allows a folder, ending in "/". */
 function pathProblem(path, folders) {
@@ -88,7 +94,7 @@ function readForm(data, { name, ports }) {
       else if (HIDDEN.test(c)) wrong(at, '"command" must be one line without hidden characters');
       else if (c.length > 200) wrong(at, `"command" is ${c.length} characters; use at most 200`);
     });
-    check(start, 'port', where, (x) => x === null || (Number.isInteger(x) && x >= 1024 && x <= 65535), 'a whole number from 1024 to 65535, or null');
+    check(start, 'port', where, (x) => x === null || isPrototypePort(x, []), 'a whole number from 1024 to 65535, or null');
     if (ports.includes(start.port)) wrong(where, `"port" ${start.port} is the board's or the demo's. A prototype runs on another one`);
     text(start, 'note', where);
   }
@@ -216,6 +222,9 @@ async function goodVersion(dir, n, ports) {
   return data && !readForm(data, { name: `${n}.json`, ports }).problems.length ? data : null;
 }
 
+/** Version `v` as `readStories` would take it: its form is right. Null when it is not, or is not there. */
+export const readVersion = async (root, id, v) => goodVersion(storiesDir(root, id), v, portsOf(await boardPortOf(root)));
+
 /**
  * The newest version whose form is right: { n, stories, note }. `note` is a sentence when that is not the newest
  * file, or when nothing could be read (then `stories` is null). Null when there are no stories at all.
@@ -314,4 +323,129 @@ export async function checkStories(root, project, given) {
 
   problems.push(...storiesProblems(data, { name, ports, folder: git.prefix, files, earlier, parts, issues }));
   return { file, problems, unchecked };
+}
+
+// How far each story is, for the tab Prototype. The board compares nothing itself: the tickets say it, or the architect.
+
+/** The stories a ticket names, on lines that start with `**Prototype:**`. Text between backticks is not a number. */
+export function storiesOfTicket(body) {
+  const lines = ownText(String(body ?? '')).split(/\r\n|\r|\n/).filter((l) => l.startsWith('**Prototype:**'));
+  return [...new Set(lines.flatMap((l) => l.replace(/`[^`]*`/g, ' ').match(/\bP[1-9]\d*\b/g) ?? []))];
+}
+
+// Closed without anything being made of it.
+const dropped = (issue) => ['NOT_PLANNED', 'DUPLICATE'].includes(issue.stateReason);
+// A ticket is an issue that Board has a card for: not an epic, and not a report or an idea that is no ticket yet.
+const isCard = (issue) => !isEpic(issue) && !isLoneFeedback(issue) && !isLoneIdea(issue);
+
+/**
+ * How far one story is: { state: 'built' | 'board' | 'todo', tickets, seen, missing }. `issues` are those of the
+ * repository, no pull requests. Tickets that name the story count; without one the architect's `product` does.
+ * An epic, a report and an idea are no tickets. `stillWork` has the numbers of the closed issues with a pull request
+ * that is still open: they are not done, as on Board (`columnFor`).
+ * `seen` is where the architect saw a story that is built without a ticket, `missing` what a partly built one lacks.
+ */
+export function storyState(story, issues, stillWork = new Set()) {
+  const isOpen = (i) => i.state === 'OPEN' || stillWork.has(i.number);
+  const counted = issues.filter((i) => isCard(i) && !dropped(i));
+  const named = counted.filter((i) => storiesOfTicket(i.body).includes(story.id));
+  const answer = (state, tickets, more = {}) => ({ state, tickets, seen: null, missing: null, ...more });
+  if (named.length) return answer(named.some(isOpen) ? 'board' : 'built', named);
+  const { product } = story;
+  const theirs = counted.filter((i) => product.tickets.includes(i.number));
+  if (theirs.some(isOpen)) return answer('board', theirs);
+  if (product.state === 'all') return answer('built', theirs, { seen: theirs.length ? null : product.where || null });
+  return answer('todo', theirs, { missing: product.state === 'part' ? product.note : null });
+}
+
+const ticketOf = (i, stillWork) => {
+  const { key, name } = splitTitle(i.title);
+  return { number: i.number, key, name, url: i.url, open: i.state === 'OPEN' || stillWork.has(i.number) };
+};
+
+/**
+ * Since when each story of `stories` (version `n`) is gone: { id: createdAt of the version that first said so }. Only
+ * told when a saved version before that one still had the story: else the board does not know when it went.
+ */
+async function goneSince(root, id, { n, stories }) {
+  const gone = stories.epics.flatMap((e) => e.stories).filter((s) => s.gone).map((s) => s.id);
+  if (!gone.length) return {};
+  const dir = storiesDir(root, id);
+  const ports = portsOf(await boardPortOf(root));
+  const marked = {};
+  const since = {};
+  for (const v of (await versionsIn(dir)).filter((v) => v <= n)) {
+    const version = await goodVersion(dir, v, ports);
+    for (const s of version?.epics.flatMap((e) => e.stories) ?? []) {
+      if (!gone.includes(s.id)) continue;
+      // Back in the prototype: what counts is when it went the last time.
+      if (!s.gone) marked[s.id] = false;
+      else if (marked[s.id] === false) {
+        marked[s.id] = true;
+        since[s.id] = version.createdAt;
+      }
+    }
+  }
+  return since;
+}
+
+/** What this computer has of the prototype of a project: its folder and the stories. Null for a project without one. */
+export async function readPrototype(root, project) {
+  if (!project.prototype) return null;
+  const folder = project.dir && join(project.dir, project.prototype);
+  const there = Boolean(folder && (await stat(folder).catch(() => null))?.isDirectory());
+  const read = await readStories(root, project.id);
+  return { folder: project.prototype, dir: project.dir ?? null, there, read, since: read?.stories ? await goneSince(root, project.id, read) : {} };
+}
+
+/** How many changed files the page names. */
+const FILES_SHOWN = 200;
+
+/**
+ * What the page gets of a change of the prototype since its stories (AB-117): `found` is what `compareWithStories` gave,
+ * null when nothing was compared. `stories` are the ids that may no longer fit; nothing changed when `files` is empty.
+ */
+export function changeOf(stories, found) {
+  if (!found) return null;
+  if (!found.compared) return { compared: false, why: found.why, commit: stories.commit };
+  const { branch, from, to, dirty } = found;
+  const touched = touchedBy(stories, found.changed);
+  return { compared: true, branch, from, to, dirty, stories: touched.stories, shared: touched.shared.length, added: touched.unknown.length, files: touched.files.slice(0, FILES_SHOWN), more: Math.max(0, touched.files.length - FILES_SHOWN) };
+}
+
+/**
+ * What the page gets for the tab: what `readPrototype` found, with how far each story is. With `unread` GitHub could
+ * not be read: nothing is said about what is built, and nothing is counted. `asOf` is when the tickets were read, given
+ * when that reading is older than it should be: the numbers then stand with that time.
+ */
+export function prototypeView(found, { issues = [], stillWork = [], unread = false, asOf = null } = {}) {
+  const working = new Set(stillWork);
+  if (!found) return null;
+  const { read, since = {}, compared = null, ...rest } = found;
+  const stories = read?.stories;
+  const view = { ...rest, unread, asOf, version: read?.n ?? null, note: read?.note ?? null, epics: null, gone: [], built: null, total: null };
+  if (!stories) return view;
+  const of = (story) => {
+    const { id, title, does, where, files, part } = story;
+    const state = unread ? { state: null, tickets: [], seen: null, missing: null } : storyState(story, issues, working);
+    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)) };
+  };
+  const count = (list) => (unread ? null : list.filter((s) => s.state === 'built').length);
+  const epics = stories.epics.map((e) => {
+    const live = e.stories.filter((s) => !s.gone).map(of);
+    return { name: e.name, about: e.about, stories: live, built: count(live), total: live.length };
+  });
+  const all = epics.flatMap((e) => e.stories);
+  return {
+    ...view,
+    change: changeOf(stories, compared),
+    commit: stories.commit,
+    createdAt: stories.createdAt,
+    start: stories.start,
+    unseen: stories.note,
+    epics,
+    gone: stories.epics.flatMap((e) => e.stories.filter((s) => s.gone).map((s) => ({ ...of(s), since: since[s.id] ?? null }))),
+    built: count(all),
+    total: all.length,
+  };
 }

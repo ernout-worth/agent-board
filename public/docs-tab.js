@@ -1,6 +1,8 @@
 // The tabs with documents: Specs, ADR, Design system and Security. What each draws is in specs.js and docs.js.
 import { docsHtml } from './docs.js';
 import { keepScroll } from './place.js';
+import { releaseLines } from './release-block.js';
+import { releaseSwitchClick, releaseSwitchInput, releaseSwitchKey } from './release-switch.js';
 import { releasesHtml } from './releases.js';
 import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
@@ -11,13 +13,33 @@ import { answerSaysHtml } from './request.js';
 import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { recent: recentOn(r), ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
 /** What the page lends to the tab Releases. */
-export const drawReleases = (d) => releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project) });
+export const drawReleases = (d) => (sayReleases(d), releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project) }));
+// What the project reported as it was last drawn: a new state is said quietly, and nothing on the first look (AB-312).
+const releaseSaid = new Map();
+function sayReleases(d) {
+  const lines = releaseLines(d.releases?.environments);
+  const before = releaseSaid.get(d.id);
+  // Merged over what was known: a reading without releases does not make every state new again.
+  releaseSaid.set(d.id, new Map([...(before ?? []), ...lines]));
+  if (!before?.size) return;
+  const news = [...lines].filter(([name, line]) => before.get(name)?.key !== line.key).map(([, line]) => line.text);
+  if (news.length) $('said').textContent = news.join(' ');
+}
 // Whose rows Releases shows, per project, as long as the page is.
 const releasesEnv = new Map();
 /** A click on Releases: the rows of an environment, the steps of a build, or the document. */
 function releasesClick(e) {
+  // A link from Tests to a build, or from a build to its report: what it names is open when you arrive.
+  const there = e.target.closest('a[data-open-fold]');
+  if (there) {
+    const folds = foldsOf(state.data);
+    folds[there.dataset.openFold] = true;
+    keep(`lanes:${state.data.id}`, JSON.stringify(folds));
+    if (there.dataset.openEnv) releasesEnv.set(route().project, there.dataset.openEnv);
+    return;
+  }
   const doc = e.target.closest('[data-rel-doc]');
   if (doc) {
     $('rel-doc')?.focus({ preventScroll: true });
@@ -158,10 +180,17 @@ function openAttack(id) {
   at.scrollIntoView();
 }
 let docQueryFor = '';
+// Where "Changed in 14 days" is chosen instead of "All", until another screen with that choice is opened.
+let recentAt = '';
+const recentOn = (r) => {
+  const here = `${r.project}/${r.view}`;
+  if (recentAt !== here) recentAt = '';
+  return recentAt === here;
+};
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
   if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
-  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), show: securityShown.get(r.project) });
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), recent: recentOn(r), show: securityShown.get(r.project) });
 };
 
 $('view').addEventListener('input', (e) => {
@@ -181,6 +210,9 @@ $('view').addEventListener('change', (e) => {
   if (e.target.id === 'specs-view') go({ view: e.target.value }, 'specs-view');
 });
 $('view').addEventListener('click', releasesClick);
+$('view').addEventListener('click', releaseSwitchClick);
+$('view').addEventListener('input', releaseSwitchInput);
+$('view').addEventListener('keydown', releaseSwitchKey);
 $('view').addEventListener('click', (e) => {
   // Before the part filter: one button can set both, and choosing the part draws the page.
   const show = e.target.closest('[data-security-show]');
@@ -228,6 +260,15 @@ $('view').addEventListener('click', (e) => {
   if (fold) fold.open = true;
   (asked?.querySelector('button, textarea') || block).focus({ preventScroll: true });
   block.scrollIntoView();
+});
+
+$('view').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-docs-changed]');
+  if (!button) return;
+  const on = Boolean(button.dataset.docsChanged);
+  recentAt = on ? `${route().project}/${route().view}` : '';
+  render();
+  $(on ? 'docs-recent' : 'docs-all')?.focus();
 });
 
 // "Collapse all" and "Expand all" above the groups: the toggle events save each group, as for the lanes of Board.

@@ -1,0 +1,352 @@
+// The tab Prototype as the page draws it. Everything here is invented.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { OPEN_UP_TO, prototypeHtml, prototypeLineHtml } from '../public/prototype.js';
+import { tabsOf } from '../public/tabs.js';
+import { prototypeView } from '../src/prototype.mjs';
+import { demoProject } from './demo.mjs';
+
+const r = { project: 'shop', view: 'prototype', item: null };
+const story = (id, more = {}) => ({ id, title: `Story ${id}`, does: ['You add products.'], where: 'Orders → New', files: ['prototype/a.html'], part: 'Shop', state: 'todo', tickets: [], seen: null, missing: null, ...more });
+const ticket = (number) => ({ number, key: `SH-${number}`, name: 'Show the total', url: `https://example.test/${number}`, open: true });
+const epic = (name, stories) => ({ name, about: `About ${name}.`, stories, built: stories.filter((s) => s.state === 'built').length, total: stories.length });
+const view = (more = {}) => ({
+  folder: 'prototype', dir: 'C:/Invented/shop', there: true, unread: false, asOf: null, version: 3, note: null, commit: '0123456789'.padEnd(40, 'a'), createdAt: '2026-12-16T10:00:00Z',
+  start: { steps: [{ text: 'Install it.', command: 'cd prototype && npm install' }, { text: 'Sign in.', command: null }], port: 4400, note: '' },
+  unseen: 'The mail was not seen.',
+  epics: [
+    epic('Orders', [story('P1', { state: 'built', seen: 'src/orders' }), story('P2', { state: 'board', tickets: [ticket(7), ticket(8)] })]),
+    epic('Stock', [story('P4', { missing: 'The total.', part: 'Office' })]),
+  ],
+  gone: [story('P3', { state: 'built' })], built: 1, total: 3, ...more,
+});
+const project = (v, more = {}) => ({ id: 'shop', name: 'Shop', code: 'SH', cards: [], prototypeView: v, ...more });
+const draw = (v, more, opts) => prototypeHtml(project(v, more), r, opts);
+const MAP = { map: { text: '# Parts\n\n## All\nAll of it.\n- place: middle\n\n## Shop\nSells.\n- place: in All, module\n\n## Office\nWorks.\n- place: in All, module\n' } };
+
+test('the tab is there only for a project with a prototype', () => {
+  const names = (d) => tabsOf(d).map((t) => t.name);
+  assert.ok(!names({ designs: [1] }).includes('Prototype'));
+  assert.deepEqual(names({ prototype: 'prototype', designs: [1] }).slice(-3), ['Designs', 'Prototype', 'Team']);
+});
+
+test('the screen starts with its title and how working with a prototype goes', () => {
+  const html = draw(view());
+  assert.match(html, /<h1>Prototype<\/h1><p>What the prototype of Shop can do, story by story, and which stories are built in the product\.<\/p><\/header>/);
+  assert.match(html, /You try things fast: no pull requests, no tests, no rules\.[^]*Happy with it\?[^]*It is built again by the rules of the project: a plan you approve, tickets, tests and a review\./);
+  assert.doesNotMatch(html, /Tick |type="checkbox"/);
+});
+
+test('it says how far it is in percent, in words and as a bar, and on which commit and day the stories were written', () => {
+  const html = draw(view());
+  assert.match(html, /<span class="num">33%<\/span><strong>1 of 3 stories built<\/strong><span class="muted">1 on the board, 1 not brought over<\/span>/);
+  assert.match(html, /<i class="b-done" style="flex:1"><\/i><i class="b-busy" style="flex:1"><\/i><i class="b-todo" style="flex:1"><\/i>/);
+  assert.match(html, /The architect wrote them on 16 Dec 2026, from commit <code>0123456<\/code>\./);
+  assert.match(draw(view({ commit: null })), /The architect wrote them on 16 Dec 2026\./);
+  assert.doesNotMatch(html, /As it was/);
+  assert.match(draw(view({ asOf: Date.now() - 3 * 3_600_000 })), /1 of 3 stories built[^]*<p class="muted">As it was 3 h ago, when the board last read GitHub\.<\/p>/);
+});
+
+test('how you open it: a command is shown in full and copied as it is shown, a step without one has no button', () => {
+  const command = 'echo "a" < b.txt && say \'x\'';
+  const html = draw(view({ start: { steps: [{ text: 'Run it.', command }, { text: 'Look.', command: null }], port: null, note: '' } }));
+  const escaped = 'echo &quot;a&quot; &lt; b.txt &amp;&amp; say &#39;x&#39;';
+  assert.ok(html.includes(`<pre><code>${escaped}</code></pre>`));
+  assert.ok(html.includes(`data-copy="${escaped}"`));
+  assert.equal(html.match(/data-copy=/g).length, 1);
+  assert.match(html, /You start it yourself\. Paste each line in a terminal, in the folder <code>C:\/Invented\/shop<\/code>\./);
+  assert.doesNotMatch(html, /localhost|link to open it/);
+});
+
+test('when something runs on the port there is a link with what it does not say, and how you start it is folded', () => {
+  const html = draw(view({ running: 4400 }));
+  assert.match(html, /<h2>Open the prototype<\/h2><p><a class="button" id="pt-open" href="http:\/\/localhost:4400" target="_blank" rel="noopener noreferrer">Open localhost:4400 <span aria-hidden="true">↗<\/span><\/a><\/p><p class="muted small">Something runs on that port\. The board can’t see whether it is this prototype\.<\/p><details data-fold-id="prototype\/start"><summary>How you start it<\/summary><p class="small">You start it yourself\./);
+  assert.match(html, /cd prototype &amp;&amp; npm install[^]*Sign in\.<\/span><\/li><\/ol><\/details><\/section>/);
+  assert.doesNotMatch(html, /a link to open it stands here/);
+  assert.match(draw(view({ running: 4400 }), {}, { folds: { 'prototype/start': true } }), /<details data-fold-id="prototype\/start" open>/);
+});
+
+test('without it there is no link, only how you start it, and nothing says that it is off', () => {
+  const html = draw(view());
+  assert.match(html, /<h2>Open the prototype<\/h2><p class="small">You start it yourself\.[^]*<\/ol><p class="muted small">Once it runs, a link to open it stands here\.<\/p><\/section>/);
+  assert.doesNotMatch(html, /localhost|<summary>How you start it|not running|is off/);
+});
+
+test('an epic says how far it is, and with few stories it starts open', () => {
+  const html = draw(view());
+  assert.match(html, /<details data-fold-id="prototype\/epic:Orders" open><summary><h2>Orders<\/h2> <span class="muted">About Orders\.<\/span><\/summary><\/details>/);
+  assert.match(html, /1 of 2 built, 1 on the board/);
+  assert.match(html, /0 of 1 built</);
+  assert.match(draw(view(), {}, { folds: { 'prototype/epic:Orders': false } }), /data-fold-id="prototype\/epic:Orders"><summary>/);
+});
+
+test('with very many stories every epic starts closed, unless it was opened', () => {
+  const many = view({ total: OPEN_UP_TO + 1 });
+  assert.doesNotMatch(draw(many), /<details data-fold-id="prototype\/epic:[^"]*" open>/);
+  assert.match(draw(many, {}, { folds: { 'prototype/epic:Orders': true } }), /data-fold-id="prototype\/epic:Orders" open>/);
+});
+
+test('a story has its number, title and state, and opens to everything about it', () => {
+  const html = draw(view(), { cards: [{ id: 'card-7', number: 7, column: 'building' }], columns: [{ id: 'building', title: 'Building' }] }, { folds: { 'prototype/P2': true } });
+  assert.match(html, /data-fold-id="prototype\/P2" open><summary><span class="ref">P2<\/span><span><span class="name">Story P2<\/span><\/span><span class="pt-end"><span class="ref">SH-7, SH-8<\/span><span class="tag making">On the board<\/span>/);
+  for (const part of ['<li>You add products.</li>', '<p class="path">Orders → New</p>', '1 file', '<code>prototype/a.html</code>', '<span class="tag part">Shop</span>', 'Built when both tickets are done.', 'Still missing: The total.', '<a href="#/shop/prototype/card-7"><span class="key">SH-7</span> Show the total</a> <span class="tag state-building">Building</span>', 'The architect saw it in the product: src/orders', 'The product has a piece of this already']) assert.ok(html.includes(part), part);
+  // A ticket the board has no card of goes to GitHub.
+  assert.ok(draw(view()).includes('<a href="https://example.test/7" target="_blank" rel="noopener noreferrer">'));
+});
+
+test('the buttons count the stories and narrow the list; what is left is open and that is not remembered', () => {
+  const all = draw(view());
+  for (const [name, n] of [['All', 3], ['Not brought over', 1], ['On the board', 1], ['Built', 1]]) assert.match(all, new RegExp(`>${name} <span class="count">${n}</span>`));
+  const html = draw(view(), {}, { show: 'board', folds: { 'prototype/epic:Orders': false } });
+  assert.match(html, /data-story-show="board" aria-pressed="true"/);
+  assert.match(html, /<details data-filter-fold="prototype\/epic:Orders" open>/);
+  assert.match(html, />P2</);
+  assert.doesNotMatch(html, />P1<|>P4<|>Stock<|No longer in the prototype/);
+});
+
+test('the filter Part narrows the list and the counts on the buttons, for a project with modules', () => {
+  assert.doesNotMatch(draw(view()), /id="part-filter"/);
+  const html = draw(view(), MAP, { part: 'm:Office' });
+  assert.match(html, /<option value="m:Office" selected>/);
+  assert.match(html, />All <span class="count">1</);
+  assert.match(html, />P4</);
+  assert.doesNotMatch(html, />P1<|>Orders</);
+  // What the part has no story of says so, with the way back.
+  assert.match(draw(view(), MAP, { part: 'm:Office', show: 'built' }), /No story is like this\. <button type="button" class="quiet" data-story-show="all" data-part-show="" data-then="story-show-all">/);
+});
+
+test('what is no longer in the prototype stands last, folded, and says when the product still does it', () => {
+  const html = draw(view());
+  assert.match(html, /data-fold-id="prototype\/gone"><summary><strong>No longer in the prototype<\/strong> <span class="count">1<\/span>/);
+  assert.match(html, /<span class="sub">The product still does it<\/span>/);
+  const since = (state) => draw(view({ gone: [story('P3', { state, since: '2026-12-14T10:00:00Z' })] }));
+  assert.match(since('todo'), /<span class="sub">The architect no longer found it on 14 Dec 2026<\/span>/);
+  assert.match(since('built'), /on 14 Dec 2026\. The product still does it</);
+  assert.doesNotMatch(draw(view({ gone: [] })), /No longer in the prototype/);
+  // An epic with nothing left in it is not drawn.
+  assert.doesNotMatch(draw(view({ epics: [epic('Empty', []), epic('Stock', [story('P4')])] })), />Empty</);
+  assert.match(html, /<strong>What the architect couldn’t see:<\/strong> The mail was not seen\./);
+  assert.doesNotMatch(draw(view({ unseen: '' })), /couldn’t see/);
+});
+
+test('without stories it says who writes them, with the line to ask for it', () => {
+  const html = draw(view({ epics: null }));
+  assert.match(html, /<strong>No stories yet<\/strong>/);
+  assert.match(html, /data-copy="\/team SH write the stories of the prototype"/);
+});
+
+test('a version that is not right is said, with the version you see', () => {
+  const html = draw(view({ note: '4.json is not right, so these are the stories of 3.json.' }));
+  assert.match(html, /The newest version of the stories can’t be read\.<\/strong> 4\.json is not right[^]*This is version 3\./);
+  // No version at all is right: the note alone, not that there are none.
+  const none = draw(view({ epics: null, note: 'No version of the stories is right.' }));
+  assert.match(none, /No version of the stories is right\./);
+  assert.doesNotMatch(none, /No stories yet/);
+});
+
+test('when the folder of the prototype is not there, the stories stay and how you start it goes', () => {
+  const html = draw(view({ there: false }));
+  assert.match(html, /The folder of the prototype is not there\.<\/strong> The board looks for <code>prototype\/<\/code> in the folder of Shop/);
+  assert.match(html, />P1</);
+  assert.doesNotMatch(html, /Open the prototype|data-copy|data-pt-jump/);
+  assert.match(draw(view()), /data-pt-jump>How you open it</);
+});
+
+test('without GitHub the tab shows no number, no state and no "Not brought over"', () => {
+  const unread = view({ unread: true, built: null, epics: [{ name: 'Orders', about: 'x', built: null, total: 1, stories: [story('P1', { state: null })] }], gone: [] });
+  const html = draw(unread, {}, { show: 'built' });
+  assert.match(html, /The board could not read GitHub\.<\/strong> So it doesn’t know which stories are built, and gives no number\./);
+  assert.match(html, /<span class="tag later">Not known<\/span>/);
+  assert.match(html, /How far: not known/);
+  assert.match(html, /Not known: the board could not read the tickets\./);
+  // With nothing to show, "Show all stories" sends the keyboard to the filter Part: the buttons are not there.
+  assert.match(draw(unread, MAP, { part: 'm:Office' }), /data-then="part-filter">Show all stories/);
+  assert.match(html, />P1</);
+  assert.doesNotMatch(html, /stories built<|of 1 built|null|Not brought over|data-story-show|class="num"/);
+});
+
+test('text from the stories is shown as text, never as HTML', () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const html = draw(view({
+    unseen: bad, note: bad,
+    start: { steps: [{ text: bad, command: bad }], port: null, note: bad },
+    epics: [epic(bad, [story(bad, { title: bad, does: [bad], where: bad, files: [bad], part: bad, missing: bad, seen: bad, tickets: [{ number: 1, key: null, name: bad, url: bad, open: false }] })])],
+    gone: [],
+  }));
+  assert.ok(!html.includes('<img'));
+});
+
+test('before the server has said anything, it says it is reading', () => {
+  assert.match(draw(undefined), /Reading the stories…/);
+});
+
+test('a built story without a ticket and without a place says that the architect did not say where', () => {
+  const html = draw(view({ epics: [epic('Orders', [story('P1', { state: 'built' })])], gone: [] }));
+  assert.match(html, /<p>The architect saw it in the product, and didn’t say where\.<\/p>/);
+  assert.doesNotMatch(html, /Nothing yet/);
+  // With a place or a ticket, or not built, the sentence is not there.
+  for (const more of [{ state: 'built', seen: 'src/x' }, { state: 'built', tickets: [ticket(7)] }, { state: 'todo' }]) assert.doesNotMatch(draw(view({ epics: [epic('Orders', [story('P1', more)])], gone: [] })), /didn’t say where/);
+});
+
+test('the folders of the project and of the prototype are text, never HTML', () => {
+  const html = draw(view({ dir: 'C:/<b>shop', folder: '<i>proto', there: true }));
+  assert.match(html, /<code>C:\/&lt;b&gt;shop<\/code>/);
+  assert.match(draw(view({ folder: '<i>proto', there: false })), /<code>&lt;i&gt;proto\/<\/code>/);
+});
+
+/** A view with `built` of `total` stories built, and `gone` ones the prototype no longer has. */
+const counted = (built, total, more = {}) => view({
+  epics: [epic('Orders', Array.from({ length: total }, (_, i) => story(`P${i + 1}`, { state: i < built ? 'built' : 'todo' })))],
+  gone: [], built, total, ...more,
+});
+const line = (v, opts) => prototypeLineHtml(project(v), opts);
+
+test('the share is rounded down, and one of very many is less than 1%: the same number on Home and on the tab', () => {
+  for (const [built, total, percent] of [[12, 30, '40%'], [29, 30, '96%'], [30, 30, '100%'], [0, 30, '0%'], [1, 100, '1%'], [1, 164, 'Less than 1%']]) {
+    assert.ok(line(counted(built, total)).includes(`<span>${percent}, ${built} of ${total} stories built</span>`), `${built} of ${total} on Home`);
+    assert.ok(draw(counted(built, total)).includes(`<span class="num">${percent}</span><strong>${built} of ${total} stories built</strong>`), `${built} of ${total} on the tab`);
+  }
+  // A story the prototype no longer has is not part of the whole.
+  assert.match(line(counted(1, 2, { gone: [story('P9', { state: 'built' })] })), /50%, 1 of 2 stories built/);
+});
+
+test('the line on Home has the name, the bar and a link to the tab', () => {
+  const html = line(counted(1, 3));
+  assert.match(html, /^<a class="pt-total" style="color:inherit;text-decoration:none" href="#\/shop\/prototype"><strong>Prototype<\/strong><span class="pt-bar" aria-hidden="true"><i class="b-done" style="flex:1"><\/i><i class="b-todo" style="flex:2"><\/i><\/span><span>33%, 1 of 3 stories built<\/span><\/a>$/);
+  assert.match(line(counted(1, 3), { above: true }), /border-bottom:1px solid var\(--line\)/);
+  assert.equal(prototypeLineHtml(project(null)), '');
+});
+
+test('without stories there is no percentage', () => {
+  for (const v of [view({ epics: null, built: null, total: null, gone: [] }), counted(0, 0)]) {
+    assert.match(line(v), /<strong>Prototype<\/strong><span>No stories yet<\/span><span class="muted">The architect still has to write them<\/span><\/a>/);
+    assert.doesNotMatch(line(v), /%|pt-bar/);
+  }
+  assert.doesNotMatch(draw(counted(0, 0)), /class="num"/);
+});
+
+test('when the board does not know how far it is, it says why and gives no number', () => {
+  for (const [v, why] of [
+    [counted(1, 3, { unread: true, built: null }), 'The board could not read GitHub'],
+    [view({ epics: null, note: 'No version of the stories is right: <1.json>.' }), 'No version of the stories is right: &lt;1.json&gt;.'],
+  ]) {
+    assert.ok(line(v).includes(`<strong>Prototype</strong><span>How far it is, is not known</span><span class="muted">${why}</span></a>`), why);
+    assert.doesNotMatch(line(v), /%|stories built|pt-bar/);
+  }
+});
+
+test('an older reading of GitHub keeps the number, with its time', () => {
+  assert.match(line(counted(12, 30, { asOf: Date.now() - 3 * 3_600_000 })), /40%, 12 of 30 stories built<\/span><span class="muted">As it was 3 h ago, when the board last read GitHub<\/span>/);
+});
+
+test('when the newest stories can’t be read the number is that of the ones the tab shows, and Home says so', () => {
+  assert.match(line(counted(1, 3, { note: '3.json is not right, so these are the stories of 2.json.' })), /33%, 1 of 3 stories built<\/span><span class="muted">The newest version of the stories can’t be read<\/span>/);
+});
+
+test('when every story is gone from the prototype, neither Home nor the tab gives a percentage or says none are written', () => {
+  const v = counted(0, 0, { gone: [story('P1', { state: 'built' })] });
+  assert.ok(line(v).includes('<span>No story is in the prototype any more</span><span class="muted">So there is nothing to count</span></a>'));
+  assert.ok(draw(v).includes('<div class="pt-far"><strong>No story is in the prototype any more</strong>'));
+  for (const html of [line(v), draw(v)]) assert.doesNotMatch(html, /%|No stories yet|still has to write/);
+});
+
+test('a broken file of stories is the reason, not GitHub, also when both are wrong', () => {
+  const broken = { note: '3.json is not right, so these are the stories of 2.json.' };
+  assert.match(line(counted(1, 3, { unread: true, built: null, ...broken })), /is not known<\/span><span class="muted">3\.json is not right, so these are the stories of 2\.json\.<\/span><\/a>/);
+  assert.doesNotMatch(line(counted(1, 3, { unread: true, built: null, ...broken })), /GitHub/);
+  assert.doesNotMatch(line(view({ epics: null, unread: true, note: 'No version of the stories is right: check 1.json.' })), /GitHub/);
+});
+
+
+// That the prototype changed since the stories were written (AB-117).
+
+const commits = { from: { commit: '4c81d0e'.padEnd(40, '0'), at: '2026-12-21T09:00:00Z' }, to: { commit: '9e27b40'.padEnd(40, '0'), at: new Date().toISOString() } };
+const compared = (more = {}) => ({ compared: true, branch: 'main', ...commits, dirty: false, stories: [], shared: 0, added: 0, files: [], more: 0, ...more });
+const file = (path, stories = [], shared = false) => ({ path, stories, shared });
+const two = compared({ stories: ['P1', 'P4'], added: 1, files: [file('prototype/a.html', ['P1', 'P4']), file('prototype/new.html')] });
+const withChange = (change) => draw(view({ change }));
+const homeOf = (change) => prototypeLineHtml(project(view({ change })));
+
+test('a change stands above the number, with the stories it touches and what the board compared', () => {
+  const html = withChange(two);
+  assert.match(html, /<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written<\/h2><p>Two stories may no longer say what it does: P1 and P4\. One new file belongs to no story yet\.<\/p><p class="muted">The lead can have the stories updated\.<\/p><details data-fold-id="prototype\/compared"><summary>What the board compared<\/summary>/);
+  assert.ok(html.indexOf('pt-note') < html.indexOf('pt-total"><div class="pt-far"'));
+  assert.match(html, /<p class="muted">The prototype on this computer, branch <code>main<\/code>, commit <code>9e27b40<\/code> of today, with commit <code>4c81d0e<\/code> of 21 Dec 2026\.<\/p>/);
+  assert.match(html, /<ul><li><code>prototype\/a\.html<\/code>: P1 and P4<\/li><li><code>prototype\/new\.html<\/code>: new<\/li><\/ul><\/details>/);
+  assert.match(html, /<p class="small">Two of them may no longer fit\.<\/p>/);
+  assert.equal(html.match(/May have changed/g).length, 2);
+});
+
+test('shared and new files are counted, one story is one, and what has no name is escaped', () => {
+  const html = withChange(compared({ branch: null, stories: ['P2'], shared: 2, added: 13, more: 4, files: [file('prototype/<b>.js', ['P2'], true), file('prototype/data.js', [], true)] }));
+  assert.match(html, /<p>One story may no longer say what it does: P2\. 13 new files belong to no story yet\. Two shared files changed\.<\/p>/);
+  assert.match(html, /on this computer, no branch, commit/);
+  assert.match(html, /<li><code>prototype\/&lt;b&gt;\.js<\/code>: P2, shared<\/li><li><code>prototype\/data\.js<\/code>: shared<\/li><\/ul><p class="muted">And 4 more\.<\/p>/);
+  assert.match(html, /One of them may no longer fit\./);
+  const only = withChange(compared({ shared: 1, files: [file('prototype/data.js', [], true)] }));
+  assert.match(only, /<p>One shared file changed\.<\/p>/);
+  assert.match(only, /The prototype changed since then, in no file of a story\./);
+});
+
+test('without a change there is no notice, and one line that the stories fit', () => {
+  const html = withChange(compared());
+  assert.doesNotMatch(html, /pt-note|pt-cant|May have changed/);
+  assert.match(html, /<p class="small">They fit the prototype as it is now\.<\/p>/);
+  assert.doesNotMatch(homeOf(compared()), /changed/);
+  // Nothing was compared: nothing is said at all.
+  assert.doesNotMatch(withChange(null), /pt-note|pt-cant|fit/);
+});
+
+test('what is not committed is said, beside a change and alone, and then nothing says that the stories fit', () => {
+  const sentence = /<div class="pt-cant"><p><strong>The prototype has changes that are not committed\.<\/strong> The board sees them once they are\.<\/p><\/div>/;
+  const alone = withChange(compared({ dirty: true }));
+  assert.match(alone, sentence);
+  assert.match(alone, /Whether they fit what is not committed is not known\./);
+  assert.doesNotMatch(alone, /pt-note|as it is now/);
+  const both = withChange({ ...two, dirty: true });
+  assert.match(both, sentence);
+  assert.match(both, /pt-note/);
+});
+
+test('where the board can not compare it says so, never that nothing changed', () => {
+  const cant = (why, commit = commits.from.commit) => withChange({ compared: false, why, commit });
+  assert.match(cant('not-in-git'), /<strong>The board can’t see whether the prototype changed\.<\/strong> Its folder is not in Git\./);
+  const unknown = '<strong>Whether the prototype changed is not known.</strong> ';
+  assert.ok(cant('no-commit').includes(`${unknown}The board can’t find the prototype on commit <code>4c81d0e</code> on this computer.`));
+  assert.ok(cant('no-commit', null).includes(`${unknown}The stories name no commit.`));
+  assert.ok(cant('git').includes(`${unknown}Git gave an error.`));
+  assert.ok(cant('submodule').includes(`${unknown}Git gave an error.`));
+  for (const why of ['not-in-git', 'no-commit', 'git', 'submodule']) {
+    assert.match(cant(why), /Whether they still fit the prototype is not known\./);
+    assert.doesNotMatch(cant(why), /as it is now|pt-note/);
+    assert.doesNotMatch(homeOf({ compared: false, why }), /changed/);
+  }
+});
+
+test('Home says that it changed under the line of the prototype, in grey, and the line leads to the tab', () => {
+  const html = homeOf(two);
+  assert.match(html, /^<a class="pt-total"[^>]*href="[^"]*prototype[^"]*">[^]*<span class="muted">The prototype changed since the stories were written<\/span><\/a>$/);
+  // Also when there is no number to give.
+  assert.match(prototypeLineHtml(project(view({ change: two, unread: true }))), /changed since the stories were written/);
+});
+
+test('the notice has no colour of something that waits for you', async () => {
+  const css = await readFile(new URL('../public/prototype.css', import.meta.url), 'utf8');
+  assert.deepEqual([...new Set(css.match(/var\(--[\w-]+\)/g))].sort(), ['var(--edge)', 'var(--link)', 'var(--paper)']);
+  assert.doesNotMatch(withChange(two).match(/<section class="pt-note"[^]*?<\/section>/)[0], /class="[^"]*(waits|turn|is-you|notice)/);
+  assert.match(await readFile(new URL('../public/index.html', import.meta.url), 'utf8'), /<link rel="stylesheet" href="\/prototype\.css">/);
+});
+
+test('the demo has a prototype in which two stories are touched and one file is new', () => {
+  const found = demoProject().prototype('demo');
+  const shown = prototypeView(found, {});
+  assert.deepEqual([shown.change.stories, shown.change.added], [['P2', 'P6'], 1]);
+});
+
+test('what the board compared stays open when it was open, and a branch name is only text', () => {
+  assert.match(withChange(two), /<details data-fold-id="prototype\/compared"><summary>What the board compared/);
+  assert.match(draw(view({ change: two }), {}, { folds: { 'prototype/compared': true } }), /<details data-fold-id="prototype\/compared" open><summary>What the board compared/);
+  const html = withChange({ ...two, branch: '<b>x' });
+  assert.ok(html.includes('branch <code>&lt;b&gt;x</code>') && !html.includes('<b>x'));
+});

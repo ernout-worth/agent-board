@@ -2,7 +2,7 @@
 import { aboutHtml } from './about.js';
 import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
 import { epicLineHtml } from './board-view.js';
-import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, checksWaitText, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, attemptText, advisedMarkHtml, advisedSinceText, approveButton, bundleOf, checksWaitText, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, mergeOrderText, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, sentence, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml, starsHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -57,6 +57,9 @@ function reportHtml(card) {
   return `${(rep.findings ?? []).map((x, i) => findingOf(card, x, i)).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary>${checkedHtml(rep)}</details>` : ''}`;
 }
+
+/** The last words about an advice to wait in the panel. */
+const advisedSince = (card) => (advisedSinceText(card.advisedWait.at) ? ` Advised ${advisedSinceText(card.advisedWait.at)}.` : '');
 
 /* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
 let draft = { id: null };
@@ -267,13 +270,27 @@ function attemptsHtml(card) {
 const ownLineHtml = (card) => { const line = ownTicketLineHtml(card, ticketUrl); return line ? `<p class="own-tickets">${line}</p>` : ''; };
 const autoLineHtml = (card) => `${card.goesBack ? `<p class="tags">${markHtml('making', 'Goes back to the coder')}</p>` : ''}${card.autoHeld ? `<p class="notice">${esc(card.autoHeld)}</p>` : ''}`;
 
-/** Next to "Done": that the board merged it, without a click, and when (D77). */
-const mergedByBoardHtml = ({ mergedByBoard: at }) => (at ? `${markHtml('holds', 'Merged by the board')} <time datetime="${esc(at)}">${esc(sinceText(at))}</time>` : '');
+/** Of a ticket the board merged: that it did, without a click, and when (D77), and what was looked at (AB-258). */
+function mergedByBoardHtml(card) {
+  const { mergedByBoard: at, mergedRecord: record = {} } = card;
+  if (!at) return '';
+  const was = record.sensitive || record.large ? widely({ sensitive: record.sensitive, large: record.large }, 'was', record.position) : '';
+  // A security report that was there had nothing important: with one the board merges nothing.
+  const looked = record.securityReport ? 'The checks passed, the reviewer said “Would merge”, and the security review found nothing important.' : `The checks passed and the reviewer said “Would merge”.${record.specialist === false ? ' This project has no security specialist.' : ''}`;
+  return `<p class="auto-merge">The board merged this by itself, <time datetime="${esc(at)}">${esc(sinceText(at))}</time>.${was} ${looked}</p>`;
+}
+
+/** " It is sensitive, and auto-merge is on “Almost all tickets”.", '' for an ordinary ticket (AB-258). */
+function widely(card, is, position = 'all') {
+  const words = [(card.sensitive || card.prSensitive) && 'sensitive', (card.large || card.prLarge) && 'large'].filter(Boolean).join(' and ');
+  return words ? ` It ${is} ${words}, and auto-merge ${is} on “${position === 'all' ? 'Almost all tickets' : 'Ordinary tickets'}”.` : '';
+}
 
 /** Whether the board merges it by itself, and why not (D76): above "Your decision". With auto-merge off only that a check on the main branch fails. */
-function autoMergeHtml({ autoMerge, mainFails, mergeBlocks = [] }) {
+function autoMergeHtml(card) {
+  const { autoMerge, mainFails, mergeBlocks = [] } = card;
   if (!autoMerge?.on) return mainFails ? `<p class="notice">${esc(mainFails)}${mergeBlocks.length ? '' : ' You can still merge this.'}</p>` : '';
-  if (!autoMerge.blocks.length) return '<p class="auto-merge">The board merges this by itself at its next look.</p>';
+  if (!autoMerge.blocks.length) return `<p class="auto-merge">The board merges this by itself at its next look.${autoMerge.position === 'all' ? widely(card, 'is') : ''}</p>`;
   return `<div class="auto-merge"><p>The board won't merge this by itself:</p><ul>${autoMerge.blocks.map((b) => `<li>${esc(b.text)}</li>`).join('')}</ul></div>`;
 }
 
@@ -404,16 +421,18 @@ export function ticketHtml(current, d, r) {
   const { pr } = card;
   const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${t.key ? `${esc(t.key)}${flagWordsHtml(t)} · ${esc(t.name)}` : `${esc(t.name)}${flagWordsHtml(t)}`}</a>`).join(', ');
   const head = `<header class="panel-head">
-      <p><span class="ref">${esc(refOf(card))}${flagWordsHtml(card)}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${mergedByBoardHtml(card)}${advisedMarkHtml(card)}</p>
+      <p><span class="ref">${esc(refOf(card))}${flagWordsHtml(card)}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${advisedMarkHtml(card)}</p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
       ${flagsWhyHtml(card)}
+      ${mergedByBoardHtml(card)}
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${card.stars ? `<p>${starsHtml(card.stars)}</p>` : ''}
       ${epicLineHtml(d, r, card.epic)}
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
-    ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
+    ${card.advisedWait ? `<p class="advised">${esc(sentence(card.advisedWait.reason))} ${card.advisedWait.id ? `<a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. ` : ''}You can still merge or choose what to fix.${advisedSince(card)}</p>` : ''}
+    ${card.column !== 'done' && mergeOrderText(card) ? `<p class="merge-order">${esc(mergeOrderText(card))}</p>` : ''}
     ${checksWaitText(card) ? `<p class="checks-wait">${esc(checksWaitText(card))}</p>` : ''}
     ${autoLineHtml(card)}${ownLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
@@ -521,7 +540,7 @@ async function afterMerge(card, project) {
   const r = route();
   // Meanwhile the user may have closed the panel or opened something else: that stays as it is.
   const open = r.project === project && r.item === card.id;
-  if (open) history.replaceState(null, '', href({ project, view: r.view }));
+  if (open) history.replaceState(null, '', href({ project, view: r.view, query: r.query }));
   render();
   if (open && r.view === 'home') focusNextRow(place, url);
 }

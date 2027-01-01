@@ -1,7 +1,7 @@
 // What `npm run e2e` relies on, checked without Playwright installed.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { register } from 'node:module';
 import { connect, createServer } from 'node:net';
 import { test } from 'node:test';
@@ -13,7 +13,7 @@ import { demoProject } from './demo.mjs';
 
 /** The config as a process with this environment reads it: the one that starts the demo, or a worker. */
 let read = 0;
-const NAMES = ['AGENT_BOARD_E2E_PORT', 'AGENT_BOARD_E2E_FOUND'];
+const NAMES = ['AGENT_BOARD_E2E_PORT', 'AGENT_BOARD_E2E_FOUND', 'CI'];
 const OUTSIDE = NAMES.map((name) => [name, process.env[name]]);
 async function configWith(t, env) {
   t.after(() => OUTSIDE.forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value))));
@@ -157,6 +157,15 @@ test('every worker gets the port the demo said it has', async (t) => {
   assert.equal((await configWith(t, { AGENT_BOARD_E2E_PORT: '5001' })).use.baseURL, 'http://127.0.0.1:5001');
 });
 
+test('a test is never tried again, and only on GitHub one left alone is refused and a failed one keeps its trace and a screenshot', async (t) => {
+  const here = await configWith(t, {});
+  const there = await configWith(t, { CI: 'true' });
+  assert.deepEqual([there.use.trace, there.use.screenshot], [{ mode: 'retain-on-failure', snapshots: false }, 'only-on-failure']);
+  assert.deepEqual([here.use.trace, here.use.screenshot], [undefined, undefined]);
+  assert.deepEqual([there.forbidOnly, here.forbidOnly], [true, false]);
+  for (const each of [here, there]) assert.deepEqual([each.retries, each.use.retries, ...each.projects.map((p) => p.retries)], [undefined, undefined, undefined, undefined]);
+});
+
 test('the tests start a still demo of their own, on 127.0.0.1, in the installed Chrome', () => {
   const { webServer, use, projects } = config;
   // No `url` and no reuse: Playwright takes only what its own program says.
@@ -212,4 +221,15 @@ test('the check before the tests starts Chrome with the settings that keep it on
   t.after(() => delete globalThis.launched);
   await (await import('../e2e/chrome.mjs')).default();
   assert.deepEqual(globalThis.launched, [{ channel: 'chrome', args: LOCAL_ONLY }]);
+});
+
+test('every test through the screens takes `test` from e2e/test.mjs, which ends its requests (AB-328)', async () => {
+  const dir = new URL('../e2e/', import.meta.url);
+  const own = [];
+  for (const name of (await readdir(dir)).filter((n) => n.endsWith('.mjs') && n !== 'test.mjs')) {
+    const text = await readFile(new URL(name, dir), 'utf8');
+    // `test` straight from Playwright, under its own name or another, or all of Playwright at once.
+    if (/^import\b[^;'"]*(\btest\b|\*)[^;'"]*\bfrom\s*['"]@playwright\/test['"]/m.test(text)) own.push(name);
+  }
+  assert.deepEqual(own, []);
 });

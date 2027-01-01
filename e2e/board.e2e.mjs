@@ -1,5 +1,5 @@
 // The filters of the Board with only the keyboard, wide and 390 wide (playwright.config.mjs). The demo stands still.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const press = async (page, locator) => {
   await locator.focus();
@@ -181,4 +181,46 @@ test('long names of parts end in three dots on a line, and how many more there a
     };
   });
   expect(measured).toEqual({ moreInSight: true, inside: true, cutWithDots: true });
+});
+
+test('a finished epic is off the board until "Show finished epics" is ticked, which is kept for that project only', async ({ page }) => {
+  await page.goto('/#/demo/board');
+  const lane = page.locator('.lane').filter({ has: page.getByRole('heading', { name: 'Invoices' }) });
+  const box = page.getByRole('checkbox', { name: /^Show finished epics \(\d+\)$/ });
+  await expect(box).not.toBeChecked();
+  await expect(lane).toHaveCount(0);
+  await expect(page.locator('.tools').getByRole('checkbox', { name: /^Show finished epics/ })).toBeVisible();
+  await box.focus();
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked();
+  await expect(box).toBeFocused();
+  await expect(lane).toHaveCount(1);
+  await expect(lane.locator(':scope > details')).not.toHaveAttribute('open');
+  await fits(page);
+  await page.reload();
+  await expect(box).toBeChecked();
+  await expect(lane).toHaveCount(1);
+  // The same choice on Stories, where it can be taken away again.
+  await page.goto('/#/demo/stories');
+  const heading = page.getByRole('heading', { name: 'Invoices' });
+  await expect(box).toBeChecked();
+  await expect(heading).toBeVisible();
+  await fits(page);
+  await box.focus();
+  await page.keyboard.press('Space');
+  await expect(box).not.toBeChecked();
+  await expect(box).toBeFocused();
+  await expect(heading).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(heading).toBeVisible();
+  // The other project gets a finished epic of its own here: its box is still off.
+  await page.route(/\/api\/projects\/greenhouse(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const d = await response.json();
+    for (const c of d.cards.filter((c) => c.epic === 20)) Object.assign(c, { column: 'done', movedAt: '2020-01-01T00:00:00Z', pr: null });
+    await route.fulfill({ response, json: d });
+  });
+  await page.goto('/#/greenhouse/board');
+  await expect(box).not.toBeChecked();
+  await expect(page.locator('.lane').filter({ has: page.getByRole('heading', { name: 'Stocktaking' }) })).toHaveCount(0);
 });

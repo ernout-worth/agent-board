@@ -12,7 +12,7 @@ const hrefOf = (view) => `#/p/${view}`;
 /** The words of the link that is marked as current in a row, and how it is marked. */
 const marked = (row) => [...row.matchAll(/aria-current="(\w+)">([^<]*)/g)].map((m) => [m[2].trim(), m[1]]);
 
-test('a project with everything has the six tabs in order, each with its screens', () => {
+test('a project with everything has the seven tabs in order, each with its screens', () => {
   assert.deepEqual(shape(tabsOf(all)), [
     ['Home', ['home']],
     ['Context', ['specs', 'adr', 'design', 'security']],
@@ -20,17 +20,18 @@ test('a project with everything has the six tabs in order, each with its screens
     ['Input', ['feedback']],
     ['Designs', ['designs']],
     ['Tests & releases', ['tests', 'releases']],
+    ['Team', ['team', 'plans']],
   ]);
 });
 
-test('without documents, feedback, designs and releases there are three tabs, and Context has no second row', () => {
-  assert.deepEqual(shape(tabsOf(bare)), [['Home', ['home']], ['Context', ['specs']], ['Board', ['board', 'stories']]]);
+test('without documents, feedback, designs and releases there are four tabs, and Context has no second row', () => {
+  assert.deepEqual(shape(tabsOf(bare)), [['Home', ['home']], ['Context', ['specs']], ['Board', ['board', 'stories']], ['Team', ['team', 'plans']]]);
   assert.deepEqual(shape(tabsOf(undefined)), shape(tabsOf(bare)));
   assert.equal(tabRows(tabsOf(bare), 'specs', hrefOf).second, '');
 });
 
-test('the last tab has the name of its one screen, and both names with two', () => {
-  const last = (d) => tabsOf(d).at(-1);
+test('the tab before Team has the name of its one screen, and both names with two', () => {
+  const last = (d) => tabsOf(d).at(-2);
   assert.equal(last({ ...bare, releases: {} }).name, 'Releases');
   assert.equal(last({ ...bare, tests: {} }).name, 'Tests');
   assert.equal(tabRows(tabsOf({ ...bare, releases: {} }), 'releases', hrefOf).second, '');
@@ -74,7 +75,7 @@ test('every old address opens the same screen, with its tab marked as current', 
     globalThis.location = { hash: `#/p/${address}` };
     assert.equal(route().view, 'home', address);
   }
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team', 'plans']);
 });
 
 test('the link to the page you are on is "page", the tab of another of its screens is "true"', () => {
@@ -86,14 +87,14 @@ test('the link to the page you are on is "page", the tab of another of its scree
 test('a tab added after Designs and one at the end keep their place', () => {
   const tab = (name, id) => ({ name, screens: [{ id, name, has: () => true }] });
   const at = TABS.findIndex((t) => t.name === 'Designs');
-  const table = [...TABS.slice(0, at + 1), tab('Prototype', 'prototype'), ...TABS.slice(at + 1), tab('Team', 'team')];
-  assert.deepEqual(tabsOf(all, table).map((t) => t.name), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Prototype', 'Tests & releases', 'Team']);
+  const table = [...TABS.slice(0, at + 1), tab('Sketches', 'sketches'), ...TABS.slice(at + 1), tab('Costs', 'costs')];
+  assert.deepEqual(tabsOf(all, table).map((t) => t.name), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Sketches', 'Tests & releases', 'Team', 'Costs']);
 });
 
 test('with the data of another project still in the page, only the screens every project has are given', () => {
   state.data = all;
   assert.deepEqual(shape(projectTabs('q')), shape(tabsOf(bare)));
-  assert.deepEqual(viewsOf('q').map(([v]) => v), ['home', 'specs', 'board', 'stories']);
+  assert.deepEqual(viewsOf('q').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team', 'plans']);
 });
 
 // The page itself (public/app.js) with a made-up browser: the second project is never answered, so the data of the first stays.
@@ -131,9 +132,9 @@ test('the page shows no tabs of the project you left while the next one is read'
   });
   await import('../public/app.js');
   const tabs = () => [...element('tabs').innerHTML.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
-  assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Releases']);
+  assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Releases', 'Team']);
   location.hash = '#/q/home';
   listeners.hashchange();
-  assert.deepEqual(tabs(), ['Home', 'Context', 'Board']);
+  assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Team']);
   assert.equal(element('subtabs').innerHTML, '');
 });

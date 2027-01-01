@@ -30,7 +30,7 @@ const pauseHtml = (p) => [pauseMarkHtml(p.pause), p.pause?.paused && waitWords(p
 
 /** What the signs in the tabs say, in words. A switch is changed in the project, not here, and waits during a pause. */
 function standsMarks(p) {
-  const on = p.pause?.paused ? '' : Object.entries(SWITCH_NAMES).filter(([which]) => p.auto?.[which].on).map(([which, name]) => ` <span class="tag">${switchIcon(which)}${name} on</span>`).join('');
+  const on = p.pause?.paused ? '' : Object.entries(SWITCH_NAMES).filter(([which]) => p.auto?.[which].on).map(([which, name]) => ` <span class="tag">${switchIcon(which)}${which === 'merge' ? `${name}: ${p.auto.merge.all === true ? 'almost all' : 'ordinary'} tickets` : `${name} on`}</span>`).join('');
   // On pause, those who are finishing their step are counted already.
   const work = p.atWork > 0 && !(p.pause?.paused && p.pause.stands?.kind === 'work') ? ` <span class="tag making">${p.atWork} at work</span>` : '';
   return on + work;

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { isFor, roleOf, titleOf } from '../src/session-titles.mjs';
+import { buildBoard } from '../src/board.mjs';
+import { isFor, keysAtStart, roleOf, titleOf } from '../src/session-titles.mjs';
 import { startInstructions } from '../src/team.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
@@ -33,11 +34,13 @@ test('every title src/team.mjs makes is read back to its role and its subject', 
     [start('reviewer', { card }), 'reviewer', { pr: 7 }],
     [start('tester', { brief: brief(LONG) }, { commit: 'b'.repeat(40), testNumber: 3, cards: [], boardPort: 4317 }), 'tester', cut('Test: ')],
     [start('tester', {}, { commit: 'b'.repeat(40), testNumber: 3, cards: [], boardPort: 4317 }), 'tester', { n: 3, name: 'Demo shop' }],
-    // These have no role of their own here.
-    [start('coder', { card }), null, null],
-    [start('coder', { cards: [card, { ...card, id: '2', number: 2, key: 'DEMO-2' }] }), null, null],
-    [start('scrum', {}), null, { name: 'Demo shop' }],
-    [start('architect', {}, { request }), null, null],
+    [start('coder', { card }), 'coder', { keys: ['DEMO-1'] }],
+    [start('coder', { cards: [card, { ...card, id: '2', number: 2, key: 'DEMO-2' }] }), 'coder', { keys: ['DEMO-1', 'DEMO-2'] }],
+    [start('scrum', {}), 'scrum', { name: 'Demo shop' }],
+    [start('reviewer', { card: { ...card, pr: null } }, { ready: true }), 'reviewer', { ticket: 1 }],
+    [start('architect', {}, { contextJob: true }), 'architect', { name: 'Demo shop' }],
+    // A request says which one it is. Who works on it follows from its tab (src/agents.mjs).
+    [start('architect', {}, { request }), null, { n: 4, name: LONG.slice(0, 59 - 'Request 4: '.length) }],
   ];
   for (const [title, role, about] of cases) {
     assert.ok(title.length <= 59, title);
@@ -67,7 +70,24 @@ test('a brief with a name longer than the cut is still its own', () => {
 });
 
 test('a title of a chat you started gives no role', () => {
-  for (const title of ['Planning the next release with the lead', 'Design of the checkout', 'Review of the plan', 'DEMO-1: Sign-in page', '', undefined]) {
-    assert.equal(roleOf({ title }).role, null, String(title));
+  for (const title of ['Planning the next release with the lead', 'Design of the checkout', 'Review of the plan', 'DEMO-1: Sign-in page', 'About DEMO-1 · later', 'demo-1 · small', 'Team DEMO', '', undefined]) {
+    assert.deepEqual(roleOf({ title }), { role: null, job: null, about: null }, String(title));
   }
+});
+
+test('a title that starts with "Reviewer standing by" is a reviewer, whatever follows, and the ticket is the number after "ticket"', () => {
+  for (const title of ['Reviewer standing by (ticket 12)', 'Reviewer standing by LS-3 (ticket 12)', 'Reviewer standing by (ticket 12, LS-3)', 'reviewer standing by for Ticket #12']) {
+    assert.deepEqual(roleOf({ title }), { role: 'reviewer', job: 'standBy', about: { ticket: 12 } }, title);
+  }
+  for (const title of ['Reviewer standing by', 'Reviewer standing by for LS-3']) assert.deepEqual(roleOf({ title }), { role: 'reviewer', job: 'standBy', about: {} }, title);
+  assert.equal(roleOf({ title: 'Reviewer standing bytes' }).role, null);
+  const coder = 'LS-3 · Reviewer standing by (ticket 12)';
+  assert.deepEqual([roleOf({ title: coder }).role, keysAtStart(coder)], ['coder', ['LS-3']]);
+});
+
+test('a reviewer who stands by is never a session that builds the ticket, also with a key in its title', () => {
+  const issues = [{ number: 12, title: 'LS-3 · Invented', state: 'OPEN', labels: [], body: '', url: 'u', createdAt: '2026-05-01T10:00:00Z', subIssues: [] }];
+  const session = (id, title) => ({ id, title, link: `claude://x/${id}`, isArchived: false, lastActivityAt: 1, createdAt: 1 });
+  const { cards } = buildBoard({ repo: 'o/r', issues, prs: [], reports: {}, sessions: [session('c', 'LS-3 · Invented'), session('r', 'Reviewer standing by LS-3 (ticket 12)')] });
+  assert.deepEqual(cards[0].sessions.map((s) => s.id), ['c']);
 });

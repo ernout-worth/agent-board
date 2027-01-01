@@ -39,7 +39,7 @@ button.d-box, button.d-name { font-family: inherit; font-weight: 400; text-align
 .d-box:hover, .d-name:hover strong { border-color: var(--link); background: var(--paper); text-decoration: none; }
 .d-name:hover { background: var(--col); }
 .d-box:hover strong, .d-name:hover strong { text-decoration: underline; }
-.d-box.d-outside { border: 1.5px dashed var(--edge); background: var(--ground); }
+.d-box.d-outside { border: 1px dashed var(--edge); background: var(--ground); }
 .d-box.d-technical { border: 3px double var(--edge); padding: .25rem .2rem; }
 /* The choice (public/specs-views.js): the chosen part has a thick border, its neighbours a firm one, the rest is calm
    but can still be read. */
@@ -48,8 +48,6 @@ button.d-box, button.d-name { font-family: inherit; font-weight: 400; text-align
 .d-box.d-near { border: 2px solid var(--ink); padding: calc(.35rem - 1px); }
 .d-box.d-near.d-outside { border-style: dashed; }
 /* A thicker border takes its room from the padding, so a mark moves no block in the list on a phone either. */
-.d-box.d-outside.d-near { padding: calc(.35rem - .5px); }
-.d-box.d-outside.d-chosen { padding: calc(.35rem - 1.5px); }
 .d-box.d-technical.d-near { padding: calc(.25rem + 1px) calc(.2rem + 1px); }
 .d-box.d-technical.d-chosen { padding: .25rem .2rem; }
 .d-name.d-near strong { text-decoration: underline; text-underline-offset: 3px; }
@@ -238,7 +236,9 @@ button.pm-mini:hover { background: var(--tag); }
   .d-narrow { display: inline; }
   .d-box, .d-name { display: flex; flex-direction: column; gap: .15rem; min-height: 44px; justify-content: center; font-size: .9rem; line-height: 1.4; }
   .d-name { background: none; padding: 0; }
-  .d-name.d-chosen { line-height: 1.4; margin-block: -3px; } /* A mark moves nothing below it: the name keeps its height, and the border takes no room. */
+  /* A mark moves nothing below it: the thicker border takes no room, above or beside, and the sentence under the name keeps
+     its weight. Else one that just fits takes a line more. */
+  .d-name.d-chosen { line-height: 1.4; margin: -2px calc(-2px - .1rem); padding: 0 .1rem; font-weight: 400; }
   .m-page .d-parts .d-holder > ul { border-left: 2px solid var(--edge); padding-left: .7rem; }
   .d-low { position: static; transform: none; background: none; }
   .d-cut { display: inline; }

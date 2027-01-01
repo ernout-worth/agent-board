@@ -1,6 +1,6 @@
 // A long word never pushes the page sideways: on every screen of the demo at 390 wide, a word that fits nowhere is
 // put in every piece of text, and nothing may stick out. The one rule for it is in public/style.css.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import { tabsOf } from '../public/tabs.js';
 import { VIEWS } from '../public/specs-views.js';
 import { sideways } from './specs-help.mjs';
@@ -178,5 +178,5 @@ test('the steps of a new project and the table of findings keep their words whol
   for (const project of ['library', 'planner']) {
     for (const width of [390, 320]) expect(await cutAt(`${project}/home`, '.phase', width), `the steps of ${project} at ${width}`).toEqual([]);
   }
-  for (const width of [360, 320]) expect(await cutAt('demo/home', 'table.kinds', width), `the findings at ${width}`).toEqual([]);
+  for (const width of [360, 320]) expect(await cutAt('lantern/team', 'table.kinds', width), `the findings at ${width}`).toEqual([]);
 });

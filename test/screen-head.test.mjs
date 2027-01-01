@@ -31,3 +31,7 @@ test('Specs starts with the head, with a map, without one and when it could not 
     assert.equal(html.match(/<h1/g).length, 1);
   }
 });
+
+test('Per plan on Team has its head', () => {
+  assert.equal(screenHeadHtml('plans', { name: 'X' }), '<header class="screen-head"><h1>Team</h1><p>One plan at a time: its numbers, next to what the architect learned from it. Plans differ in size, so the board does not compare them.</p><p class="muted">Source: the plans and look-backs on this computer.</p></header>');
+});

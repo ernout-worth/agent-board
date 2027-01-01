@@ -1,7 +1,7 @@
 // Epic: Pauze en play
 // What the user clicks through for AB-236 and AB-237, by what is read on the screen, wide and 390 wide. Each width has a demo
 // of its own, without AGENT_BOARD_DEMO_STILL: the invented agents finish, and nothing one width presses is seen by the other.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import { startDemo } from '../test/ports.mjs';
 
 let server;
@@ -23,14 +23,14 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   await page.goto(`${base}/#/demo/board`);
   const line = page.locator('#paused');
   const held = page.locator('#view').getByText('On pause: the board sends this back after Play.');
-  await expect(page.locator('#auto-fix')).toHaveText('Auto-fix: off');
+  await expect(page.locator('#auto-fix')).toHaveAccessibleName('Auto-fix: off');
   await expect(line).toBeEmpty();
 
   await press(page, page.getByRole('button', { name: /^Pause/ }));
   await expect(line).toContainText(/On pause since \d\d:\d\d/);
   await expect(line).toContainText('Nothing new starts.');
-  await expect(line).toContainText('2 are finishing their step: DEMO-2: Sign-in page, DEMO-5: Search in orders.');
-  await expect(line.getByRole('link', { name: 'DEMO-2: Sign-in page' })).toBeVisible();
+  await expect(line).toContainText('2 are finishing their step: DEMO-2 · Sign-in page, DEMO-5: Search in orders.');
+  await expect(line.getByRole('link', { name: 'DEMO-2 · Sign-in page' })).toBeVisible();
   await fits(page);
 
   // Auto-fix may go on during a pause: what it would send back stays, and says so.
@@ -81,7 +81,7 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\/team /);
   // The tickets go back to the coder, and auto-fix is still on.
   await expect(held).toHaveCount(0);
-  await expect(page.locator('#auto-fix')).toHaveText(/^Auto-fix: on since /);
+  await expect(page.locator('#auto-fix')).toHaveAccessibleName('Auto-fix: on');
   await fits(page);
   await expect(line).toBeEmpty({ timeout: 45_000 });
 });

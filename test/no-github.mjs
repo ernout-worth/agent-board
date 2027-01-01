@@ -2,6 +2,8 @@
 // every question and writes it down, and a test during which that happened fails. A stand-in that a test prepared goes
 // before it on the PATH. The GitHub CLI's own sign-in is out of sight too, so a `gh` found another way has none.
 //
+// No test reads or writes the board's record in the user's own folder.
+//
 // No test reads the chats of the person who runs it either: the board and `team.mjs` get an empty folder, also over one that
 // was set outside the run. A test that sets a folder of its own keeps it. A test that starts one of them with the user's own
 // folder, or leaves that behind for the next test, fails; the program it started gets the empty folder.
@@ -19,6 +21,10 @@ if (!process.env.AGENT_BOARD_GH_GUARD) {
   chmodSync(join(dir, 'gh'), 0o755);
   mkdirSync(join(dir, 'no-chats'));
   process.env.AGENT_BOARD_SESSIONS = join(dir, 'no-chats');
+  // The board's own record of its switches (src/own-record.mjs): never the one in the user's folder.
+  process.env.AGENT_BOARD_OWN_RECORD = join(dir, 'own-record');
+  // Where Claude Code keeps whole conversations: a folder that is not there.
+  process.env.CLAUDE_CONFIG_DIR = join(dir, 'no-claude');
   Object.assign(process.env, { AGENT_BOARD_GH_GUARD: dir, PATH: `${dir}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'signed-out'), GH_TOKEN: 'invented' });
   delete process.env.GITHUB_TOKEN;
   process.on('exit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
