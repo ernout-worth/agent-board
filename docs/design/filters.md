@@ -5,7 +5,7 @@ What you switch often stands in sight as buttons side by side, each with its num
 ## In short
 A filter you use often is a set of buttons side by side, always in sight, each with its number. One click turns it on, and one click turns it off. A filter that hides something that waits for you says so, and says which.
 
-Short text checked: 2027-01-01 · f43af44a1eba · 60944dd4c2a1
+Short text checked: 2027-01-01 · 4d470137debf · 60944dd4c2a1
 
 ## Details
 
@@ -13,4 +13,4 @@ Use `.seg`: a `div` with `role="group"` and a name, holding buttons with `aria-p
 
 Example: "All tickets 50" and "Needs you 3" above the Board.
 
-One thing you turn on now and then, such as the finished epics on Board and Stories, is a tick box with its number at the top, with the other filters: "Show finished epics (12)". It hides nothing that waits for the user.
+Something that asks the same question as a list that is there already is a choice in that list, not a control of its own. The list of epics on Board and Stories starts at "active epics" and has "all epics (12 finished)" for the finished ones too. It hides nothing that waits for the user.
