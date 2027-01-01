@@ -176,6 +176,13 @@ $('view').addEventListener('click', (e) => {
   ($(id) ?? $(`column-${dataset.boardAll ?? dataset.boardHidden}`))?.focus();
 });
 $('view').addEventListener('change', (e) => {
+  // "Show finished epics", on Board and on Stories, is kept per project with what is folded.
+  if (e.target.id === 'finished-epics') {
+    localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'board/finished': e.target.checked }));
+    render();
+    $('finished-epics')?.focus();
+    return;
+  }
   if (e.target.id !== 'epic') return;
   localStorage.setItem(epicKey(), e.target.value);
   Object.assign(chosen, { epic: null, folds: {} });
