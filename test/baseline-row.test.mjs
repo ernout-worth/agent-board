@@ -398,6 +398,7 @@ test('the gaps block marks a line by the same rule, also by what stands at its i
   assert.equal(needs(of('gap. Ticket #2')), false);
   assert.equal(needs(of('gap. Ticket #4')), true);
   assert.equal(needs(of('gap', ['- Missing. Items: A1. Follow-up: Risk 4'])), true, 'every measure is built');
+  assert.equal(needs(of('gap', ['- Missing. Items: A1. Follow-up: Risk 1'])), false, 'a measure of the risk on the line runs');
   assert.equal(needs(of('gap', ['- Missing. Items: A1. Follow-up: ticket #9'])), false);
 });
 
