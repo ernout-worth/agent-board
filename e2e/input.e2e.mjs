@@ -153,3 +153,25 @@ test('with the keyboard only: tick a point on Tests, send it to Input, and drop 
   await expect(row).toHaveCount(0);
   await expect(page.locator('.in-unrated .in-name:focus')).toHaveCount(1);
 });
+
+test('the label "Improvement" is one line high, light and dark, and the improvement stands under Ideas', async ({ page }) => {
+  // Invented, and only in this page: the demo is shared, so nothing is sent to its Input.
+  await page.route('**/api/projects/demo', async (route) => {
+    const res = await route.fetch();
+    const data = await res.json();
+    data.feedback.items.push({ id: 'invented', type: 'improvement', name: 'An invented improvement', column: 'new', createdAt: '2026-12-20T10:00:00Z', point: { report: 1, steps: [] } });
+    await route.fulfill({ response: res, json: data });
+  });
+  await page.goto('/#/demo/feedback');
+  await page.getByRole('button', { name: /^Ideas / }).click();
+  const tag = page.locator('.in-row').filter({ hasText: 'An invented improvement' }).locator('.in-kind .tag');
+  await expect(tag).toHaveText('Improvement');
+  const other = page.locator('.in-row .in-kind .tag').filter({ hasText: /^Idea$/ }).first();
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    expect((await tag.boundingBox()).height).toBe((await other.boundingBox()).height);
+    // The word stays inside its column, and nothing falls off the side.
+    expect(await tag.evaluate((el) => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 0.5)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  }
+});

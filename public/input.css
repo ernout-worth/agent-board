@@ -10,10 +10,12 @@ details.in-group > summary { cursor: pointer; }
 details.in-group > .in-list, details.in-group > p { margin-top: .5rem; }
 .in-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
 /* The kind, the sentence with where it came from, and what you can do. */
-.in-row { position: relative; display: grid; grid-template-columns: 5rem 5.5rem minmax(0, 1fr) minmax(0, auto); gap: .3rem .9rem; align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+.in-row { position: relative; display: grid; grid-template-columns: 5rem 6.5rem minmax(0, 1fr) minmax(0, auto); gap: .3rem .9rem; align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
 .in-row:hover { border-color: var(--link); }
 /* What is new waits for your "Accept" or "Reject" (docs/design/colour.md). */
 .in-row.to-accept, .in-halfway .in-row { border-style: dashed; border-color: var(--amber-line); }
+/* A kind is one word, also the longest: "Improvement". */
+.in-kind .tag { white-space: nowrap; }
 .in-what { display: grid; min-width: 0; }
 .in-what .muted { font-size: .87rem; }
 /* A click anywhere on the row opens it; the buttons and tags lie above that. */
