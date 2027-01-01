@@ -230,7 +230,7 @@ test('the document and what was merged are read again right before a merge, only
 });
 
 test('what was merged can’t be read right before a merge: nothing merges and the ticket says so', { skip: !posix }, async (t) => {
-  const b = await wideBoard(t, { thenFailing: 'history(path' });
+  const b = await wideBoard(t, { thenFailing: { after: '/pulls/5/commits', words: 'history(path' } });
   await b.post('auto-merge', { notYet: true });
   await b.post('auto-merge', { position: 'all' });
   await b.post('pause', { paused: false });
