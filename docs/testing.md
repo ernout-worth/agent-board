@@ -34,7 +34,7 @@ Op 1280 en op 390 breed.
 
 Full run: `npm test` en `npm run e2e` op GitHub, bij elke pull request en elke push naar `main`. Dat is de keuze van de gebruiker voor dit project; een groene controle op precies die commit telt. `npm run untested` draai je hier, met de hand.
 
-Before every push: `node --test --test-name-pattern="^no test " --test-name-pattern="^every test through the screens " --test-name-pattern="^a test file run by itself " test/temp-dir.test.mjs test/free-port.test.mjs test/no-github.test.mjs test/e2e-setup.test.mjs`
+Before every push: `node --test --test-name-pattern="^no test " --test-name-pattern="^every test through the screens " --test-name-pattern="^a test file run by itself " --test-name-pattern="^every test file " test/temp-dir.test.mjs test/free-port.test.mjs test/no-github.test.mjs test/e2e-setup.test.mjs test/own-record.test.mjs`
 
 Die controles lezen alle testbestanden: ruim in een test een tijdelijke map alleen op met `removeTempDir`, en start `team.mjs watch` alleen met `runWatch` of `spawnWatch` uit `test/ports.mjs`.
 

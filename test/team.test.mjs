@@ -430,7 +430,7 @@ test('the checks that read the whole repository run before every push, and the t
   const patterns = [...command.matchAll(/--test-name-pattern="([^"]+)"/g)].map((m) => new RegExp(m[1]));
   assert.ok(files.length && patterns.length, 'docs/testing.md names the command');
   const runs = named.map(([file, names]) => [file, names.filter((name) => patterns.some((p) => p.test(name))).length]);
-  assert.deepEqual(runs, [['test/temp-dir.test.mjs', 1], ['test/free-port.test.mjs', 2], ['test/no-github.test.mjs', 1], ['test/e2e-setup.test.mjs', 1]]);
+  assert.deepEqual(runs, [['test/temp-dir.test.mjs', 1], ['test/free-port.test.mjs', 2], ['test/no-github.test.mjs', 1], ['test/e2e-setup.test.mjs', 1], ['test/own-record.test.mjs', 2]]);
 });
 
 test('the lead has a part on what a project needs: every moment, the command, and never a password, key or code', async () => {
