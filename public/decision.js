@@ -10,7 +10,10 @@ import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
 import { adviceOf, adviceText, kindTagHtml, outcomeHtml, severityTagHtml } from './report-view.js';
-import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
+import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf, verdictOf } from './review.js';
+
+// It stands in review.js, with what else holds a merge (AB-333); the pages keep asking it here.
+export { verdictOf };
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
@@ -42,22 +45,6 @@ export function countsText(report, answers = [], security = [], card = {}) {
   const other = open.filter((f) => !KINDS.some(([kind]) => kind === f.severity)).length;
   if (other) text.push(`${other} other`);
   return text.length ? text.join(', ') : 'No findings';
-}
-
-/**
- * The one verdict on a pull request (D62b): { merge, why }, or null when there is none to show. Every place uses this.
- * An important security finding turns it red, also one from a report about an older commit: the board can't tell if it is fixed.
- * `why` says in words what security does to it, and is empty when the verdict is the reviewer's own.
- */
-export function verdictOf(card) {
-  if (card.securityUnreadable) return { merge: false, why: 'The security report can’t be read, so the board can’t tell what security found.' };
-  // All findings not marked as fixed, whatever commit the report is about.
-  const n = openSecurityOf(card.securityReport, true).filter((f) => f.severity === 'important').length;
-  if (n) {
-    const found = n === 1 ? 'important finding' : `${n} important findings`;
-    return { merge: false, why: card.securityCurrent ? `Security: ${n === 1 ? `1 ${found} is` : `${found} are`} still open.` : `The security report is about an older commit, so the board can’t tell if its ${found} ${n === 1 ? 'is' : 'are'} fixed.` };
-  }
-  return typeof card.report?.wouldMerge === 'boolean' ? { merge: card.report.wouldMerge, why: '' } : null;
 }
 
 /**

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { access } from 'node:fs/promises';
 import { test } from 'node:test';
-import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord, MERGING_FILES, reviewedInstructions } from '../src/actions.mjs';
+import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord, reviewedInstructions } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { mergeArgs } from '../src/github.mjs';
 import { releasesOf } from '../src/releases.mjs';
@@ -246,11 +245,6 @@ test('a path written as one plain folder holds only what touches it', () => {
     assert.deepEqual(heldFor(shop(path), [`${folder}/x`]), ['It changes the path of shop: that rolls out.'], path);
     assert.deepEqual(heldFor(shop(path), ['src/a.js']), [], path);
   }
-});
-
-test('every file on the list of those that decide about merging exists', async () => {
-  for (const file of ['writers', 'release-asking', 'release-asks', 'release-round', 'release-switches']) assert.ok(MERGING_FILES.includes(`src/${file}.mjs`), file);
-  for (const file of MERGING_FILES) await access(new URL(`../${file}`, import.meta.url));
 });
 
 test('on the widest position a sensitive ticket waits for its security report where there is a specialist', () => {

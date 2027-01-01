@@ -9,7 +9,7 @@ import './no-github.mjs';
 import { mayMerge } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { itemsOf, placeCards, readOrders, saveOrders, withOrder } from '../src/merge-order.mjs';
-import { setAutoMerge } from '../src/project.mjs';
+import { setAutoMerge } from '../src/merge-facts.mjs';
 import { statusText } from '../src/team.mjs';
 import { advicePairs, dependsPairs, holdWaits, waitFor } from '../src/waits.mjs';
 import { demoProject, issue, pull, session } from './demo.mjs';

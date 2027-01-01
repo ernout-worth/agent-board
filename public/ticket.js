@@ -291,7 +291,7 @@ function autoMergeHtml(card) {
   const { autoMerge, mainFails, mergeBlocks = [] } = card;
   if (!autoMerge?.on) return mainFails ? `<p class="notice">${esc(mainFails)}${mergeBlocks.length ? '' : ' You can still merge this.'}</p>` : '';
   if (!autoMerge.blocks.length) return `<p class="auto-merge">The board merges this by itself at its next look.${autoMerge.position === 'all' ? widely(card, 'is') : ''}</p>`;
-  return `<div class="auto-merge"><p>The board won't merge this by itself:</p><ul>${autoMerge.blocks.map((b) => `<li>${esc(b.text)}</li>`).join('')}</ul></div>`;
+  return `<div class="auto-merge"><p>The board won't merge this by itself:</p><ul>${autoMerge.blocks.map((b) => `<li>${esc(b.text)}${b.files ? ` ${b.files.map((f) => `<code>${esc(f)}</code>`).join(', ')}` : ''}</li>`).join('')}</ul></div>`;
 }
 
 /** "Fix asked for" under Details: one line, the rest stands with the decision. */

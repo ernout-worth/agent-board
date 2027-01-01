@@ -1,0 +1,86 @@
+// The files of the board itself that decide about merging (AB-258, AB-333), each with why. A change to one waits for the
+// user, in the board's own project. Files that nearly every ticket changes are not on it: there the ticket says it.
+// A name under test/ without an ending covers every test file that starts with it.
+
+export const MERGING_REASONS = {
+  'src/merging-files.mjs': 'this list',
+  'src/actions.mjs': 'what holds a pull request',
+  'src/merge-facts.mjs': 'what the board knows for that',
+  'src/auto.mjs': 'the switches and what was tried',
+  'src/found-reports.mjs': 'whose report counts',
+
+  'src/board.mjs': 'what a ticket and a report say',
+  'src/github.mjs': 'what GitHub says, and the merge itself',
+  'src/auto-fix.mjs': 'what goes back first',
+  'src/own-tickets.mjs': 'what does not go back',
+  'public/own-tickets.js': 'what does not go back',
+  'public/review.js': 'which findings and verdict hold',
+  'src/fixes.mjs': 'what was asked on a commit',
+  'src/merge-order.mjs': 'holds for the order of merging',
+  'src/priority.mjs': 'which pull request goes first',
+  'src/waits.mjs': 'holds for the advice to wait',
+  'src/pause.mjs': 'nothing merges on pause',
+  'src/writers.mjs': 'whose words count',
+  'src/local.mjs': 'which reports and busy chats there are',
+  'src/releases.mjs': 'which paths roll out',
+  'src/own-record.mjs': 'what the board wrote itself',
+  'src/release-asking.mjs': 'when a release is asked',
+  'src/release-asks.mjs': 'what a release ask says',
+  'src/release-round.mjs': 'what holds a release',
+  'src/release-switches.mjs': 'the switches for releases',
+
+  'src/private-only.mjs': 'what may go to GitHub',
+  'src/post-check.mjs': 'what may go to GitHub',
+
+  'team/rules.md': 'the rules of every role',
+  'team/roles/reviewer.md': 'who judges, and by what',
+  'team/roles/security.md': 'who judges, and by what',
+  'team/settings.json': 'which roles judge',
+
+  'package.json': 'what the checks run on',
+  'package-lock.json': 'what the checks run on',
+  '.npmrc': 'what the checks run on',
+  'playwright.config.mjs': 'what the checks run on',
+  'test/no-github.mjs': 'keeps tests away from GitHub',
+
+  'test/merging-files': 'tests this list',
+  'test/actions': 'tests the holds',
+  'test/project-rules': 'tests the facts',
+  'test/auto.test.mjs': 'tests the switches',
+  'test/auto-merge': 'tests merging by itself',
+  'test/auto-fix': 'tests what goes back',
+  'test/found-report': 'tests whose report counts',
+  'test/board.test.mjs': 'tests the reading of tickets',
+  'test/github-': 'tests the calls to GitHub',
+  'test/own-tickets': 'tests what does not go back',
+  'test/security-verdict': 'tests the verdict',
+  'test/local': 'tests the reports and busy chats',
+  'test/priority': 'tests what goes first',
+  'test/releases': 'tests which paths roll out',
+  'test/merge-order': 'tests the order',
+  'test/waits': 'tests the advice to wait',
+  'test/pause': 'tests the pause',
+  'test/writers': 'tests whose words count',
+  'test/own-record': 'tests what the board wrote',
+  'test/release-ask': 'tests release asks',
+  'test/release-round': 'tests what holds a release',
+  'test/release-switch': 'tests the release switches',
+  'test/private-only': 'tests what may go to GitHub',
+  'test/post-check': 'tests what may go to GitHub',
+};
+
+export const MERGING_FILES = Object.keys(MERGING_REASONS);
+
+/** What the files that decide use from src/ and public/ and what is not on the list, with why. A test keeps the two together. */
+export const NOT_ON_THE_LIST = {
+  'src/project.mjs': 'changes too often: there the ticket says it',
+  'src/team.mjs': 'changes too often: there the ticket says it',
+  'public/decision.js': 'only words for a message, and it changes with Home',
+  'public/brief.js': 'only for the button that approves a brief',
+  'src/feedback.mjs': 'only for the buttons of feedback',
+  'src/ideas.mjs': 'only for the buttons of ideas',
+  'src/stars.mjs': 'only for stars',
+};
+
+/** Whether a path of a pull request, in small letters, is on the list. */
+export const isMergingFile = (path) => MERGING_FILES.some((name) => (/\.[a-z]+$/.test(name) ? path === name : path.startsWith(name)));
