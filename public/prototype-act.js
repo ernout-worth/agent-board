@@ -18,7 +18,8 @@ const page = { project: () => route().project, view: () => state.data?.prototype
 /** The button that was clicked is gone: the keyboard goes to where the story is now. */
 function settle(story, out) {
   const at = out ? document.getElementById(`pt-back-${story}`)?.closest('details') : document.querySelector(`[data-fold-id="prototype/${story}"]`);
-  at?.querySelector('summary')?.focus();
+  // With a filter on there is no group "Left out": the filter that is on takes it then.
+  (at?.querySelector('summary') ?? document.querySelector('[data-story-show][aria-pressed="true"]'))?.focus();
 }
 
 /** Sends one click and gives the answer, or throws the sentence of the server. */

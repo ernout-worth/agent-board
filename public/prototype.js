@@ -142,24 +142,27 @@ function leftHtml(epic, list, folds, pick) {
 }
 
 /** An epic with the stories that are asked for. With a filter on, it is open and that is not remembered. */
-function epicHtml(d, epic, list, { folds, filtered, open, marked, pick, left, at }) {
+function epicHtml(d, epic, list, { folds, filtered, open, marked, pick, rows, left, at }) {
   const id = `prototype/epic:${epic.name}`;
   const fold = filtered ? 'data-filter-fold' : 'data-fold-id';
   const busy = inState(epic.stories, 'board');
   const planned = inState(epic.stories, 'plan');
-  const far = epic.built === null ? '<span class="muted">How far: not known</span>' : `${barHtml(epic.stories)}<span class="muted">${epic.built} of ${epic.total} built${busy ? `, ${busy} on the board` : ''}${planned ? `, ${planned} in a plan` : ''}</span>`;
+  let far = '<span class="muted">How far: not known</span>';
+  if (epic.built !== null) far = !epic.total && left.length ? '<span class="muted">All left out: nothing to count</span>' : `${barHtml(epic.stories)}<span class="muted">${epic.built} of ${epic.total} built${busy ? `, ${busy} on the board` : ''}${planned ? `, ${planned} in a plan` : ''}</span>`;
   // One tick for all that can go in a plan, of the stories that are shown.
   const free = pick ? list.filter((s) => s.state === 'todo').map((s) => s.id) : [];
   const ticked = free.filter((s) => pick.ticks.has(s)).length;
   const tick = free.length
     ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-epic-${at}" data-pt-tick-epic="${esc(free.join(' '))}" aria-label="${esc(`All ${free.length === 1 ? '1 story' : `${free.length} stories`} of ${epic.name} that ${free.length === 1 ? 'is' : 'are'} not brought over`)}"${ticked === free.length ? ' checked' : ''}${ticked && ticked < free.length ? ' data-some class="some"' : ''}></label>`
     : '<span></span>';
-  return `<section class="pt-epic">${tick}<details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked, pick, leftHtml(epic, left, folds, pick))}</section>`;
+  return `<section class="pt-epic">${tick}<details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked, pick, leftHtml(epic, left, folds, rows))}</section>`;
 }
 
 /** The strip under the stories, the question in its place, or what was said after it. */
 function chosenHtml(d, view, pick) {
   const ticked = view.epics.flatMap((e) => e.stories.filter((s) => s.state === 'todo' && pick.ticks.has(s.id)).map((s) => ({ id: s.id, title: s.title, epic: e.name })));
+  // A tick on a story that got a ticket or was left out meanwhile is not seen any more, and would keep the page from reloading.
+  for (const id of pick.ticks) if (!ticked.some((s) => s.id === id)) pick.ticks.delete(id);
   if (pick.asked) return askedHtml(pick.asked, href({ project: d.id, view: 'board' }));
   const refused = pick.refused ? notAskedHtml(pick.refused.reason, { ticked: ticked.length, dropped: ticked.length < pick.refused.had }) : '';
   if (pick.asking && ticked.length) return `${refused}${askHtml(ticked, { paused: Boolean(d.pause?.paused), busy: pick.busy })}`;
@@ -198,7 +201,7 @@ function mainHtml(d, view, { folds, part, show, pick }) {
     const list = e.stories.filter(keeps);
     const left = asked === 'all' ? (e.leftOut ?? []).filter(ofPart) : [];
     // An epic whose stories are all gone has nothing left to show: they stand under "No longer in the prototype".
-    return !list.length && !left.length && (filtered || !e.total) ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO, marked: view.change?.stories, pick: can, left, at });
+    return !list.length && !left.length && (filtered || !e.total) ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO, marked: view.change?.stories, pick: can, rows: pick, left, at });
   }).join('');
   const none = filtered && !epics ? `<p class="muted">No story is like this. <button type="button" class="quiet" data-story-show="all" data-part-show="" data-then="${view.unread ? 'part-filter' : 'story-show-all'}">Show all stories</button></p>` : '';
 

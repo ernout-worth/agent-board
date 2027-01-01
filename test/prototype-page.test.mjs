@@ -381,6 +381,12 @@ test('ticks are drawn, the epic says all or some of them, and the strip names ho
   assert.match(all, /data-pt-tick-epic="P4 P6" aria-label="[^"]*" checked>/);
   assert.match(all, /Make a plan for 2 stories/);
   // A ticked story that meanwhile is on its way is not counted any more.
+  const stale = picked(['P2', 'P4', 'P5']);
+  draw(choosable(), {}, { pick: stale });
+  assert.deepEqual([...stale.ticks], ['P4']);
+  // While GitHub can't be read nothing is forgotten.
+  draw(choosable({ unread: true, built: null }), {}, { pick: stale });
+  assert.deepEqual([...stale.ticks], ['P4']);
   assert.doesNotMatch(draw(choosable(), {}, { pick: picked(['P2', 'P5']) }), /pt-go/);
 });
 
@@ -428,6 +434,12 @@ test('what is left out stands folded under its epic with "Bring back", also when
   assert.match(html, /<summary>Left out 1 · it doesn’t count<\/summary><ul><li><span class="ref">P9<\/span><span>A &lt;b&gt; thing <span class="muted">· you left it out today<\/span><\/span><button [^>]*data-pt-back="P9" aria-label="Bring back P9 A &lt;b&gt; thing">Bring back<\/button>/);
   assert.match(html, /<h2>Stock<\/h2>[^]*data-pt-back="P10"/);
   assert.match(html, /0 not brought over, 2 left out/);
+  // An epic with everything left out says so, not "0 of 0 built".
+  assert.match(html, /<h2>Stock<\/h2>[^]*All left out: nothing to count/);
+  assert.doesNotMatch(html, /0 of 0 built/);
+  // Also without GitHub a "Bring back" that fails says why.
+  const failed = picked([], { failed: { id: 'P9', text: 'Not saved.' } });
+  assert.match(draw(without({ unread: true, built: null }), {}, { pick: failed }), /<strong>Not brought back\.<\/strong> Not saved\./);
   // With a filter on a state they are not among the stories that are asked for.
   assert.doesNotMatch(draw(without(), {}, { pick: picked(), show: 'built' }), /Left out|Stock/);
 });
