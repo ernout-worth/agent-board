@@ -162,7 +162,7 @@ function changeSub(s) {
   if (s.changing) return `You chose ${onDay(s.changing.at)} that the product changes too. The architect writes a plan for it`;
   if (s.keptAt) return `The product differs on purpose. You chose that ${onDay(s.keptAt)}`;
   if (!s.outdated) return '';
-  const keys = s.tickets.filter((t) => t.open).map((t) => t.key ?? `#${t.number}`);
+  const keys = s.tickets.filter((t) => s.outdated.includes(t.number)).map((t) => t.key ?? `#${t.number}`);
   return `The prototype changed after the ticket was written. ${esc(both(keys))} ${keys.length === 1 ? 'is' : 'are'} about how it was`;
 }
 
@@ -279,7 +279,7 @@ function mainHtml(d, view, { folds, part, show, pick }) {
 
     // A filter, or the state the story has now, can keep it off the page: then the reason stands under the list.
   const f = pick?.failed;
-  const unseen = f && !`${epics}`.includes('id="pt-failed"') ? `<div class="not-read" id="pt-failed" tabindex="-1" role="alert"><p><strong>${esc(f.id)} was not ${f.back ? 'brought back' : 'left out'}.</strong> ${esc(f.text)}</p></div>` : '';
+  const unseen = f && !`${epics}`.includes('id="pt-failed"') ? `<div class="not-read" id="pt-failed" tabindex="-1" role="alert"><p><strong>${esc(f.id)} was not ${f.keep ? 'kept' : f.change ? 'chosen' : f.back ? 'brought back' : 'left out'}.</strong> ${esc(f.text)}</p></div>` : '';
 
   return `${backHtml(view.back)}${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}${unseen}${can ? chosenHtml(d, view, can) : ''}`;
 }

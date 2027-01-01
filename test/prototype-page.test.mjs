@@ -599,7 +599,7 @@ test('after each choice the story says so, without yellow', () => {
 });
 
 test('a story on the board that changed says its ticket is about how it was, and asks nothing', () => {
-  const html = shown({ state: 'board', outdated: true, tickets: [ticket(61)] });
+  const html = shown({ state: 'board', outdated: [61], tickets: [ticket(61), ticket(62)] });
   assert.match(html, /The prototype changed after the ticket was written\. SH-61 is about how it was/);
   assert.doesNotMatch(html, /tag waits|data-pt-change|data-pt-keep/);
 });
@@ -609,4 +609,12 @@ test('the tickets for a change stand with the story, and a refusal with the butt
   const html = shown(toChoose, picked([], { changes: true, failed: { id: 'P1', keep: true, text: 'Invented reason.' } }));
   assert.equal(html.match(/Invented reason/g).length, 1);
   assert.match(html, /Not kept\./);
+});
+
+test('a refused keep or change of a story that a filter keeps off the page is said as what it was', () => {
+  for (const [kind, said] of [['keep', 'kept'], ['change', 'chosen']]) {
+    const pick = picked([], { changes: true, failed: { id: 'P1', [kind]: true, text: 'Invented reason.' } });
+    const html = draw(changedStory(toChoose), {}, { show: 'todo', pick });
+    assert.match(html, new RegExp(`P1 was not ${said}\\.</strong> Invented reason\\.`));
+  }
 });

@@ -51,7 +51,7 @@ export async function readAsks(root, id, unread = []) {
  */
 export function openStories(ask, issues = []) {
   const named = (id) => (Object.hasOwn(ask.changed ?? {}, id)
-    ? changeTicketsFor(issues, id).some((i) => i.createdAt > ask.at)
+    ? changeTicketsFor(issues, id).some((i) => Date.parse(i.createdAt) > Date.parse(ask.at))
     : storyState({ id, product: { state: 'none', tickets: [] } }, issues).tickets.length > 0);
   return ask.stories.filter((id) => !ask.free.includes(id) && !named(id));
 }
@@ -430,7 +430,9 @@ function changeText(story, from) {
       ...c.was.map((line) => `- It was: ${quoted(line)}`),
       ...c.now.map((line) => `- It is now: ${quoted(line)}`),
     ]),
-    ...(story.gone ? ['- It is gone from the prototype: take it out of the product.'] : []),
+    story.gone ? '- It is gone from the prototype: take it out of the product.'
+      // What the user kept as it is before stays so, also where "Does" says something else.
+      : '- Change only what differs between "It was" and "It is now". The rest of the story stays in the product as it is, also where "Does" says otherwise.',
   ];
 }
 
@@ -468,7 +470,10 @@ function briefText({ project, ask, chosen, musts }) {
     '- Nothing that a story names as "Not finished", without asking the user first.',
     '',
     '## Done when',
-    ...chosen.map((s) => (isChange(s) && s.gone ? `- Story ${s.id}: the product no longer does it.` : `- Story ${s.id}: the product does what "What it is" says under it.`)),
+    ...chosen.map((s) => {
+      if (!isChange(s)) return `- Story ${s.id}: the product does what "What it is" says under it.`;
+      return s.gone ? `- Story ${s.id}: the product no longer does it.` : `- Story ${s.id}: the product does what "It is now" says, no longer what "It was" says.`;
+    }),
     '',
     '## Fixed choices',
     '- The prototype leads for what the product can do, the rules of the project for how it is built.',

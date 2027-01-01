@@ -17,7 +17,7 @@ const isDecisions = (d) => isObject(d) && isObject(d.leftOut)
 export async function readDecisions(root, id, unread = []) {
   const found = await readJsonFile(decisionsFile(root, id), {
     check: (d) => (isDecisions(d) ? null : 'does not have the form of the decisions'),
-    line: (name, why) => `The file ${name} of the prototype ${why}, so no story counts as left out.`,
+    line: (name, why) => `The file ${name} of the prototype ${why}, so no story counts as left out or as kept as it is.`,
     unread,
   });
   return found === undefined ? { leftOut: {} } : found;
@@ -60,18 +60,21 @@ export function openChange(story, { asks = [], kept = {} } = {}) {
 }
 
 /**
- * A story with what stands of its change: on the board, `outdated` when a ticket is about how it was. Built, one of
+ * A story with what stands of its change: on the board, `outdated` names the tickets that are about how it was. Built, one of
  * `change` (to choose: { lines, at }), `changing` (a plan is asked and has no ticket yet: { n, at }) or `keptAt`.
  */
 function withChange(s, { asks, kept }) {
-  if (s.state === 'board') return s.changes?.some((c) => c.afterTicket) ? { ...s, outdated: true } : s;
+  if (s.state === 'board') {
+    const older = [...new Set((s.changes ?? []).flatMap((c) => c.afterTicket ?? []))];
+    return older.length ? { ...s, outdated: older } : s;
+  }
   const lines = s.state === 'built' ? productLines(s) : [];
   if (!lines.length) return s;
   const open = openChange(s, { asks, kept });
   if (open.length) return { ...s, change: { lines: open, at: open.at(-1).at } };
   const latest = lines.at(-1).in;
   const ask = asks.find((a) => a.changed && Object.hasOwn(a.changed, s.id) && !a.free.includes(s.id) && a.version >= latest);
-  if (ask) return (s.changeTickets ?? []).some((t) => t.createdAt > ask.at) ? s : { ...s, changing: { n: ask.n, at: ask.at } };
+  if (ask) return (s.changeTickets ?? []).some((t) => Date.parse(t.createdAt) > Date.parse(ask.at)) ? s : { ...s, changing: { n: ask.n, at: ask.at } };
   return kept[s.id]?.version >= latest ? { ...s, keptAt: kept[s.id].at } : s;
 }
 

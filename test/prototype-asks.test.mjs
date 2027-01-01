@@ -15,7 +15,7 @@ import { markdown } from '../public/markdown.js';
 import { parseBrief } from '../src/board.mjs';
 import { askCommand, askDone, askInstructions, askLines, asksDir, askUpdate, bringBack, briefsOf, dropAsk, keepAsIs, leaveOut, makeAsk, newAsks, openStories, readAsks, takeAsk, writeBrief } from '../src/prototype-asks.mjs';
 import { prototypeClick } from '../src/prototype-clicks.mjs';
-import { decisionsFile, openChange, updating, withChoices } from '../src/prototype-decisions.mjs';
+import { decisionsFile, openChange, readDecisions, updating, withChoices } from '../src/prototype-decisions.mjs';
 import { readBriefs } from '../src/local.mjs';
 import { prototypeView, storiesDir, storiesProblems, storyState } from '../src/prototype.mjs';
 import { Refused } from '../src/requests.mjs';
@@ -638,6 +638,8 @@ test('a choice for a changed story gets a brief with what it was and is, and is 
   const text = await brief(root, ask.n);
   assert.match(text, /- It was: `Pick a day\.`\n- It is now: `Pick a day and a time\.`/);
   assert.match(text, /It is gone from the prototype: take it out of the product\./);
+  assert.match(text, /Change only what differs between "It was" and "It is now"\./);
+  assert.match(text, /- Story P1: the product does what "It is now" says, no longer what "It was" says\./);
   assert.match(text, /- Story P5: the product no longer does it\./);
   assert.match(text, /A ticket that changes P1, P5 names it on a line `\*\*Prototype change:\*\*`/);
 
@@ -682,7 +684,7 @@ test('what stands of a change goes with the story: to choose, in a plan, kept, o
   assert.equal(of(s, { kept: { P1: { version: 2, at: 'then' } } }).keptAt, 'then');
   assert.equal(of({ ...s, state: 'todo' }).change, undefined);
   assert.equal(of({ ...s, state: 'board' }).outdated, undefined);
-  assert.equal(of({ ...s, state: 'board', changes: [changed(2, { afterTicket: true })] }).outdated, true);
+  assert.equal(of({ ...s, state: 'board', changes: [changed(2, { afterTicket: [7] })] }).outdated.join(), '7');
   assert.ok(withChoices({ epics: [], gone: [s] }, {}).gone[0].change);
 });
 
@@ -691,7 +693,11 @@ test('the view says which lines came after the ticket, and lists the tickets for
   const found = { there: true, read: { n: 2, stories }, days: { 2: '2026-03-01T00:00:00Z' } };
   const of = (issues) => prototypeView(found, { issues }).epics[0].stories[0];
   const open = (createdAt) => ticket(7, '**Prototype:** P1', { createdAt });
-  assert.equal(of([open('2026-02-01T00:00:00Z')]).changes[0].afterTicket, true);
+  assert.deepEqual(of([open('2026-02-01T00:00:00Z')]).changes[0].afterTicket, [7]);
+  // Only an open ticket that is older: a finished one says nothing about a newer one that is open.
+  const older = done(6, '**Prototype:** P1');
+  assert.equal(of([older, open('2026-04-01T00:00:00Z')]).changes[0].afterTicket, undefined);
+  assert.deepEqual(of([older, open('2026-02-01T00:00:00Z'), ticket(8, '**Prototype:** P1', { createdAt: '2026-04-01T00:00:00Z' })]).changes[0].afterTicket, [7]);
   assert.equal(of([open('2026-04-01T00:00:00Z')]).changes[0].afterTicket, undefined);
   const s = of([built, ticket(11, '**Prototype change:** P1', { createdAt: '2026-03-02T00:00:00Z' })]);
   assert.deepEqual([s.state, s.changeTickets.map((t) => [t.number, t.open])], ['built', [[11, true]]]);
@@ -721,4 +727,27 @@ test('the clicks: keep saves it, and in the demo only a story with an open chang
 test('a changed story that is still on the board is not chosen again', async () => {
   const root = await changedBoard(versions(changed(2)));
   await assert.rejects(makeAsk(root, project, ['P1'], opts([ticket(7, '**Prototype:** P1')])), /Story P1 is on the board already\./);
+});
+
+test('times are compared as times, also with another offset', () => {
+  const stories = version([story('P1', { changes: [changed(2)] })]);
+  // 01:00 at +02:00 is before 23:30 of the day before in UTC.
+  const found = { there: true, read: { n: 2, stories }, days: { 2: '2026-03-01T01:00:00+02:00' } };
+  const of = prototypeView(found, { issues: [ticket(7, '**Prototype:** P1', { createdAt: '2026-02-28T23:30:00Z' })] }).epics[0].stories[0];
+  assert.equal(of.changes[0].afterTicket, undefined);
+  const ask = { stories: ['P1'], free: [], changed: { P1: 2 }, at: '2026-03-01T00:00:00.000Z' };
+  const at = (createdAt) => openStories(ask, [ticket(9, '**Prototype change:** P1', { createdAt })]);
+  assert.deepEqual([at('2026-03-01T01:00:00+02:00'), at('2026-02-28T23:30:00-02:00')], [['P1'], []]);
+  const s = { id: 'P1', state: 'built', changes: [changed(2)], changeTickets: [{ createdAt: '2026-02-28T23:30:00-02:00' }] };
+  const shown = withChoices({ epics: [{ stories: [s] }], gone: [] }, { asks: [{ ...ask, n: 1, kind: 'build', version: 2 }] }).epics[0].stories[0];
+  assert.equal(shown.changing, undefined);
+});
+
+test('a damaged decisions file says that nothing counts as kept either', async () => {
+  const root = await board();
+  await mkdir(join(root, 'data', 'demo', 'prototype'), { recursive: true });
+  await writeFile(decisionsFile(root, 'demo'), '[]');
+  const unread = [];
+  assert.equal(await readDecisions(root, 'demo', unread), null);
+  assert.match(unread[0], /no story counts as left out or as kept as it is\./);
 });

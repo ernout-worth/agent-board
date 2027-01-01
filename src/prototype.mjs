@@ -517,9 +517,13 @@ export function prototypeView(found, { issues = [], stillWork = [], unread = fal
   const of = (story) => {
     const { id, title, does, where, files, part } = story;
     const state = unread ? { state: null, tickets: [], seen: null, missing: null } : storyState(story, issues, working);
-    // On the board, and this line came after a ticket for the story was written: the ticket is about how it was.
-    const later = (at) => state.state === 'board' && state.tickets.some((t) => t.createdAt && t.createdAt < at);
-    const changes = listed(story.changes).map(({ in: v, kind, was, now, inProduct }) => ({ in: v, kind, was, now, at: days[v] ?? null, ...(inProduct && { inProduct }), ...(kind === 'prototype' && later(days[v] ?? '') && { afterTicket: true }) }));
+    // On the board: the open tickets written before a line came are about how the story was.
+    const unfinished = state.state === 'board' ? state.tickets.filter((t) => t.state === 'OPEN' || working.has(t.number)) : [];
+    const before = (at) => unfinished.filter((t) => Date.parse(t.createdAt) < Date.parse(at)).map((t) => t.number);
+    const changes = listed(story.changes).map(({ in: v, kind, was, now, inProduct }) => {
+      const older = kind === 'prototype' ? before(days[v]) : [];
+      return { in: v, kind, was, now, at: days[v] ?? null, ...(inProduct && { inProduct }), ...(older.length && { afterTicket: older }) };
+    });
     const changing = changes.length && !unread ? changeTicketsFor(issues, id).map((i) => ({ ...ticketOf(i, working), createdAt: i.createdAt ?? null })) : [];
     return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)), ...(changes.length && { changes }), ...(changing.length && { changeTickets: changing }) };
   };
