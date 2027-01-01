@@ -14,7 +14,7 @@
 <The rule, in plain words: when a new version goes to which environment. Set by the user with the project's lead; nobody else makes it up.>
 
 ## Who rolls out
-<Who does what, and what happens outside GitHub.>
+<Who does what, and what happens outside GitHub. Does a release go with a pull request? Say so, and who merges it.>
 
 ## How GitHub sees it
 <What happens with a merge under the path: does it go along at once, or does it wait? A pull request that puts a new build in the folder has one line in its description: `Built from: <commit>`, the commit the build was made from.>

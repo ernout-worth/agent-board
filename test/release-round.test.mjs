@@ -1,7 +1,7 @@
 // When a release may be asked (AB-314): what holds it, the daily moment, and how far an ask is. Everything is invented.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BEGIN_WAIT, checksOf, dueMoment, holdOf, lastMoment, LATE, makeAsk, newsOf, outcomeOf, PATIENCE, progressOf, sinceCommit, standingOf, tendedAsk } from '../src/release-round.mjs';
+import { BEGIN_WAIT, checksOf, dueMoment, holdOf, lastMoment, LATE, makeAsk, newsOf, outcomeOf, PATIENCE, progressOf, sinceCommit, standingOf, tendedAsk, dueWant, NOT_NOW, notNow, prMayGo } from '../src/release-round.mjs';
 
 // Local parts, so the moments are the same in every time zone.
 const at = (day, h, m = 0) => new Date(2026, 4, day, h, m).getTime();
@@ -321,4 +321,104 @@ test('a release that may take longer than 30 minutes still goes on after 45, and
   const of = (takes) => standingOf({ reports: true, takes, deployments, rows: [], readAt: at(3, 7), now: at(3, 7) });
   assert.deepEqual([of(90).going, of(90).stands, holds({ standing: of(90) })], [true, null, ['busy', 'busy', 'busy']]);
   assert.deepEqual([of(30).going, of(30).stands], [false, 'quiet']);
+});
+
+// The lead’s own moment, and whether a release may begin (AB-315).
+const sw = { on: true, since: iso(1, 7), at: '07:00' };
+const wanted = (more = {}) => dueWant({ want: { reason: 'x', at: iso(3, 10) }, sw, pause: playing, now: at(3, 10, 1), ...more });
+
+test('the lead’s own moment counts once, is waited for two hours, and is over after Play', () => {
+  assert.deepEqual([wanted().moment, wanted().late, wanted().expired, wanted().until], [iso(3, 10), false, false, iso(3, 12)]);
+  assert.equal(wanted({ want: undefined }), null);
+  assert.equal(wanted({ pause: { paused: true } }), null);
+  assert.equal(wanted({ sw: { ...sw, since: iso(3, 11) } }), null, 'said before the switch went on');
+  assert.notEqual(wanted({ sw: { on: false } }), null, 'off is a reason to refuse, and the lead hears it');
+  for (const result of ['asked', 'held']) assert.equal(wanted({ kept: { moment: iso(3, 10), result } }), null, result);
+  assert.equal(wanted({ kept: { moment: iso(3, 11), result: 'held' } }), null, 'an older one');
+  assert.notEqual(wanted({ kept: { moment: iso(3, 9), result: 'held' } }), null);
+  const waiting = { moment: iso(3, 10), result: 'waiting', why: 'running', first: iso(3, 10, 1), late: false };
+  assert.deepEqual([wanted({ kept: waiting }).expired, wanted({ kept: waiting, now: at(3, 12) }).expired], [false, true]);
+  assert.equal(outcomeOf(wanted({ kept: waiting, now: at(3, 12) }), 'running', at(3, 12)).why, 'running');
+  assert.equal(outcomeOf(wanted({ pause: { paused: false, changedAt: iso(3, 10, 30) }, now: at(3, 11) }), null, at(3, 11)).why, 'paused');
+  // A board that was not running then: the two hours start at the first look.
+  const late = wanted({ now: at(3, 18) });
+  assert.deepEqual([late.late, late.expired, late.until], [true, false, iso(3, 20)]);
+});
+
+test('the lead’s own moment follows the table: after a failed release only your click asks', () => {
+  const standing = standingOf({ reports: true, deployments: [deployment(1, 'FAILURE', iso(2, 7))], readAt: at(3, 10), now: at(3, 10) });
+  const of = (by) => holdOf({ on: true, paused: false, standing, news: true, checks: 'pass' }, by);
+  assert.deepEqual([of('lead'), of('daily'), of('you')], ['stands', 'stands', null]);
+});
+
+const may = (more = {}) => notNow({ sw, paused: false, ask: asked(), n: 1, facts: { reports: true, deployments: [], readAt: at(3, 7) }, now: at(3, 7, 1), ...more });
+
+test('may-release: yes only for the newest ask that the board made and that has not begun, and every other reason says no', () => {
+  assert.equal(may(), null);
+  assert.equal(may({ now: at(3, 9) }), null, 'asked long ago and not begun');
+  const no = {
+    paused: { paused: true },
+    off: { sw: { on: false } },
+    unknown: { facts: { reports: true } },
+    none: { ask: undefined },
+    number: { n: 2 },
+    unproven: { ask: asked({ unproven: true }) },
+    withdrawn: { ask: asked({ withdrawn: iso(3, 7) }) },
+    begun: { facts: { reports: true, deployments: [deployment(6, 'FAILURE', iso(3, 7))], readAt: at(3, 7) } },
+    busy: { ask: asked({ after: 7 }), facts: { reports: true, deployments: [deployment(7, 'IN_PROGRESS', iso(3, 6, 59))], readAt: at(3, 7) } },
+  };
+  for (const [why, more] of Object.entries(no)) assert.equal(may(more), why, why);
+  assert.deepEqual(Object.keys(NOT_NOW).sort(), Object.keys(no).sort());
+  assert.equal(may({ sw: { ...sw, since: iso(3, 8) } }), 'withdrawn', 'the switch went off and on again');
+  assert.equal(may({ facts: { reports: false } }), 'unknown');
+});
+
+test('an ask the board can’t prove holds nothing and says so', () => {
+  const ask = asked({ unproven: true });
+  const standing = standingOf({ ask, reports: true, deployments: [], readAt: at(3, 7), now: at(3, 7) });
+  assert.deepEqual([standing.progress.stage, standing.open, standing.noted], ['unproven', false, false]);
+  assert.equal(standingOf({ ask: asked({ note: 'x' }), reports: true, deployments: [], readAt: at(3, 7), now: at(3, 7) }).noted, true);
+  assert.equal(standingOf({ ask: asked({ note: 'x', after: 0 }), reports: true, deployments: [deployment(1, 'FAILURE', iso(3, 7))], readAt: at(3, 7), now: at(3, 7) }).noted, false, 'begun');
+});
+
+const environments = [{ name: 'sandbox', path: 'env/sandbox/', kind: 'sandbox' }, { name: 'live', path: 'env/live/', kind: 'production' }, { name: 'test', path: 'env/test/', kind: 'test' }];
+const release = (more = {}) => ({ state: 'OPEN', intoMain: true, isDraft: false, mergeable: 'MERGEABLE', body: 'Built from: abcdef1', restComplete: true, checks: [{ result: 'SUCCESS' }], files: ['env/sandbox/app.js', 'env/sandbox/a/b'], filesComplete: true, filesMoved: false, headSha: 'c'.repeat(40), ...more });
+const merge = (more, envs = environments, name = 'sandbox') => prMayGo(release(more), name, envs);
+
+test('--pr: yes prints the commit it looked at, and says when no check ran', () => {
+  assert.deepEqual(merge(), { commit: 'c'.repeat(40), checks: true });
+  for (const checks of [[], [{ result: 'SKIPPED' }]]) assert.deepEqual(merge({ checks }), { commit: 'c'.repeat(40), checks: false });
+  assert.deepEqual(merge({ headSha: 'd'.repeat(40) }).commit, 'd'.repeat(40), 'a commit pushed after the yes is another one');
+});
+
+test('--pr: each condition says no by itself', () => {
+  const no = [
+    [{ state: 'MERGED' }, /not open/],
+    [{ intoMain: false }, /default branch/],
+    [{ isDraft: true }, /draft/],
+    [{ mergeable: 'CONFLICTING' }, /has a conflict/],
+    [{ mergeable: 'UNKNOWN' }, /not said yet/],
+    [{ body: 'Built it from abcdef1' }, /Built from/],
+    [{ restComplete: false }, /checks can be seen/],
+    [{ checks: [{ result: 'SUCCESS' }, { result: 'FAILURE' }] }, /check fails/],
+    [{ checks: [{ result: 'IN_PROGRESS' }] }, /still runs/],
+    [{ filesComplete: false }, /files can be seen/],
+    [{ files: [] }, /files can be seen/],
+    [{ filesMoved: true }, /moves a file/],
+    [{ files: ['env/sandbox/a', 'env/sandbox-old/a'] }, /env\/sandbox-old\/a/],
+    [{ files: ['env/sandbox/a', 'README.md'] }, /README\.md/],
+    [{ files: ['Env/Sandbox/a'] }, /Env\/Sandbox/],
+    [{ headSha: null }, /its commit/],
+  ];
+  for (const [more, why] of no) assert.match(merge(more).no ?? 'yes', why, JSON.stringify(more));
+});
+
+test('--pr: production, a folder that is another’s too, or no folder at all is no', () => {
+  assert.match(merge({}, environments, 'live').no, /release by itself/);
+  assert.match(merge({}, environments, 'nobody').no, /release by itself/);
+  const beside = (path) => merge({}, [environments[0], { name: 'test', path, kind: 'test' }]).no ?? 'yes';
+  for (const path of ['env/sandbox/', 'env/', 'ENV/Sandbox/deep']) assert.match(beside(path), /also belongs to “test”/, path);
+  assert.match(merge({}, [{ name: 'sandbox', kind: 'sandbox', reports: true, path: null }]).no, /no one folder/);
+  // A name that stands twice names two folders.
+  assert.match(merge({}, [environments[0], { ...environments[0], path: 'env/other/' }]).no, /no one folder/);
 });

@@ -30,6 +30,9 @@ function barOf(env, environments) {
   // A path that can't be read may be any folder: that of production, or the test environment's own around production's.
   const unread = others.find((e) => e.odd) ?? (env.odd && others.some((e) => e.path != null) ? env : null);
   if (unread) return { why: 'unclear', with: unread.name };
+  // Not knowing where production is, the board can’t tell that this one stays out of it (AB-315).
+  const nowhere = others.find((e) => e.path == null);
+  if (nowhere) return { why: 'nopath', with: nowhere.name };
   if (env.path != null) {
     const other = others.find((e) => e.path != null && overlap(env.path, e.path));
     if (other) return { why: 'around', with: other.name };
@@ -71,7 +74,7 @@ const fileOf = (root, id) => join(dirOf(root, id), 'release-switches.json');
 const textOf = (state) => JSON.stringify(state, null, 2);
 const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
-const WHY = ['production', 'unknown', 'around', 'unclear', 'unfollowable', 'gone', 'outside', 'record'];
+const WHY = ['production', 'unknown', 'around', 'unclear', 'nopath', 'unfollowable', 'gone', 'outside', 'record'];
 /** What the board says about all switches of a project together: 'outside' or 'record'. */
 const SAYS = ['outside', 'record'];
 const anyOn = (state) => Object.values(state.environments).some((e) => e.on);
