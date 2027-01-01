@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareArgs, compareReader, readQueryArgs } from '../src/github.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets } from '../src/releases.mjs';
+import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets, liveSaid, saysBuild } from '../src/releases.mjs';
 import { latestHtml, releasesHtml, rowHtml, stuckReleaseHtml } from '../public/releases.js';
 import { autoMergeBlocks } from '../src/actions.mjs';
 import { state, viewsOf } from '../public/shared.js';
@@ -508,10 +508,28 @@ test('Home: when the reports could not be read, the line says what was last know
   assert.match(text(stuck(reportedEnv('a', failed(time(5, 8)), { error: 'invented' }))), /GitHub could not be read now: this is what was known today at 11:30\./);
 });
 
+test('the `live` lines of the whole list together, whatever they stand under (AB-259)', () => {
+  const said = (...lines) => liveSaid(`## Environments\n${lines.join('\n')}\n\n## Other\n- live: yes\n`);
+  for (const lines of [['- The shop of today', '  - live: yes'], ['- `a`: x', '- live: yes'], ['1. `a`: x', '   - live: yes'], ['- `a`: x', '  - **live:** yes'], ['- `a`: x', 'live: yes'], ['  - live: maybe', '  - live: yes']]) assert.equal(said(...lines), 'yes', lines.join('|'));
+  for (const value of ['true', 'ja', 'soon', '', 'nope', '<yes, once real users work with it>']) assert.equal(said(`  - live: ${value}`), 'unclear', value);
+  for (const lines of [['  - live: no'], ['  - live: Not yet.'], ['- `a`: x'], ['```', '- live: yes', '```'], ['<!--', '- live: yes', '-->'], ['<!-- - live: yes -->'], ['- `a`: real users, live: yes']]) assert.equal(said(...lines), null, lines.join('|'));
+});
+
+test('a `kind` line that gives no kind is told apart from no line (AB-259)', () => {
+  const of = (line) => environmentsOf(`## Environments\n- \`a\`: x\n${line}\n`)[0].kindOdd;
+  for (const line of ['  - kind: production (customers)', '  - kind: prod', '  - kind:', '  - **kind:** production', '  - kind: production\n  - kind: test']) assert.equal(of(line), true, line);
+  for (const line of ['  - kind: production', '  - kind: test', '  - what kind of thing', '<!--\n  - kind: prod\n-->']) assert.equal(of(line), undefined, line);
+});
+
+test('a pull request says it is a build also where no commit can be read from it (AB-259)', () => {
+  for (const body of ['Built from: abcdef0', '**Built from:** abcdef0', '- Built from: abcdef0', 'Built from: v1.2.0']) assert.equal(saysBuild(body), true, body);
+  for (const body of ['This was built from abcdef0', '', null]) assert.equal(saysBuild(body), false, String(body));
+});
+
 test('the line `live` says that real users work with an environment, only with yes (AB-259)', () => {
   const live = (...lines) => environmentsOf(`## Environments\n- \`a\`: x\n  - path: \`p\`\n${lines.join('\n')}\n`)[0].live;
-  for (const line of ['  - live: yes', '  - Live: YES', '  - `live`: `yes`', '  * live : yes  ']) assert.equal(live(line), true, line);
-  for (const line of ['  - live: no', '  - live: yes, from May', '  - live:', 'live: yes']) assert.equal(live(line), undefined, line);
+  for (const line of ['  - live: yes', '  - Live: YES', '  - `live`: `yes`', '  * live : yes  ', '  - live: yes, from May', '  - live: yes.', '  - live: yes (customers)', '  - live: yes <!-- since May -->', '  - live: **yes**']) assert.equal(live(line), true, line);
+  for (const line of ['  - live: no', '  - live: true', '  - live: yesterday', '  - live:', 'live: yes']) assert.equal(live(line), undefined, line);
   assert.equal(live('  - live: yes', '  - live: yes'), true);
   // Lines that differ: yes counts, as it only makes the board more careful.
   assert.equal(live('  - live: no', '  - live: yes'), true);

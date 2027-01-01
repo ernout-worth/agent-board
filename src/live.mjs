@@ -2,26 +2,31 @@
 // never looks whether something runs, and no address is asked: only the releases document, what was merged, and what the
 // user said with a click.
 
+import { liveSaid } from './releases.mjs';
+
 const PRODUCTION = ['production', 'prod', 'productie', 'live'];
 
 /**
- * Whether a build for this environment counts: `kind: production`, or no kind and a name people give to production. The name
- * counts only here, where it does no more than put auto-merge back to ordinary tickets.
+ * Whether a build for this environment counts: `kind: production`, a `kind` line that can't be read, or no such line and a
+ * name people give to production. The name counts only here, where it does no more than put auto-merge back to ordinary tickets.
  */
-const isProduction = (env) => (env.kind ? env.kind === 'production' : PRODUCTION.includes(env.name.toLowerCase()));
+const isProduction = (env) => (env.kind ? env.kind === 'production' : env.kindOdd || PRODUCTION.includes(env.name.toLowerCase()));
 
 /** Whether what was merged under a path since `at` can't be told: the question failed, or older commits were left out. */
 const hidden = (env, at) => Boolean(env.error) || Boolean(env.more && env.rows?.length && env.rows.every((r) => Date.parse(r.at) > at));
 
 /**
- * { is: 'live' | 'not-live' | 'unsure', why: 'document' | 'build' | null, unread }. `releases` is what `releasesOf` gave, or null
+ * { is: 'live' | 'not-live' | 'unsure', why: 'document' | 'build' | 'line' | null, unread }. `releases` is what `releasesOf` gave, or null
  * without the document, `releasesUnread` why it could not be asked, `notLive` since when the user says it isn't live.
  * `unread`: the document or the builds could not be read, so nothing is decided from their absence.
  */
 export function liveOf({ releases = null, releasesUnread = null, notLive = null } = {}) {
   const listed = releases?.environments ?? [];
-  if ([...listed, ...(releases?.unreadable ?? [])].some((e) => e.live)) return { is: 'live', why: 'document', unread: false };
+  const said = liveSaid(releases?.doc?.text);
+  if (said === 'yes' || [...listed, ...(releases?.unreadable ?? [])].some((e) => e.live)) return { is: 'live', why: 'document', unread: false };
   const noDocument = Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
+  // Something is written about being live and the board can't tell what: then it isn't sure, whatever was said before.
+  if (said === 'unclear') return { is: 'unsure', why: 'line', unread: false };
   if (!notLive) return { is: 'unsure', why: null, unread: noDocument };
   const at = Date.parse(notLive);
   const production = listed.filter((e) => e.path && isProduction(e));

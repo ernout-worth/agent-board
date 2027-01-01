@@ -720,6 +720,24 @@ test('since when says when the position changed, and the same position again kee
   assert.notEqual(merge.since, wide);
 }));
 
+test('“Not yet” counts from the reading the board went by, and is refused over a `live` line it can’t read', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE, now: () => new Date('2030-02-02T10:00:00Z') });
+  await assert.rejects(switches.notYet('shop', { is: 'unsure', why: 'line', unread: false }), /“live” line/);
+  await switches.notYet('shop', UNSURE, '2030-02-02T09:00:00.000Z');
+  assert.equal((await switches.look('shop')).notLive, '2030-02-02T09:00:00.000Z');
+  // A reading said to be from later than now counts as now.
+  await switches.notYet('shop', UNSURE, '2030-02-03T09:00:00.000Z');
+  assert.equal((await switches.look('shop')).notLive, '2030-02-02T10:00:00.000Z');
+}));
+
+test('going back over a `live` line that can’t be read is kept with that reason over a restart', () => inFolder(async (root) => {
+  const switches = board(root);
+  await switches.notYet('shop', UNSURE);
+  await switches.setPosition('shop', 'all', { live: STILL });
+  await switches.followLive('shop', { is: 'unsure', why: 'line', unread: false });
+  assert.equal((await board(root).look('shop')).back.why, 'line');
+}));
+
 test('the widest position is not built on a real board, and another value than the three is refused', () => inFolder(async (root) => {
   const switches = createSwitches({ root });
   await assert.rejects(switches.setPosition('shop', 'all'), /almost all tickets is coming later/);

@@ -692,12 +692,16 @@ const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) 
  * narrow one. For the widest position, and for "Not yet" (AB-259), the board first looks whether the project is live.
  */
 async function setSwitch(project, which, { on, position, accepted, saidLive, notYet, seen }) {
-  const liveNow = async () => (await projectData(project, false, true)).live;
+  const now = () => projectData(project, false, true);
+  const liveNow = async () => (await now()).live;
   if (which === 'merge' && seen === true) {
     await switches.seenBack(project.id);
     return 'Done.';
   }
-  if (which === 'merge' && notYet === true) return switches.notYet(project.id, await liveNow());
+  if (which === 'merge' && notYet === true) {
+    const { live, readAt } = await now();
+    return switches.notYet(project.id, live, readAt);
+  }
   if (which !== 'merge' || position === undefined) return switches.set(project.id, which, on);
   return switches.setPosition(project.id, position, position === 'all' ? { live: await liveNow(), accepted, saidLive } : undefined);
 }

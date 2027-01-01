@@ -4,6 +4,7 @@ import { feedbackColumn, isFeedback } from './feedback.mjs';
 import { ideaBlocks, isIdea, isLoneIdea } from './ideas.mjs';
 import { isMergingFile } from './merging-files.mjs';
 import { privateOnly } from './private-only.mjs';
+import { saysBuild } from './releases.mjs';
 import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf, verdictOf } from '../public/review.js';
@@ -215,7 +216,7 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const left = tickets.filter((c) => c.wontClose).map((c) => `#${c.number}`);
   if (left.length) add('closes', `It doesn't say Closes ${left.join(', ')}, so the ticket stays open after the merge.`);
 
-  if (/^[ \t>*_-]*Built from\b[*_]*:/im.test(pr.body ?? '')) add('build', 'This is a build: it rolls out.');
+  if (saysBuild(pr.body)) add('build', 'This is a build: it rolls out.');
   const files = (pr.files ?? []).map(plainPath);
   // A path the board can't read as one folder, and the whole repository, count as every file (AB-335).
   for (const env of environments) {

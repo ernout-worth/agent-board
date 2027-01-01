@@ -16,7 +16,7 @@ const lineOf = (position, merge, now) => (position === 'off' ? 'Every ticket wai
 /** "today at 14:20", or "3 Jan at 14:20" for another day. */
 const whenText = (time, now) => sinceText(time, now).replace(/^(.*?) ?(\d\d:\d\d)$/, (_, day, clock) => `${day || 'today'} at ${clock}`);
 
-const WHY = { document: (name) => `${name} is in production`, build: () => 'a build for production was merged', unsure: (name) => `the board can’t tell whether ${name} is in production` };
+const WHY = { document: (name) => `${name} is in production`, build: () => 'a build for production was merged', unsure: (name) => `the board can’t tell whether ${name} is in production`, line: () => 'the board can’t read a “live” line in docs/releases.md' };
 
 /** What the board says after it put auto-merge back by itself: `back` is `auto.back`, { at, why }. */
 export const backText = (name, back, now = Date.now()) => `Auto-merge is back on “${NAMES.ordinary}” since ${whenText(back.at, now)}: ${WHY[back.why](name)}. Sensitive and large tickets wait for you again.`;

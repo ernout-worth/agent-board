@@ -7,6 +7,7 @@ import { releasesOf } from '../src/releases.mjs';
 const SAID = '2030-01-05T12:00:00.000Z';
 const doc = (list) => ({ path: 'docs/releases.md', url: '', title: 'Releases', text: `# Releases\n\n## Environments\n${list}\n` });
 const env = (name, ...lines) => [`- \`${name}\`: invented`, '  - path: `deploy`', ...lines.map((l) => `  - ${l}`)].join('\n');
+const pr = (at, body) => ({ ...merged(at, true), associatedPullRequests: { nodes: [{ ...merged(at, true).associatedPullRequests.nodes[0], body }] } });
 const merged = (at, build) => ({ oid: String(Date.parse(at)).padStart(40, '0'), committedDate: at, associatedPullRequests: { nodes: [{ number: 1, title: 'x', url: '', body: build ? 'Built from: abcdef0' : '', mergedAt: at, mergeCommit: { oid: String(Date.parse(at)).padStart(40, '0') } }] } });
 const releases = (list, commits = [], { more = false, error = null } = {}) => releasesOf({ doc: doc(list), repo: 'o/r', error, history: { name: 'main', target: { e0: { pageInfo: { hasNextPage: more }, nodes: commits } } } });
 const of = (rel, notLive = SAID, more = {}) => liveOf({ releases: rel, notLive, ...more });
@@ -74,4 +75,22 @@ test('a build merged with a merge commit or a rebase is never “no build”', (
   assert.deepEqual(of(releases(env('production'), [along(BEFORE, 'Built from: abcdef0')])), NOT);
   assert.deepEqual(of(releases(env('production'), [along(AFTER, 'no line')])), NOT);
   assert.deepEqual(of(releases(env('test'), [along(AFTER, 'Built from: abcdef0')])), NOT);
+});
+
+test('what merging calls a build, going back calls one too', () => {
+  for (const body of ['**Built from:** abcdef0', '- Built from: abcdef0', 'Built from: v1.2.0']) assert.deepEqual(of(releases(env('production'), [pr(AFTER, body)])), BUILD, body);
+  assert.deepEqual(of(releases(env('production'), [pr(BEFORE, 'Built from: v1.2.0')])), NOT);
+});
+
+test('a `kind` line that can’t be read counts as production', () => {
+  for (const kind of ['kind: production (customers)', 'kind: prod', 'kind: productie']) assert.deepEqual(of(releases(env('shop', kind), [merged(AFTER, true)])), BUILD, kind);
+});
+
+test('a `live` line: yes in any wording is live, no is no, anything else is not sure', () => {
+  assert.deepEqual(of(releases(env('production', 'live: yes, since 3 May'))), LIVE);
+  assert.deepEqual(of(releases('- the shop of today\n  - live: yes')), LIVE);
+  assert.deepEqual(of(releases(env('production', 'live: no'))), NOT);
+  const odd = { is: 'unsure', why: 'line', unread: false };
+  assert.deepEqual(of(releases(env('production', 'live: true'))), odd);
+  assert.deepEqual(of(releases(env('production', 'live: true')), null), odd);
 });
