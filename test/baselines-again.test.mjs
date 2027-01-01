@@ -47,6 +47,8 @@ test('with an end and a term the first of the two counts', () => {
 
 test('what was not looked at, or has no outcome that was read, has no date that can pass', () => {
   assert.equal(dueOf(one('not looked at. Check again: every 3 months, x.'), '2030-01-01'), null);
+  // Also with a day of a check on it, which the reader leaves off: what was not looked at was never checked.
+  assert.equal(dueOf({ outcome: 'not looked at', term: { months: 3 }, checked: '2026-01-01', until: null }, '2030-01-01'), null);
   assert.equal(dueOf(one('something else. Checked: 2026-01-01. Check again: every 3 months, x.'), '2030-01-01'), null);
   assert.equal(dueOf(one('covered. Risk 1.'), '2030-01-01'), null);
   assert.equal(dueOf(one('covered. Risk 1. Checked: soon. Check again: every 3 months, x.'), '2030-01-01'), null);
