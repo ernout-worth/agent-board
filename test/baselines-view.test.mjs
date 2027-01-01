@@ -57,11 +57,12 @@ test('the gaps stand under the baselines, each with the items that ask for it an
   assert.match(signIn, /Asked by <a href="https:\/\/example\.test\/A3"[^>]*>A3 Sign-in<\/a>/);
   assert.match(signIn, /data-open-attack="risk-2">Risk 2<\/button> Attack number 2\. <span class="muted">1 measure, none started, no ticket yet\.<\/span>/);
   assert.doesNotMatch(signIn, /No risk yet/);
+  assert.match(signIn, /Needs a ticket/);
   assert.match(limits, /No risk yet/);
   assert.match(limits, />S-7<\/a> Ticket 7 <span class="muted">Not started\./);
-  assert.doesNotMatch(limits, /No ticket yet/);
+  assert.doesNotMatch(limits, /Needs a ticket/);
   assert.match(warned, /No risk yet/);
-  assert.match(warned, /No ticket yet/);
+  assert.match(warned, /Needs a ticket/);
   // The attack the gap points at is on the screen under that id.
   assert.match(draw(data(comparison({ gaps: GAPS }))), /<summary id="risk-2">/);
 });
