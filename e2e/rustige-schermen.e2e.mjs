@@ -34,7 +34,8 @@ test('on Board amber shows only in "Your review" and on what waits for you, and 
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/#/demo/board');
-    await expect(column(page, 'Your review').first()).toBeVisible();
+    // Not the first cell as it comes: the lane of the epic with priority is on top, and may have nothing in this column.
+    await expect(column(page, 'Your review').filter({ visible: true }).first()).toBeVisible();
     // Everything painted in one of the two ambers: its text, its ground or its border.
     const { amber, stray, silent } = await page.evaluate(() => {
       const probe = document.body.appendChild(document.createElement('i'));
@@ -283,7 +284,7 @@ test('Board opens compact: every column has its number, and a ticket is one line
   await expect(page.getByRole('button', { name: 'Compact' })).toHaveAttribute('aria-pressed', 'true');
   for (const id of ['brief', 'ready', 'building', 'prereview', 'review', 'done']) await expect(page.locator(`#column-${id} .count`)).toHaveText(/\d+/);
   for (const name of ['Ready', 'Building', 'Done']) {
-    await expect(column(page, name).locator('.lines li').first()).toBeVisible();
+    await expect(column(page, name).locator('.lines li').filter({ visible: true }).first()).toBeVisible();
     await expect(column(page, name).locator('a.card')).toHaveCount(0);
   }
   // There the verdict is what you came for: short cards.
