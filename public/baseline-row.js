@@ -1,6 +1,6 @@
 // One baseline in the block "Compared with the baselines" on Security: its row with a square for every item and the counts
 // in words, and what is behind it. The board only shows what the file says: no score and no percentage. Text in, text out.
-import { countsOf } from './baselines.js';
+import { countsOf, isAnswered, waitsFor } from './baselines.js';
 import { againOf, counts as stillCounts, dueOf, localDay } from './baselines-again.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
@@ -26,7 +26,21 @@ const OUTCOMES = {
   'does not apply': { mark: 'apart', words: 'Does not apply', square: 'na', counted: (n) => `${n} ${n === 1 ? 'does' : 'do'} not apply`, means: 'with the reason' },
 };
 const NOT_KNOWN = { mark: 'later', words: 'Not known', square: 'unk', counted: (n) => `${n} not known`, open: true };
-const kindOf = (outcome) => OUTCOMES[outcome] ?? NOT_KNOWN;
+// No outcomes: what "not looked at" splits into in the row of a baseline and of a group (AB-347).
+const SPLIT = {
+  asks: { square: 'ask', counted: (n) => `${n} ${n === 1 ? 'waits' : 'wait'} for your answer`, open: true },
+  answered: { square: 'ans', counted: (n) => `${n} answered, no outcome`, open: true },
+};
+const kindOf = (outcome) => OUTCOMES[outcome] ?? SPLIT[outcome] ?? NOT_KNOWN;
+
+/** The counts of a row: as `countsOf`, with "not looked at" split by what became of a question. */
+const rowCounts = (items) => countsOf(items).flatMap((c) => {
+  if (c.outcome !== 'not looked at') return [c];
+  const of = items.filter((x) => x.outcome === c.outcome);
+  const asks = of.filter(waitsFor).length;
+  const answered = of.filter(isAnswered).length;
+  return [{ outcome: 'asks', n: asks }, { outcome: 'answered', n: answered }, { outcome: c.outcome, n: c.n - asks - answered }].filter((x) => x.n);
+});
 export const markOf = (outcome) => markHtml(kindOf(outcome).mark, kindOf(outcome).words);
 
 const square = (outcome, due) => `<i class="q ${kindOf(outcome).square}${due ? ' due' : ''}">${outcome === null ? '?' : ''}</i>`;
@@ -99,6 +113,13 @@ function termText(x, at, today) {
   return `${past ? `${markHtml('later', 'Check again')} ` : ''}Every ${every(x.term)}, ${past ? 'past since' : 'next on'} ${esc(day(at.term))}: ${esc(plain(x.term.reason))}.`;
 }
 
+/** What the user answered at an item. Somebody's words: plain text, no markdown and no link. */
+function answerText(x) {
+  if (!x.answer) return [];
+  if (x.answer.words === null) return [`Answered by the user, ${esc(day(x.answer.day))}. The answer is not in the file. It is on the computer it was given on.`];
+  return [`Answered by the user, ${esc(day(x.answer.day))}: “${esc(x.answer.words)}”`, 'An answer, no proof: nobody saw it in the software.'];
+}
+
 function itemHtml(d, b, x) {
   const elsewhere = x.outcome === 'arranged elsewhere';
   // Only what counts has a day that can pass.
@@ -107,6 +128,7 @@ function itemHtml(d, b, x) {
     elsewhere ? esc(plain(x.where)) : hangsOn(d, b, x.note),
     x.until ? `${at?.past && b.today >= at.ends ? 'Ended on' : 'Until'} ${esc(day(x.until))}.` : '',
     x.term ? termText(x, at, b.today) : '',
+    ...answerText(x),
   ].filter(Boolean).map((part) => `<span>${part}</span>`).join('');
   const checked = x.checked ? `Checked ${esc(day(x.checked))}` : x.outcome === 'not looked at' ? 'Never checked' : 'Not known when it was checked';
   return `<li>${markOf(x.outcome)}<span>${out(x.url, `<span class="code">${esc(x.code)}</span> ${esc(x.name)}`)}</span><span class="on">${said}</span><span class="at">${checked}</span></li>`;
@@ -138,7 +160,9 @@ const STANDS = { new: ['turn', 'Asked'], taken: ['making', 'Being checked'], pr:
  */
 function againHtml(d, b, l, i, past, ui) {
   if (!past.length) return '';
-  const requests = requestsOnItems(d.requests, l.name, l.edition);
+  const requests = requestsOnItems(d.requests, l.name, l.edition, l.items.map((x) => x.code));
+  // While the advice stands there is one way to ask for all: the items only keep a way to be checked alone, together.
+  const advised = b.advice.offer.includes(l);
   const running = (x) => RUNNING.includes(requests.get(x.code)?.state);
   const free = past.filter((x) => !running(x));
   const allNew = past.every((x) => requests.get(x.code)?.state === 'new');
@@ -149,12 +173,16 @@ function againHtml(d, b, l, i, past, ui) {
   const rows = past.map((x) => {
     const r = requests.get(x.code);
     const focus = `${head}-${x.code}`;
-    const stands = running(x) ? markHtml(...STANDS[r.state]) : button([x.code], focus, 'Ask to check again', ' class="quiet small"');
+    const stands = running(x) ? markHtml(...STANDS[r.state]) : advised ? '' : button([x.code], focus, 'Ask to check again', ' class="quiet small"');
     return `<li id="${esc(focus)}" tabindex="-1">${markOf(x.outcome)}<span>${out(x.url, `<span class="code">${esc(x.code)}</span> ${esc(x.name)}`)}</span><span class="on"><span>${dueText(b, x, r, allNew)}</span>${refused(focus)}</span><span class="at">${stands}</span></li>`;
   }).join('');
-  const all = free.length > 1 ? button(free.map((x) => x.code), head, `Ask to check ${free.length === past.length ? 'these' : 'the other'} ${free.length} again`) : '';
+  const codes = free.map((x) => x.code);
+  const only = free.length === 1 ? 'this one' : `these ${free.length}`;
+  const all = advised ? (free.length ? button(codes, head, `Only check ${only}`, ' class="quiet"') : '')
+    : free.length > 1 ? button(codes, head, `Ask to check ${free.length === past.length ? 'these' : 'the other'} ${free.length} again`, b.advice.offer.length ? ' class="quiet"' : '') : '';
   const asked = allNew ? localDay(Math.max(...past.map((x) => Date.parse(requests.get(x.code).at)))) : null;
   const said = asked ? `You asked on ${esc(day(asked))} to check ${past.length === 1 ? 'this one' : `these ${past.length}`} again. The lead starts the security specialist. Until the answer is there, every outcome stays as it was.`
+    : advised && free.length ? `${free.length === 1 ? 'This one comes' : `These ${free.length} come`} along when you ask to compare again, at the top of this block.`
     : free.length ? 'Their date has passed. Their outcome stays as it was. Nothing starts by itself: checking again is a job for the security specialist and uses tokens, so it waits for your click.' : '';
   return `<div class="due-head"><h3 id="${head}" tabindex="-1">To check again <span class="count">${past.length}</span></h3>${all}</div>${refused(head)}${said ? `<p class="muted">${said}</p>` : ''}<ul class="r">${rows}</ul>`;
 }
@@ -217,10 +245,20 @@ function closedMark(b, l) {
 /** Of a baseline without an outcome that was read: is there a line or an item that was not understood? Then the board can't say that nobody compared it. */
 export const isUnclear = (l) => l.unread > 0 || l.items.some((x) => x.outcome === null);
 
+/** How many builds for production came after the comparison of a baseline that counts, or that the board does not know. */
+function buildsSince(b, l) {
+  const { builds, since } = b.advice;
+  if (!builds) return stillCounts(l) && l.compared ? '<span>Production builds since: not known</span>' : '';
+  const n = since.get(l);
+  return n ? `<span>${n}${builds.more ? ' or more' : ''} production build${n === 1 && !builds.more ? '' : 's'} since</span>` : '';
+}
+
 /** A baseline that the specialist looked at, or has items of: the row, and behind it everything in it. */
 function compared(d, b, l, i, ui, trend) {
   const id = baselineId(i);
   const counts = countsOf(l.items);
+  // A replaced or dropped one has no questions that wait. One with nothing settled yet has.
+  const inRow = l.closed ? countsOf : rowCounts;
   const looked = l.state === 'compared';
   const by = b.by ? '' : l.by ? ` by ${esc(plain(l.by))}` : '; the file does not say by whom';
   const when = !looked ? markHtml('later', isUnclear(l) ? 'Not known if it was compared' : 'Not compared yet') : `<span>${l.compared ? `${l.closed ? 'Last compared' : 'Compared'} on ${esc(day(l.compared))}${by}` : 'The file does not say when it was compared'}</span>`;
@@ -228,13 +266,14 @@ function compared(d, b, l, i, ui, trend) {
   const same = l.closed ? 0 : changedThatDay(d.cards, l.compared).length;
   const newer = l.closed ? null : b.model.lists[l.newer];
   const again = againOf(l, b.today);
-  const requests = requestsOnItems(d.requests, l.name, l.edition);
+  const requests = requestsOnItems(d.requests, l.name, l.edition, l.items.map((x) => x.code));
   const asked = again.past.filter((x) => RUNNING.includes(requests.get(x.code)?.state)).length;
   const foot = [
     when,
     again.again.length ? `<span>${again.again.length} checked again since, last on ${esc(day(again.last))}</span>` : '',
     again.past.length ? markHtml('later', `${again.past.length} to check again`) : again.next ? `<span>First to check again on ${esc(day(again.next))}</span>` : '',
     asked ? markHtml('turn', `${asked} asked`) : '',
+    buildsSince(b, l),
     since ? sinceMark(since, 'since') : '', same ? sinceMark(same, 'that day') : '',
     newer?.state === 'not yet' && !newer.closed ? markHtml('later', `Newer: ${besides(l, newer)}, ${isUnclear(newer) ? 'could not be read' : 'not compared yet'}`) : '', l.closed ? closedMark(b, l) : '',
   ].filter(Boolean).join(' ');
@@ -248,14 +287,14 @@ function compared(d, b, l, i, ui, trend) {
     l.reason === null ? '' : `<p class="muted">The file also says this list is not compared: ${esc(plain(l.reason))}</p>`,
     againHtml(d, b, l, i, again.past, ui), nothingOpen, l.closed ? '' : sinceHtml(d, l.compared), trend.fold, itemsHtml(d, b, loose, id, ui),
     groups.length ? `<h3>${many(groups.length, 'group')} <span class="muted">What is open stands first in each.</span></h3><div class="gs">${groups.map((g) => {
-      const own = countsOf(g.items);
+      const own = inRow(g.items);
       const past = again.past.filter((x) => x.group === g.name);
       return `<details class="g"${foldOf(g.id, ui)}><summary><strong>${esc(plain(g.name))} <span class="count">${g.items.length}</span></strong> <span class="stand">${squaresHtml(own, past)} ${countsHtml(own)}${pastMark(past.length)}</span></summary><div class="g-in">${itemsHtml(d, b, g.items, g.id, ui)}</div></details>`;
     }).join('')}</div>` : '',
     https(l.url) ? `<p class="muted">${out(l.url, 'Open the list')}</p>` : '',
   ].join('');
   // The links stand inside: one in the line that opens the baseline could not be told from opening it.
-  return `<details class="b-card${l.closed ? ' b-old' : ''}"${foldOf(id, ui)}><summary><span class="b-main"><span class="b-name"><strong>${esc(l.name)}</strong> <span class="muted">${[esc(editionOf(l)), many(l.items.length, 'item')].filter(Boolean).join(' · ')}</span></span> ${squaresHtml(counts, again.past)} ${countsHtml(counts)} <span class="b-foot">${foot}</span></span>${trend.side}</summary><div class="b-in">${inside}</div></details>`;
+  return `<details class="b-card${l.closed ? ' b-old' : ''}"${foldOf(id, ui)}><summary><span class="b-main"><span class="b-name"><strong>${esc(l.name)}</strong> <span class="muted">${[esc(editionOf(l)), many(l.items.length, 'item')].filter(Boolean).join(' · ')}</span></span> ${squaresHtml(inRow(l.items), again.past)} ${countsHtml(inRow(l.items))} <span class="b-foot">${foot}</span></span>${trend.side}</summary><div class="b-in">${inside}</div></details>`;
 }
 
 /**

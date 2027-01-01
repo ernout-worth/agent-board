@@ -228,6 +228,7 @@ const BASELINES = [
   '- A01 [Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/): covered. Risk 2. Check again: every 120 months, rights are added with every feature.',
   '- A02 [Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/): partly. ADR-0006',
   '- A03 [Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/): not looked at',
+  '  <!-- Question: Who decides that a new package may be used in the shop? Why: The code lists the packages and says nothing about who chose them. -->',
   '- A04 [Cryptographic Failures](https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/): covered. Risk 3',
   '- A05 [Injection](https://top10.owasp.org/2025/A05_2025-Injection/): covered. Risk 6',
   '- A06 [Insecure Design](https://top10.owasp.org/2025/A06_2025-Insecure_Design/): partly. Risk 1, ticket #3',
@@ -259,16 +260,23 @@ const BASELINES = [
   '- V4 [API and Web Service](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x13-V4-API-and-Web-Service.md): covered',
   '- V5 [File Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x14-V5-File-Handling.md): does not apply. Nobody uploads a file.',
   '- V6 [Authentication](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md): gap. Risk 4',
+  '  <!-- Question: Do shop staff share one login at the till? Why: The code knows accounts, not who sits behind one. -->',
   '- V7 [Session Management](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x16-V7-Session-Management.md): partly',
+  '  <!-- Question: Does a till lock itself when a cashier walks away? Why: That is set on the computer itself, not in this code. -->',
   '- V8 [Authorization](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md): covered',
   '- V9 [Self-contained Tokens](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x18-V9-Self-contained-Tokens.md): does not apply. The shop uses none.',
   '- V10 [OAuth and OIDC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x19-V10-OAuth-and-OIDC.md): does not apply. Nobody signs in through another service.',
   '- V11 [Cryptography](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x20-V11-Cryptography.md): covered',
   '- V12 [Secure Communication](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md): covered',
   '- V13 [Configuration](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md): not looked at',
+  '  <!-- Question: Who can change the settings of the live shop? Why: No file here says who has access to them. -->',
   '- V14 [Data Protection](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x23-V14-Data-Protection.md): covered',
   '- V15 [Secure Coding and Architecture](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md): not looked at',
+  '  <!-- Question: Does someone else read every change before it goes live? Why: The repository does not require it. -->',
+  '  <!-- Answered by the user, 2026-12-18: “Yes, a second person reads it, also for a small fix.” -->',
   '- V16 [Security Logging and Error Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md): gap',
+  '  <!-- Question: How long are the logs of the shop kept? Why: The code writes them and deletes nothing. -->',
+  '  <!-- Answered by the user, 2026-12-18. The answer is not in this file. -->',
   '- V17 [WebRTC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x26-V17-WebRTC.md): does not apply. The shop has no calls.',
   '',
   ...longBaseline(),
@@ -887,6 +895,7 @@ export function demoProject() {
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
   // after another 20 seconds it is merged, and the document is as asked.
   const asked = [];
+  const asides = {};
   const age = (r) => Date.now() - Date.parse(r.at);
   const DATE = () => new Date().toISOString().slice(0, 10);
   const edit = (r, text) => {
@@ -1076,6 +1085,11 @@ export function demoProject() {
     }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
+    // "Put aside" on the advice to compare again (AB-311), in memory too.
+    baselinesAside: (id) => asides[id] ?? null,
+    putBaselinesAside: (id, kept) => {
+      asides[id] = kept;
+    },
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 600 + asked.length }),
     requests: () => [...[ASKED_BEFORE, ...ON_DOCS, ALONG, CHECK_BEFORE].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && followed(r) ? { status: 'pr', pr: 700 + r.n } : {}) }))],

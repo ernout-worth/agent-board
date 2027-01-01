@@ -118,3 +118,33 @@
   .baselines .changed-in .r > li { grid-template-columns: minmax(0, 1fr); }
   .baselines .changed-in .ft { justify-content: flex-start; }
 }
+
+/* The advice to compare again, above the baselines. Never amber: nothing here waits for you but a comparison that is ready. */
+.baselines .advice { border: 1px solid var(--edge); border-radius: 8px; padding: .7rem .9rem; display: grid; gap: .45rem; min-width: 0; }
+.baselines .advice h3, .baselines .advice p { margin: 0; }
+.baselines .advice-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+.baselines .advice.aside { border-style: dashed; }
+
+/* The two squares of "not looked at" with a question (AB-347): amber and round waits for you. */
+.baselines .q.ask { background: var(--amber-line); border: 1.5px solid var(--ink); border-radius: 50%; }
+.baselines .q.ans { border: 1.5px dashed var(--ink); background: radial-gradient(circle, var(--ink) 0 2px, transparent 2.5px); }
+
+/* "Questions for you": the amber block, which stays light in the dark. */
+.baselines .bq { color-scheme: light; display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.baselines .bq h3, .baselines .bq p { margin: 0; max-width: 85ch; overflow-wrap: anywhere; }
+.baselines .bq h3 { color: var(--amber); }
+.baselines .bq-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.baselines .bq-row { background: var(--paper); border-radius: 9px; min-width: 0; }
+.baselines .bq-row > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; gap: .2rem .6rem; padding: .6rem .85rem; align-items: start; }
+.baselines .bq-row > summary::-webkit-details-marker { display: none; }
+.baselines .bq-chev { border: solid var(--soft); border-width: 0 2px 2px 0; width: .5rem; height: .5rem; margin-top: .45rem; transform: rotate(-45deg); }
+.baselines .bq-row[open] > summary .bq-chev { transform: rotate(45deg); }
+.baselines .bq-t { display: grid; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.baselines .bq-of { font-size: .87rem; color: var(--soft); }
+.baselines .bq-row[open] > summary .bq-of { display: none; }
+.baselines .bq-in { border-top: 1px solid var(--line); margin: 0 .85rem; padding: .75rem 0 .95rem 1.6rem; display: grid; gap: .8rem; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .baselines .bq-row > summary { grid-template-columns: 1rem minmax(0, 1fr); }
+  .baselines .bq-row > summary > :last-child { grid-column: 2; justify-self: start; }
+  .baselines .bq-in { padding-left: 0; }
+}

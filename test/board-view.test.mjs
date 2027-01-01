@@ -116,13 +116,13 @@ test('a chosen epic that hides a ticket that waits says so too', () => {
   assert.match(html, /data-board-hidden="review" data-board-clear>/);
 });
 
-test('a chosen epic that is closed is named in the list, with the way back to all epics, also when the page is loaded again', () => {
+test('a chosen epic that is closed is named in the list, with the way back to the others, also when the page is loaded again', () => {
   // "Show them on Board" on Designs chooses the epic of a finished design.
-  const d = project({ epics: [{ ...epic(10, 'Finished'), state: 'CLOSED' }, epic(11, 'Running')], cards: [card(1, 'done', { epic: 10 }), card(2, 'review', { epic: 11 })] });
+  const d = project({ epics: [{ ...epic(10, 'Finished'), state: 'CLOSED' }, epic(11, 'Running')], cards: [card(1, 'done', { epic: 10, movedAt: daysAgo(3) }), card(2, 'review', { epic: 11 })] });
   stored.set('epic:demo', '10');
   state.data = d;
   for (const html of [view_(d, { epic: '10' }), boardHtml(d, r)]) {
-    assert.match(html, /<option value="">all epics<\/option><option value="10" selected>Finished<\/option>/);
+    assert.match(html, /<option value="">active epics<\/option><option value="all">all epics \(1 finished\)<\/option><option value="10" selected>Finished<\/option>/);
     assert.match(html, /hides 1 ticket that waits for you:<\/strong> A-2\./);
   }
   stored.delete('epic:demo');
@@ -583,48 +583,59 @@ test('the small cards of "Your review", its bundles and a folded group keep the 
   assert.match(view_(folded, { folds: { 9: false } }).match(/<ul class="keep">.*?<\/ul>/s)[0], /Not clear if sensitive/);
 });
 
-/* Finished epics (AB-339). */
+/* Finished epics (AB-339), chosen in the list of epics (AB-344). */
 
-const box = (html) => /<input type="checkbox" id="finished-epics"( checked)?> Show finished epics \((\d+)\)/.exec(html);
+/** The choices of the list of epics, as [value, text, chosen]; null when there is no list. */
+const list = (html) => {
+  const found = /<select id="epic">(.*?)<\/select>/.exec(html);
+  return found && [...found[1].matchAll(/<option value="([^"]*)"( selected)?>([^<]*)</g)].map((m) => [m[1], m[3], Boolean(m[2])]);
+};
 const lanesIn = (html) => [...html.matchAll(/<div class="lane"><details [^=]+="([^"]+)"( open)?>/g)].map((m) => `${m[1]}${m[2] ? ' open' : ''}`);
 const old = (number, over = {}) => card(number, 'done', { movedAt: daysAgo(3), ...over });
 /** Epic 10 is finished, epic 11 has work. */
 const withFinished = (cards = [old(1, { epic: 10 }), old(2, { epic: 10, movedAt: daysAgo(30) })]) => project({ epics: [epic(10, 'Long done'), epic(11, 'At work')], cards: [...cards, card(3, 'building', { epic: 11 })] });
+/** The first two choices, with "active epics" or "all epics" chosen, or neither while an epic is. */
+const first = (chosen) => [['', 'active epics', chosen === ''], ['all', 'all epics (1 finished)', chosen === 'all']];
 
-test('an epic whose last ticket was done three days ago is not drawn, and the tick box counts it', () => {
+test('with a finished epic "active epics" is chosen at first, and an epic whose last ticket was done three days ago is not drawn', () => {
   const html = view_(withFinished());
   assert.deepEqual(lanesIn(html), ['11 open']);
-  assert.equal(box(html)[2], '1');
-  assert.equal(box(html)[1], undefined, 'off by default');
+  assert.deepEqual(list(html), [...first(''), ['10', 'Long done', false], ['11', 'At work', false]]);
   // The count of Done stays what it was: nothing of the last two days.
   assert.match(html, /id="column-done"[^>]*>Done <span class="count">0</);
 });
 
-test('an epic with a ticket finished yesterday, or one in Ready, is drawn', () => {
+test('an epic with a ticket finished yesterday, or one in Ready, is drawn, and there is no "active epics"', () => {
   // Without that ticket it is off the board.
   assert.deepEqual(lanesIn(view_(withFinished([old(1, { epic: 10 })]))), ['11 open']);
   for (const other of [card(2, 'done', { epic: 10, movedAt: daysAgo(1) }), card(2, 'ready', { epic: 10 }), card(2, 'ready', { epic: 10, movedAt: daysAgo(9) })]) {
     const html = view_(withFinished([old(1, { epic: 10 }), other]));
     assert.ok(lanesIn(html).some((l) => l.startsWith('10')), other.column);
-    assert.equal(box(html), null);
+    assert.deepEqual(list(html)[0], ['', 'all epics', true]);
+    assert.equal(list(html).some(([value]) => value === 'all'), false);
   }
 });
 
-test('ticked, the finished epics stand last and closed; without one there is no tick box', () => {
+test('with "all epics" the finished epics stand last and closed', () => {
   // The epic with the merge of yesterday only has finished tickets too, and comes before the long finished one.
   const d = project({ epics: [epic(10, 'Long done'), epic(11, 'Just done')], cards: [old(1, { epic: 10 }), card(2, 'done', { epic: 11, movedAt: daysAgo(1) }), card(3, 'done')] });
-  const html = view_(d, { folds: { 'board/finished': true } });
+  const html = view_(d, { epic: 'all' });
   assert.deepEqual(lanesIn(html), ['11 open', 'none open', '10']);
-  assert.equal(box(html)[1], ' checked');
-  assert.equal(box(view_(project({ epics: [epic(11, 'At work')], cards: [card(3, 'building', { epic: 11 })] }))), null);
+  assert.deepEqual(list(html).slice(0, 2), first('all'));
 });
 
-test('the tick box stands at the top, with the other filters, in Compact and in Cards', () => {
+test('the list stands at the top, with the other filters, in Compact and in Cards', () => {
   for (const folds of [{}, { 'board/cards': true }]) {
     const [tools, board] = view_(withFinished(), { folds }).split('<div class="board');
-    assert.ok(box(tools), JSON.stringify(folds));
-    assert.equal(box(board), null);
+    assert.ok(list(tools), JSON.stringify(folds));
+    assert.equal(list(board), null);
   }
+});
+
+test('with one active and one finished epic the list is there, also when only one epic is left to choose', () => {
+  const d = withFinished();
+  d.epics[0].state = 'CLOSED';
+  assert.deepEqual(list(view_(d)), [...first(''), ['11', 'At work', false]]);
 });
 
 test('a listed ticket of another repository that is open keeps the epic on the board', () => {
@@ -635,46 +646,60 @@ test('a listed ticket of another repository that is open keeps the epic on the b
   assert.deepEqual(lanesIn(view_(d)), ['11 open']);
 });
 
-test('with the finished epic chosen, the column Done, a part or "Needs you", its tickets are not hidden', () => {
+test('an epic, the column Done, a part or "Needs you" show a finished epic while "active epics" is the choice, and both choices stay', () => {
   const d = withFinished();
-  assert.equal(box(view_(d))[2], '1', 'with nothing chosen it is hidden');
-  for (const over of [{ epic: '10' }, { column: 'done' }]) {
+  for (const [over, chosen] of [[{ epic: '10' }, null], [{ column: 'done' }, '']]) {
     const html = view_(d, over);
     assert.deepEqual(keys(html.split('class="more"')[1] ?? ''), ['A-1', 'A-2'], JSON.stringify(over));
-    assert.equal(box(html), null);
+    assert.deepEqual(list(html).slice(0, 2), first(chosen), JSON.stringify(over));
   }
   const byPart = shop([old(1, { epic: 10, parts: parts('Cart') }), card(3, 'building', { epic: 11, parts: parts('Cart') })], { epics: [epic(10, 'Long done'), epic(11, 'At work')] });
-  assert.equal(box(view_(byPart))[2], '1');
   assert.deepEqual(lanesIn(view_(byPart, { part: 'm:Cart' })), ['11 open', '10 open']);
-  assert.equal(box(view_(byPart, { part: 'm:Cart' })), null);
-  assert.equal(box(view_(d, { needs: true })), null);
+  assert.deepEqual(list(view_(byPart, { part: 'm:Cart' })).slice(0, 2), first(''));
+  // A ticket in Done never waits for you, so "Needs you" has none of the finished epic to show; the list keeps its choices.
+  assert.deepEqual(list(view_(d, { needs: true })).slice(0, 2), first(''));
 });
 
-test('with only finished epics the board is not empty, and has no tick box', () => {
-  const d = project({ epics: [epic(10, 'Long done')], cards: [old(1, { epic: 10 })] });
-  assert.deepEqual(lanesIn(view_({ ...d, cards: [...d.cards, card(2, 'ready')] })), ['none open'], 'next to other work it is hidden');
+test('a finished epic and a new one without tickets: Board shows both and has no "active epics", as Stories does', () => {
+  const d = project({ epics: [epic(10, 'Long done'), epic(12, 'New')], cards: [old(1, { epic: 10 }), card(2, 'ready')] });
   const html = view_(d);
-  assert.deepEqual(lanesIn(html), ['10 open']);
-  assert.equal(box(html), null);
+  // Drawn, under the others and closed, as a finished lane is.
+  assert.deepEqual(lanesIn(html), ['none open', '10']);
+  assert.equal(list(html), null);
 });
 
-test('tickets in no epic stay, also when they are all done', () => {
-  const html = view_(project({ epics: [epic(10, 'Long done')], cards: [old(1, { epic: 10 }), old(2)] }));
-  assert.deepEqual(lanesIn(html), ['none open']);
-  assert.equal(box(html)[2], '1');
+test('with only finished epics nothing is hidden and there is no "active epics", also next to tickets in no epic', () => {
+  const d = project({ epics: [epic(10, 'Long done')], cards: [old(1, { epic: 10 })] });
+  assert.deepEqual(lanesIn(view_(d)), ['10 open']);
+  assert.equal(list(view_(d)), null);
+  const loose = view_({ ...d, cards: [...d.cards, old(2)] });
+  assert.deepEqual(lanesIn(loose).map((l) => l.split(' ')[0]).sort(), ['10', 'none']);
+  assert.equal(list(loose), null);
 });
 
-test('a tick on "Show finished epics" is kept for that project, with what is folded', () => {
+test('the choice of the list is kept for that project, and "all epics" without finished epics keeps none for them', () => {
   stored.clear();
-  stored.set('lanes:demo', '{"11":false}');
   state.data = data('demo');
   arrive();
-  listeners.change({ target: { id: 'finished-epics', checked: true } });
-  assert.deepEqual(JSON.parse(stored.get('lanes:demo')), { 11: false, 'board/finished': true });
-  assert.equal(stored.get('lanes:other'), undefined);
-  assert.equal(stored.get('epic:demo'), undefined, 'it is not the choice of an epic');
-  listeners.change({ target: { id: 'finished-epics', checked: false } });
-  assert.equal(JSON.parse(stored.get('lanes:demo'))['board/finished'], false);
+  listeners.change({ target: { id: 'epic', value: 'all' } });
+  assert.equal(stored.get('epic:demo'), 'all');
+  assert.equal(stored.get('epic:other'), undefined);
+  listeners.change({ target: { id: 'epic', value: '' } });
+  assert.equal(stored.get('epic:demo'), '');
+  // The only choice of a list without finished epics is the empty one: the first epic that finishes is left out.
+  const before = project({ epics: [epic(11, 'At work'), epic(12, 'Next')], cards: [card(3, 'building', { epic: 11 }), card(4, 'ready', { epic: 12 })] });
+  assert.deepEqual(list(boardHtml(before, r))[0], ['', 'all epics', true]);
+  assert.deepEqual(lanesIn(boardHtml(withFinished(), r)), ['11 open']);
+  stored.clear();
+});
+
+test('what the tick box of before kept is taken out, and what is folded stays', () => {
+  stored.clear();
+  stored.set('lanes:demo', '{"11":false,"board/finished":true}');
+  const html = boardHtml(withFinished(), r);
+  assert.deepEqual(JSON.parse(stored.get('lanes:demo')), { 11: false });
+  assert.deepEqual(list(html).slice(0, 2), first(''));
+  stored.clear();
 });
 
 /* The buttons of priority (AB-209). */

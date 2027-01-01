@@ -12,7 +12,7 @@ import { esc, markdown } from './markdown.js';
 import { aboutLineHtml, blocksHtml } from './home-blocks.js';
 import { flowHtml } from './flow.js';
 import { prototypeLineHtml } from './prototype.js';
-import { latestHtml } from './releases.js';
+import { latestHtml, stuckReleaseHtml } from './releases.js';
 import { setupHtml } from './setup-view.js';
 import { planLookbackHtml, planSecurityHtml } from './report-view.js';
 
@@ -175,7 +175,7 @@ export function homeHtml(d, r) {
   ].join('');
   const where = d.repo ? link(`https://github.com/${d.repo}`, d.repo) : 'No repository yet';
   const status = starting && main ? `. Brief ${briefTag(main)} updated ${esc(ago(main.updatedAt))}` : '';
-  return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${latestHtml(d, d.releases, { ago })}${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
+  return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${latestHtml(d, d.releases, { ago })}${stuckReleaseHtml(d, d.releases)}${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
     ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}
     ${startingPrototypeHtml(d)}
     ${storyHtml(d, parts?.story || storyOf(d.readme?.body), d.id !== 'demo')}

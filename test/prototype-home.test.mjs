@@ -39,3 +39,11 @@ test('a project without a prototype has no line and no empty block for it', () =
     assert.doesNotMatch(html, /Prototype|<section class="t"><\/section>|<div class="fits"><section class="t">/);
   }
 });
+
+test('a release that failed adds one line to Home and changes no count of what waits for the user', () => {
+  const releases = (state) => ({ environments: [{ name: 'sandbox', kind: 'sandbox', rows: [], auto: { on: true }, report: { release: { state, since: '2026-03-05T07:04:00Z', quiet: false }, readAt: 0, error: null } }] });
+  const [without, withIt] = ['done', 'failed'].map((state) => draw(project({ releases: releases(state) })));
+  const line = withIt.match(/<p class="home-says">.*?<\/p>/)?.[0];
+  assert.ok(line, 'the line is on Home');
+  assert.equal(withIt.replace(line, ''), without);
+});

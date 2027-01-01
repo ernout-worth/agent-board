@@ -31,6 +31,18 @@ An item
 - Last, only when it applies: "Checked: <YYYY-MM-DD>." when it was checked on another day than the baseline, and
   "Check again: every <n> months, <reason>." when it gets old by itself.
 
+A question for the user, and their answer
+- What the code and the documents don't say, and the user or the organisation may know, is a question at its item. The item keeps its
+  outcome: nobody looked and it is not settled, so it stays "not looked at".
+- Each is a comment of its own, on one line right under the item: the sign that opens a comment, a space, one of the lines below, a
+  space, and the sign that closes it. The example is under A09.
+    Question: <the question, about one thing> Why: <why the code and the documents don't say it>
+    Answered by the user, <YYYY-MM-DD>: “<their words>”
+    Answered by the user, <YYYY-MM-DD>. The answer is not in this file.
+- At most one question and one answer per item. The last of the two decides: a question last waits for an answer, an answer last is
+  answered. Asked again later? The question then stands under the old answer.
+- Never one of the two comment signs in a question or an answer, and nothing behind the comment on its line. An answer is no proof.
+
 A gap
 - Every item with "gap" is named under "Gaps". There only items that are "gap" or "partly".
 - Is a code in this file more than once? Then the name of the baseline stands before it, and the edition when that name is there
@@ -45,6 +57,7 @@ Compared: 2000-01-01, by the security specialist.
 - A03 [Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/): covered. Decision 2. Check again: every 6 months, <why it gets old by itself>.
 - A05 [Injection](https://top10.owasp.org/2025/A05_2025-Injection/): gap
 - A09 [Security Logging and Alerting Failures](https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/): not looked at
+  <!-- Question: <who reads the warning when signing in fails many times>? Why: <the code writes it down and nothing here says who reads it>. -->
 
 ## [OWASP API Security Top 10](https://api-security.owasp.org/), edition 2023
 Not compared: <why this list does not fit, such as: the project has no API>.

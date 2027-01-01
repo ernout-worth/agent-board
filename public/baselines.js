@@ -116,6 +116,35 @@ function behind(note, outcome) {
   return out;
 }
 
+// A question of the specialist and the user's answer (AB-347): each a comment on a line of its own, right under its item, so
+// a board from before them reads the same outcomes.
+const STARTS_AS = /^<!--\s*(?:question|answered)\b/i;
+const QUESTION = /^<!-- Question: (.+?) Why: (.+?) -->$/;
+const ANSWER = /^<!-- Answered by the user, (\d{4}-\d{2}-\d{2})(?::\s*“(.+)”|\. The answer is not in this file\.) -->$/;
+// A board from before these lines drops the outcome of the item when one is not a comment by itself: with a comment sign in
+// its words, or with text behind it. Such a line is reported and not read. This board keeps the outcome.
+const ALONE = /^<!--(?:(?!<!--|-->).)*-->$/;
+const NOT_ALONE = 'A question or an answer stands alone on its line: never <!-- or --> in its words, and nothing behind the comment. An older board loses the outcome of the item otherwise.';
+const NOTE_FORM = 'This question or answer is not understood. Write it on one line, as "<!-- Question: <the question> Why: <why the code and the documents don’t say it> -->", "<!-- Answered by the user, <YYYY-MM-DD>: “<the words>” -->" or "<!-- Answered by the user, <YYYY-MM-DD>. The answer is not in this file. -->".';
+
+/** Takes one such line to the item it stands under (`entry`, or null). A line that is wrong is reported and changes no outcome. */
+function noted(entry, n, note, wrong) {
+  const question = QUESTION.exec(note);
+  const answer = question ? null : ANSWER.exec(note);
+  if (!question && !answer) return wrong(n, NOTE_FORM);
+  if (!entry) return wrong(n, 'A question or an answer stands right under its item, and this one stands under none.');
+  const kind = question ? 'question' : 'answer';
+  if (entry[kind]) return wrong(n, `This item has ${question ? 'a question' : 'an answer'} already. Only the first is read.`);
+  if (answer && !isDate(answer[1])) return wrong(n, `${answer[1]} is no day that exists. Write the day of the answer as <YYYY-MM-DD>.`);
+  entry[kind] = question ? { line: n, text: question[1].trim(), why: question[2].trim() } : { line: n, day: answer[1], words: answer[2] ?? null };
+}
+
+/** An item waits for the user's answer when its question is the last of the two lines, and is answered when the answer is. */
+export const waitsFor = (x) => Boolean(x.question) && !(x.answer && x.answer.line > x.question.line);
+export const isAnswered = (x) => Boolean(x.answer) && !waitsFor(x);
+/** The questions that wait, each with its baseline: [{ list, item }], in the order of the file. One that doesn't count has none. */
+export const questionsOf = (model) => (model ? inUse(model).flatMap((list) => list.items.filter(waitsFor).map((item) => ({ list, item }))) : []);
+
 const NOT_UNDERSTOOD = 'This line is not understood.';
 const ITEM_FORM = `${NOT_UNDERSTOOD} An item is written as "- <code> [<name>](<link>): <outcome>. <what it hangs on>".`;
 const GAP_FORM = `${NOT_UNDERSTOOD} A gap is written as "- <what is missing> Items: <codes>. Follow-up: <Risk <number>, ticket #<number>, no risk yet or the organisation>".`;
@@ -225,7 +254,8 @@ function settle(lists, wrong) {
  * 'dropped' or null. `newer` is the place in `lists` of the one that takes its place, or will once it is compared. `unread` is the number of lines in it that
  * could be an item and were not understood. `groups` are [{ line, name }].
  *
- * An item: { line, code, name, url, list, group, outcome, note, risks, tickets, files, decisions, where, until, checked, term, named }. `outcome` is null when it is not known.
+ * An item: { line, code, name, url, list, group, outcome, note, risks, tickets, files, decisions, where, until, checked, term, named, question, answer }. `outcome` is null when it is not known.
+ * `question` is { line, text, why } or null, `answer` { line, day, words } or null, with `words` null when the answer is not in the file.
  * `list` is the place of its baseline in `lists`, `where` and `until` of what is arranged elsewhere, `checked` the day it was last looked at, null
  * when it never was or when that is not known, `term` { months, reason } or null, and `named` whether a line under "Gaps" can be about it.
  *
@@ -248,6 +278,7 @@ export function parseBaselines(text, { risks = null } = {}) {
   let group = null;
   let last = null; // what an indented line runs on from
   const written = []; // gaps and items, with their text still to be taken apart
+  let under = null; // the item a question or an answer can stand under: only those may stand between
 
   /** The lines under the heading of a baseline that are about the whole of it. True when this was one. */
   const aboutList = (n, line) => {
@@ -276,10 +307,23 @@ export function parseBaselines(text, { risks = null } = {}) {
     return true;
   };
 
-  withoutComments(String(text).replace(/^\uFEFF/, '')).split(/\r?\n/).forEach((raw, i) => {
+  const source = String(text).replace(/^\uFEFF/, '');
+  const asWritten = source.split(/\r?\n/);
+  withoutComments(source).split(/\r?\n/).forEach((raw, i) => {
     const n = i + 1;
     const line = raw.trim();
-    if (!line) return void (last = null);
+    const note = asWritten[i].trim();
+    if (STARTS_AS.test(note) && note.includes('-->') && !ALONE.test(note)) {
+      wrong(n, NOT_ALONE);
+      return void (last = null);
+    }
+    if (!line) {
+      // Empty here and not in the file: a comment. Any other comment than these is nothing.
+      if (STARTS_AS.test(note)) noted(under, n, note, wrong);
+      else if (!note) under = null;
+      return void (last = null);
+    }
+    under = null;
     const h2 = /^##\s+(.+)$/.exec(line);
     if (h2) {
       last = group = null;
@@ -348,7 +392,7 @@ export function parseBaselines(text, { risks = null } = {}) {
       list.unread++;
       return wrong(n, ITEM_FORM);
     }
-    last = { line: n, text: line, list, group };
+    last = under = { line: n, text: line, list, group, question: null, answer: null };
     written.push(last);
   });
 
@@ -374,6 +418,9 @@ export function parseBaselines(text, { risks = null } = {}) {
       where: elsewhere ? note.replace(/\.$/, '') : null, until: extra.until ?? null, term: extra.term ?? null, named: false,
     };
     item.checked = extra.checked; // undefined: the date of its baseline holds
+    if (entry.answer && !entry.question) wrong(entry.answer.line, `${code} has an answer and no question.`);
+    item.question = entry.question;
+    item.answer = entry.question ? entry.answer : null;
     for (const message of extra.wrong) wrong(entry.line, `${code}: ${message}`);
     if (word === 'not looked at' && extra.checked !== undefined) wrong(entry.line, `${code} is not looked at, so it was never checked.`);
     if (entry.group === null && entry.list.groups.length) wrong(entry.line, `${code} stands above the first group of this list. Put it in a group.`);
@@ -482,6 +529,7 @@ export function baselineLines(model) {
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const gaps = model.gaps.filter((g) => g.counts);
   const organisation = gaps.filter((g) => g.organisation).length;
+  const asked = questionsOf(model).map((q) => q.item.code);
   const lines = model.lists.map((l) => {
     const counts = countsOf(l.items).map((c) => `${c.n} ${c.outcome}`).join(', ');
     const stands = l.state === 'compared' ? `compared on ${l.compared}` : l.state === 'not used' ? 'not used' : 'not compared yet';
@@ -493,6 +541,7 @@ export function baselineLines(model) {
   const said = { compared: '.', none: ': this project uses no baseline.', 'not compared': ', but nothing is compared yet.' }[model.state];
   return [
     `docs/security-baselines.md is right${said}`, ...lines,
+    ...(asked.length ? [`${count(asked.length, 'question')} wait${asked.length === 1 ? 's' : ''} for the user: ${asked.join(', ')}.`] : []),
     ...(gaps.length ? [`${count(gaps.length, 'gap')} that count${gaps.length === 1 ? 's' : ''}${organisation ? `, ${organisation} for the organisation` : ''}.`] : []),
     ...(model.remarks.length ? ['To look at, no mistakes:', ...model.remarks.map((r) => `- Line ${r.line}: ${r.text}`)] : []),
   ];

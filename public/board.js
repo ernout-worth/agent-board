@@ -25,7 +25,7 @@ for (const event of ['hashchange', 'popstate']) globalThis.addEventListener?.(ev
   Object.assign(priorityUi, { asking: null, failed: null });
 });
 
-/* The epic picked in the list is remembered per project, in this browser. */
+/* The epic picked in the list is remembered per project, in this browser, for Board and Stories: 'all' is "all epics". */
 const epicKey = () => `epic:${state.data.id}`;
 
 export function boardHtml(d, r) {
@@ -33,11 +33,17 @@ export function boardHtml(d, r) {
   // The part is chosen with the filter of docs-tab.js, one per project for every screen.
   const part = localStorage.getItem(`part:${d.id}`) ?? '';
   if (part !== chosen.part) Object.assign(chosen, { part, folds: {} });
+  // What the tick box of AB-339 kept goes with it.
+  const folds = foldsOf(d);
+  if ('board/finished' in folds) {
+    delete folds['board/finished'];
+    localStorage.setItem(`lanes:${d.id}`, JSON.stringify(folds));
+  }
   // A panel that lapsed is closed for good: it doesn't come back by itself, and holds nothing.
   if (switching.open && !openSwitch(d, switching)) switching.open = null;
   // A link on another screen can ask for one column: `data-want-spot="column-<id>"`, as for any place on another tab.
   if (spot.id?.startsWith('column-') && spot.address === location.hash) Object.assign(chosen, { column: spot.id.slice('column-'.length), epic: null, folds: {} });
-  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, part, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching, priorityUi });
+  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, part, folds, filterFolds: chosen.folds, auto: switching, priorityUi });
 }
 
 /* Compact or Cards, remembered per project with what is folded. */
@@ -237,13 +243,6 @@ $('view').addEventListener('click', (e) => {
 });
 
 $('view').addEventListener('change', (e) => {
-  // "Show finished epics", on Board and on Stories, is kept per project with what is folded.
-  if (e.target.id === 'finished-epics') {
-    localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'board/finished': e.target.checked }));
-    render();
-    $('finished-epics')?.focus();
-    return;
-  }
   if (e.target.id !== 'epic') return;
   localStorage.setItem(epicKey(), e.target.value);
   Object.assign(chosen, { epic: null, folds: {} });

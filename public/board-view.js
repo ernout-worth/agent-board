@@ -171,8 +171,30 @@ export function finishedEpics(d, now) {
   return new Set(d.epics.filter(finished).map((e) => e.number));
 }
 
-/** The tick box that brings them back, at the top of both screens. One choice per project: `board/finished` with the folds. */
-export const finishedBoxHtml = (n, ticked) => (n ? `<p class="filter"><label><input type="checkbox" id="finished-epics"${ticked ? ' checked' : ''}> Show finished epics (${n})</label></p>` : '');
+/**
+ * The finished epics that "active epics" leaves out, the same answer on Board and on Stories (AB-344). With no epic
+ * under way, one with a ticket here that is not finished, there is nothing to leave them out for: then they show.
+ */
+export function leftOutEpics(d, now) {
+  const finished = finishedEpics(d, now);
+  const underWay = d.epics.some((e) => !finished.has(e.number) && d.cards.some((c) => c.epic === e.number));
+  return underWay ? finished : new Set();
+}
+
+const epicOption = (value, name, on) => `<option value="${value}"${on ? ' selected' : ''}>${esc(name)}</option>`;
+
+/**
+ * The first choices of the list of epics: `n` finished epics are left out until `all` is chosen. Without any there is
+ * only "all epics", and it keeps the empty choice: the first epic that finishes later is left out.
+ */
+const wholeChoices = (n, all, on = true) => (n
+  ? `${epicOption('', 'active epics', on && !all)}${epicOption('all', `all epics (${n} finished)`, on && all)}`
+  : epicOption('', 'all epics', on));
+
+const listHtml = (options) => `<p class="filter"><label>Show <select id="epic">${options}</select></label></p>`;
+
+/** The list on Stories: only those two choices, and nothing when there is no finished epic to choose. */
+export const epicChoiceHtml = (n, all) => (n ? listHtml(wholeChoices(n, all)) : '');
 
 const storiesOf = (e) => new Set(e.groups.flatMap((g) => g.items).map((i) => i.number).filter((n) => n != null));
 const inEpic = (epic) => {
@@ -187,14 +209,13 @@ function epicOf(d, value) {
   return d.epics.find((e) => e.number === Number(value)) ?? null;
 }
 
-function epicListHtml(d, chosen) {
+function epicListHtml(d, chosen, n, all) {
   // An epic that only holds other epics has no cards to show.
   const useful = d.epics.filter((e) => e === chosen || (e.state !== 'CLOSED' && d.cards.some((c) => c.number != null && inEpic(e)(c))));
-  // With one epic there is nothing to choose, unless a total chose it: then the list is the way back.
-  if (useful.length < 2 && !chosen) return '';
-  const option = (value, name, on) => `<option value="${value}"${on ? ' selected' : ''}>${esc(name)}</option>`;
-  const none = d.cards.some((c) => c.epic === null) ? option('none', 'not in an epic', chosen === 'none') : '';
-  return `<p class="filter"><label>Show <select id="epic">${option('', 'all epics', !chosen)}${useful.map((e) => option(e.number, e.name, e === chosen)).join('')}${none}</select></label></p>`;
+  // With one epic there is nothing to choose, unless a total chose it (then the list is the way back) or some are finished.
+  if (useful.length < 2 && !chosen && !n) return '';
+  const none = d.cards.some((c) => c.epic === null) ? epicOption('none', 'not in an epic', chosen === 'none') : '';
+  return listHtml(`${wholeChoices(n, all, !chosen)}${useful.map((e) => epicOption(e.number, e.name, e === chosen)).join('')}${none}`);
 }
 
 /** The link to the brief an epic was made from (AB-198): one for each, when more than one ended up in the epic. */
@@ -397,14 +418,13 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   // What the headings count: everything but the column, so each says what a click on it would show.
   const counted = all.flatMap((l) => l.cards).filter(wanted);
   const lanes = all.map((l) => ({ ...l, cards: l.cards.filter(wanted) })).filter((l) => l.cards.some((c) => !only || c.column === only.id));
-  // With a filter on you asked for what is shown, so nothing is hidden. Is there nothing but finished epics, then they show.
+  // With a filter on you asked for what is shown, so nothing is hidden. The list keeps its choices.
   const forced = Boolean(chosen || needsOn || only || byPart?.name);
-  const done = forced ? new Set() : finishedEpics(d, now);
-  const finished = lanes.filter((l) => done.has(l.epic?.number));
-  const boxed = finished.length < lanes.length ? finished : [];
-  const ticked = Boolean(folds['board/finished']);
+  const leftOut = leftOutEpics(d, now);
+  const wholeList = epic === 'all';
+  const boxed = forced ? [] : lanes.filter((l) => leftOut.has(l.epic?.number));
   const rest = lanes.filter((l) => !boxed.includes(l));
-  const drawn = ticked ? [...rest, ...boxed] : rest;
+  const drawn = wholeList ? [...rest, ...boxed] : rest;
   const shown = lanes.flatMap((l) => l.cards).filter((c) => !only || c.column === only.id);
   const count = (cards, c) => cards.filter((x) => x.column === c.id).length;
   // "Your review" stays wide enough for its two switches, also when it is empty.
@@ -451,7 +471,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     : '';
   const nothing = !shown.length && (only || chosen || byPart?.name) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
-  return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}${finishedBoxHtml(boxed.length, ticked)}</div>${tools}</div>
+  return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen, leftOut.size, wholeList)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
     <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}</div>
     ${othersHtml(d.others, folds, now)}`;
