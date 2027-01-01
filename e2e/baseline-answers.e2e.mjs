@@ -41,6 +41,7 @@ test('an answer is typed, kept while the page is read again, saved and changed; 
   await expect(first.locator('summary')).toContainText('Stays on this computer');
   await expect(block.getByRole('heading', { name: 'Questions for you 3' })).toBeVisible();
   // Drawn again right after saving, by a read that brings something else: the keyboard stays on the next question.
+  // The button is clicked by script, so the click itself doesn't move the keyboard.
   await page.route('**/api/projects/demo?refresh', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
