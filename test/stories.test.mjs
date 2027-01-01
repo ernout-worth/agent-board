@@ -157,11 +157,27 @@ test('with only finished epics Stories lists them without a list, also next to t
   assert.equal(list(loose), null);
 });
 
+test('a finished epic and a new one without tickets: both show and there is no list (AB-344)', () => {
+  const d = shop([old(3)], []);
+  const html = drawn({ ...d, epics: [...d.epics, epic(93, 'Returns', [])] });
+  assert.match(html, />Paying<[^]*>Returns</);
+  assert.equal(list(html), null);
+});
+
+test('without a finished epic no choice is kept for the finished ones: the first one that finishes is left out (AB-344)', () => {
+  // "all epics" in a list without finished epics keeps an empty choice.
+  const html = keeping('', () => drawn(shop()));
+  assert.deepEqual(list(html), ACTIVE);
+  assert.doesNotMatch(html, />Paying</);
+});
+
 test('with a part chosen Stories hides no finished epic', () => {
   const map = { text: '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n' };
   const cart = (c) => ({ ...c, parts: { parts: ['Cart'], whole: false, unknown: [] } });
   const d = { ...shop([cart(old(3))], [cart(open)]), map, briefs: [], choices: [], chats: [] };
   const html = storiesHtml(d, { project: 'shop', view: 'stories' }, 'm:Cart', NOW);
   assert.match(html, />Paying<[^]*>SH-3</);
+  // Both choices stay while the filter is on.
   assert.deepEqual(list(html), ACTIVE);
+  assert.deepEqual(list(keeping('all', () => storiesHtml(d, { project: 'shop', view: 'stories' }, 'm:Cart', NOW))), ALL);
 });
