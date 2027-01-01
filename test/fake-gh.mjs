@@ -265,8 +265,9 @@ export async function answer(stateFile, logFile) {
     };
     return give(q, { rateLimit, repository: { object: (args) => blob(vars[/\$(b\d+)/.exec(args)[1]]) } });
   }
-  if (q.includes('object(expression')) {
-    const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
+  const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
+  // The one question before a release is asked (AB-314) asks the document along, and is answered below.
+  if (q.includes('object(expression') && !q.includes('history(path')) {
     const mapFolder = s.folder && { entries: Object.entries(s.folder).map(([name, x]) => ({ name, type: 'blob', object: { oid: `o-${name}-${x.length}`, isBinary: false, isTruncated: false, ...(typeof x === 'string' ? { text: x } : x) } })) };
     const baselines = q.includes('HEAD:docs/security-baselines.md') && s.baselines != null ? { oid: 'b1', byteSize: s.baselines.length, isBinary: false, isTruncated: false, text: s.baselines } : null;
     const conventions = q.includes('HEAD:docs/conventions.md') && s.conventions != null ? { oid: 'c1', byteSize: s.conventions.length, isBinary: false, isTruncated: false, text: s.conventions } : null;
@@ -300,6 +301,8 @@ export async function answer(stateFile, logFile) {
     pullRequest: () => s.prs.find((p) => String(p.number) === vars.n),
     issue: () => (one() || s.fresh?.[vars.n] ? { ...one(), ...s.fresh?.[vars.n] } : null),
     deployments: releasesOf(s.deployments),
+    // The releases document, asked along before a release is asked.
+    object: () => releases,
   };
   await give(q, { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, viewer: s.viewer === undefined ? OWNER : s.viewer, repository });
 }

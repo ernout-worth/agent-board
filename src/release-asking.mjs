@@ -44,13 +44,22 @@ export function factsOf(base, name, now) {
   };
 }
 
-/** The base after the one question before an ask: `got` is what `readBeforeAsk` gave. */
+/**
+ * The base after the one question before an ask: `got` is what `readBeforeAsk` gave. With another document than the one
+ * the question went by, who may and which paths is not known: then it holds until the board has read the new one.
+ */
 export function freshBase(repo, base, got, now) {
   const releases = releasesOf({ doc: base.releases.doc, repo, history: got.history });
   const prs = [...base.prs];
   // A pull request the lists don't have yet is still known from its commit.
-  for (const pr of got.prs) if (!prs.some((p) => p.number === pr.number)) prs.push({ ...pr, state: 'MERGED' });
-  return { releases, reports: { ...base.reports, environments: got.deployments, readAt: now, error: null }, prs, main: got.main, unread: false };
+  // One the list still has as open is merged since: what only the list knows of it stays.
+  for (const pr of got.prs) {
+    const i = prs.findIndex((p) => p.number === pr.number);
+    if (i < 0) prs.push({ ...pr, state: 'MERGED' });
+    else if (prs[i].state !== 'MERGED') prs[i] = { ...prs[i], ...pr, state: 'MERGED' };
+  }
+  const unread = got.doc?.text !== base.releases.doc.text;
+  return { releases, reports: { ...base.reports, environments: got.deployments, readAt: now, error: null }, prs, main: got.main, unread };
 }
 
 /** What is asked for in the one question: the paths of the document, and the environments that report. */
@@ -81,7 +90,8 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
     let read = base;
     try {
       read = await ports.fresh(project, base);
-    } catch {
+    } catch (e) {
+      console.error(`The board could not read ${project.id} before asking a release:`, e.message);
       read = { ...base, unread: true };
     }
     const { compare, since, ...facts } = await complete(project, read, name);
@@ -168,7 +178,8 @@ export function createAsking({ switches, pauses, asks, ports, now = Date.now }) 
         const hold = facts.unread && !pause.paused ? 'news-unknown' : holdOf({ on, paused: pause.paused, standing, news, checks: facts.checks }, 'you');
         environments.push({
           ...env,
-          ask: { record: one?.ask, progress: standing.progress, reports: facts.reports },
+          // Before anything is read nobody knows how far an ask is, nor whether the project reports.
+          ...(base && { ask: { record: one?.ask, progress: standing.progress, reports: facts.reports } }),
           ...(on && {
             byNow: {
               hold,

@@ -7,7 +7,7 @@ import { externalRefs, rememberChecks } from './board.mjs';
 import { readChanged, readCompare, readExternal, readMark, readReleaseReports, readRepo } from './github.mjs';
 import { split, writersOf } from './writers.mjs';
 import { readFiles, readGitHub } from './project.mjs';
-import { afterAsking, askAgain, reportCompares, reportingEnvironments } from './release-reports.mjs';
+import { currentRelease, afterAsking, askAgain, reportCompares, reportingEnvironments } from './release-reports.mjs';
 import { pairKey } from './releases.mjs';
 import { readJsonFile, saveJson } from './store.mjs';
 
@@ -137,7 +137,10 @@ export function createMemory({ root = null, now = Date.now } = {}) {
   function reported({ id, repo }, names, deployments) {
     const known = kept.get(id);
     if (known?.repo !== repo || !known.reports) return null;
-    known.reports = { ...known.reports, ...afterAsking(known.reports, names, { environments: deployments }, now()) };
+    const next = afterAsking(known.reports, names, { environments: deployments }, now());
+    // A compare of the release before says nothing of a new one: the next reading asks it.
+    const same = ([name]) => currentRelease(known.reports.environments?.[name])?.databaseId === currentRelease(next.environments[name])?.databaseId;
+    known.reports = { ...known.reports, ...next, compares: Object.fromEntries(Object.entries(known.reports.compares ?? {}).filter(same)) };
     return known.reports;
   }
 

@@ -1,7 +1,7 @@
 // What was merged under the path of an environment, for the tab Releases. Pure functions: github.mjs asks GitHub, the page draws.
 // The board sees when something was merged under a path, never whether it runs there.
 import { keysInTitle } from './board.mjs';
-import { docsQuery, readDocs } from './docs.mjs';
+import { docsQuery, readDocs, tabPart } from './docs.mjs';
 
 export const RELEASES_TAB = { id: 'releases', name: 'Releases', path: 'docs/releases.md' };
 
@@ -189,6 +189,8 @@ export function askedEnvironments(text) {
 
 /** The documents question for the releases document, and what to make of its answer: the document, or null. */
 export const releasesDocQuery = () => docsQuery([RELEASES_TAB]);
+/** The document as a part of another question about the repository. */
+export const releasesDocPart = () => tabPart(RELEASES_TAB);
 export const releasesDocOf = (repository, repo) => {
   const tab = readDocs(repository, repo, [RELEASES_TAB])[0];
   return tab ? { ...tab.docs[0], branch: repository?.defaultBranchRef?.name } : null;

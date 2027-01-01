@@ -132,7 +132,8 @@ const asking = createAsking({
       return { ...fresh, reports: { ...fresh.reports, compares: base.reports?.compares }, main: withLastMerge(fresh.main, fresh.prs) };
     },
     compare: async (project, from, to) => (demo ? demo.compare(from, to) : readCompare(project.repo, from, to, project.account).catch(() => null)),
-    cards: async (project) => (await projectData(project, false)).cards,
+    // From what is read already: an ask starts no reading of its own.
+    cards: async (project) => (await projectData(project, false, false, demo ? null : { ...github.get(project.id) })).cards,
     asked: demo ? (project, name, ask) => demo.asked(name, ask) : null,
   },
 });

@@ -17,8 +17,10 @@ const BLOB = 'oid byteSize isBinary isTruncated text';
 const objectOf = (path) => `object(expression:${JSON.stringify(`HEAD:${path.replace(/\/$/, '')}`)}){... on Blob{${BLOB}} ... on Tree{entries{name path type object{... on Blob{${BLOB}}}}}}`;
 
 /** One GraphQL question for every tab in the table, with `more` asked along in the same repository. */
+export const tabPart = (t) => `${t.id}:${objectOf(t.path)}`;
+
 export const docsQuery = (tabs = DOC_TABS, more = '') =>
-  `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} ${tabs.map((t) => `${t.id}:${objectOf(t.path)}`).join(' ')} ${more}}}`;
+  `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} ${tabs.map(tabPart).join(' ')} ${more}}}`;
 
 /** The comparison with the baselines: no tab of its own, Security shows it (public/baselines-view.js). */
 export const BASELINES = 'docs/security-baselines.md';

@@ -7,7 +7,7 @@ import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { deploymentParts, deploymentsOf, releaseReportsQuery } from './release-reports.mjs';
 import { accountOf } from './writers.mjs';
-import { askedEnvironments, attachCompares, COMPARE_MAX, comparesNeeded, historyParts, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { askedEnvironments, attachCompares, COMPARE_MAX, comparesNeeded, historyParts, pairKey, releasesDocOf, releasesDocPart, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
@@ -546,16 +546,16 @@ export async function readReleaseReports(repo, account, environments) {
 }
 
 /**
- * The one question before a release is asked (AB-314): the head of the default branch with its checks, the commits that
- * changed the paths, and the last deployments. `paths` are the environments with a path, each with its index `i` among
- * all (`askedEnvironments`), `reporting` those that report. Gives { history, deployments, main, prs }: `prs` are the
+ * The one question before a release is asked (AB-314): the releases document, the head of the default branch with its
+ * checks, the commits that changed the paths, and the last deployments. `paths` are the environments with a path, each with its index `i` among
+ * all (`askedEnvironments`), `reporting` those that report. Gives { doc, history, deployments, main, prs }: `prs` are the
  * merged pull requests of those commits.
  */
 export async function readBeforeAsk(repo, account, { paths, reporting }) {
-  const repository = await ask(repo, account, `defaultBranchRef{target{... on Commit{oid ${MAIN_FIELDS} ${historyParts(paths)}}}} ${deploymentParts(reporting)}`);
+  const repository = await ask(repo, account, `defaultBranchRef{target{... on Commit{oid ${MAIN_FIELDS} ${historyParts(paths)}}}} ${deploymentParts(reporting)} ${releasesDocPart()}`);
   const history = repository.defaultBranchRef;
   const prs = paths.flatMap((e) => history?.target?.[`e${e.i}`]?.nodes ?? []).flatMap((n) => n.associatedPullRequests?.nodes ?? []).filter((p) => p.mergedAt);
-  return { history, deployments: deploymentsOf(repository, reporting), main: mainOf(history), prs };
+  return { doc: releasesDocOf(repository, repo), history, deployments: deploymentsOf(repository, reporting), main: mainOf(history), prs };
 }
 
 /**
