@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
-import { baselineLines, parseBaselines } from './public/baselines.js';
+import { baselineLines, parseBaselines, withAnswers } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
 import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoiceFiles, readChoices, writeChoice } from './src/choices.mjs';
@@ -82,6 +82,7 @@ node team.mjs short <project> <file>       writes the line "Short text checked" 
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
 node team.mjs start security <project> threat-model
 node team.mjs baselines <project> [file]   checks the comparison with the baselines in docs/security-baselines.md
+node team.mjs baselines <project> <file> answers <n>   puts the answers of request <n> under their questions
 node team.mjs start security <project> baselines
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs setup <project>              what the project has set up, and where each point stands
@@ -299,6 +300,21 @@ async function main() {
     const project = projectOf(rest[0]);
     const file = rest[1];
     const path = 'docs/security-baselines.md';
+    // Puts the answer lines of one request in the file, so nobody types them over (AB-349).
+    if (rest[2] === 'answers') {
+      const request = (await readRequests(here, project.id)).find((r) => r.n === Number(rest[3]) && r.kind === 'baseline-answers');
+      if (!request || !file) throw new Error(`There is no request with answers ${rest[3] ?? ''} for ${project.name}. Use: node team.mjs baselines ${project.id} <file> answers <number>`);
+      // Hours can pass after the click, so GitHub is asked again.
+      const { isPrivate } = await readYours(project);
+      if (isPrivate !== true) throw new Error(`Nothing was written: GitHub does not say that the repository of ${project.name} is private.`);
+      const { text, written, gone } = withAnswers(await readFile(file, 'utf8'), request.lines);
+      if (written.length) await writeFile(file, text);
+      console.log([
+        written.length ? `Written, as the line was not there word for word: ${written.join(', ')}.` : 'Every line that can be is there word for word.',
+        ...(gone.length ? [`Nothing written for ${gone.join(', ')}: its question is gone or changed.`] : []),
+      ].join('\n'));
+      return;
+    }
     if (!file && !project.repo) throw new Error(`${project.name} has no repository on GitHub. Give the file: node team.mjs baselines ${project.id} <file>`);
     const ownFile = (name) => readFile(name, 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
     const text = file ? await ownFile(file) : await readSecurityDoc(project.repo, project.account, path);

@@ -1,8 +1,8 @@
 // The user's answers to the questions about a baseline (AB-348): where each one stands, worked out from the file and from what
 // is kept on this computer, and the markup of the form and what stands around it. An answer is somebody's words: plain text.
 // Nothing here is saved and nothing is sent: text in, text out.
-import { day } from './baseline-row.js';
-import { termDue } from './baselines-again.js';
+import { day, out } from './baseline-row.js';
+import { localDay, termDue } from './baselines-again.js';
 import { answerLine, inUse, waitsFor } from './baselines.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
@@ -134,8 +134,16 @@ export function answerStandHtml(entry) {
  * For what stands at an item and in the counts of a row: `local` is where its question stands on this computer, and `here`
  * the words the file does not hold, with `askedAgain` the day its term ends.
  */
-export function markKept({ entries, here }) {
+export function markKept({ entries, here }, { model = null, version = null, sentBefore = [] } = {}) {
   for (const e of entries) e.item.local = e.state;
+  // An answer that is not in the file: what its item can still offer (AB-349).
+  for (const list of model ? inUse(model) : []) {
+    for (const item of list.items) {
+      if (!item.question || !item.answer || item.answer.words !== null || waitsFor(item)) continue;
+      const key = keyOf({ baseline: list.name, edition: list.edition, code: item.code, question: item.question.text });
+      item.bq = { key, version, sentFromHere: sentBefore.includes(key) };
+    }
+  }
   for (const [item, words] of here) Object.assign(item, { here: words, askedAgain: item.term ? termDue(item.answer.day, item.term.months) : null });
 }
 
@@ -152,8 +160,60 @@ export function strayAnswersHtml(stray, { open = false } = {}) {
   return `<details class="bq-aside" data-fold-id="security:answers-apart"${open ? ' open' : ''}><summary>Answers without a question <span class="count">${stray.length}</span></summary><p>Their question changed or went away, so they are not sent.</p><ul class="bq-list">${stray.map((r) => `<li><strong>${esc(r.question)}</strong> <span class="bq-of">${esc(r.code)} · ${esc(r.baseline)}</span><br>${r.kind === 'answer' ? `You answered on ${esc(day(r.day))}` : 'You wrote'}: “${esc(r.words)}” <span class="bq-of">${KEEPS[keepOf(r.keep)][2]}</span></li>`).join('')}</ul></details>`;
 }
 
+/**
+ * "This is what goes out" (AB-349), in place of the questions. `lines` are the server's: the page shows them as they are,
+ * only without the signs of a comment around them. `open` are the questions that stay unanswered.
+ */
+export function sendPreviewHtml({ lines, entries, open }, { name, version, error = '', busy = false }) {
+  const shown = lines.map((l) => {
+    const entry = entries.find((e) => e.key === keyOf(l));
+    const said = l.line.replace(/^<!-- /, '').replace(/ -->$/, '');
+    return entry && { entry, line: l.line, said, words: l.line !== answerLine(entry.answer.day) };
+  }).filter(Boolean);
+  const off = busy ? ' disabled' : '';
+  const button = (action, key, label, id) => `<button type="button" class="quiet" id="${id}" data-bq="${action}"${off}>${label}</button>`;
+  const item = ({ entry, said, words }, i) => {
+    const { list, item: x, answer } = entry;
+    return `<li data-bq-q="${esc(entry.key)}"><p class="bq-item"><strong>${esc(x.code)} ${esc(x.name)}</strong> <span class="bq-of">${esc(list.name)}</span></p>${words ? `<p class="bq-line">${esc(said)}</p>` : `<p class="bq-of">In the file:</p><p class="bq-line">${esc(said)}</p><p class="bq-of">Stays here:</p><p class="bq-here">“${esc(answer.words)}”</p>`}<p class="bq-mini">${button('edit', entry.key, 'Change', `bq-edit-${i}`)}${button(words ? 'keep' : 'file', entry.key, words ? 'Keep on this computer' : 'Put in the file', `bq-move-${i}`)}</p></li>`;
+  };
+  const group = (title, note, words) => {
+    const of = shown.map((s, i) => (s.words === words ? item(s, i) : '')).filter(Boolean);
+    return of.length ? `<h4>${title} <span class="count">${of.length}</span></h4><p class="bq-of">${note}</p><ul class="bq-list">${of.join('')}</ul>` : '';
+  };
+  const n = shown.length;
+  const rest = open ? `${open === 1 ? '1 question is' : `${open} questions are`} not answered. ${open === 1 ? 'It keeps' : 'They keep'} waiting for you, and nothing about ${open === 1 ? 'it' : 'them'} is sent.` : '';
+  return `<section class="bq m-open tone bq-send" id="baseline-questions" tabindex="-1" data-bq-version="${esc(version)}"><h3 id="baseline-send" tabindex="-1">This is what goes out</h3>
+    ${error ? `<p class="notice" role="alert">${esc(error)}</p>` : ''}
+    <p>Everything in a white box with a line in front goes into docs/security-baselines.md of ${esc(name)}, word for word. Nothing else of your answers goes to GitHub.</p>
+    ${group('With your answer', 'Everyone who can open the repository can read these.', true)}${group('Without your answer', 'The answer itself stays on this computer.', false)}
+    <p class="bq-of">In the file this stands as a comment: you see it in the pull request and on the board, and not on GitHub’s ordinary page of the file.</p>
+    ${shown.some((s) => s.words) ? '<p class="bq-warn">Read them once more. What is on GitHub can’t really be taken back, also not by closing the pull request. Is there a weak spot in it that others should not read? Then keep that one on this computer.</p>' : ''}
+    <p>The security specialist adds what each answer makes of its item: arranged elsewhere, does not apply, or a gap for the organisation. Your words stay as they are. You see it in one pull request, and it counts once you merge it. ${rest}</p>
+    <div class="bq-acts"><button type="button" id="bq-send" data-bq="send"${off}>${n === 1 ? 'Send this one' : `Send these ${n}`}</button><button type="button" class="quiet" id="bq-not-yet" data-bq="not-yet"${off}>Not yet</button></div></section>`;
+}
+
+const SENT = {
+  new: ['turn', 'Asked', (r, what) => `You sent ${what} on ${esc(day(localDay(r.at)))}. The lead starts the security specialist. Until the pull request is merged, every item stays as it was.`],
+  taken: ['making', 'Being written', (r, what) => `The security specialist puts your ${what} in the file.`],
+  pr: ['you', 'Waits for you', (r, what) => `Your ${what} ${r.count === 1 ? 'is' : 'are'} in ${pullLink(r)}. ${r.count === 1 ? 'It counts' : 'They count'} once you merge it. Look there at what each answer makes of its item.`],
+  closed: ['later', 'Not sent yet', (r) => `${pullLink(r)} was closed without a merge, so your answers are “Not sent yet” again.`],
+};
+
+const pullLink = (r) => (r.pr?.url ? out(r.pr.url, `PR #${esc(r.pr.number)}`) : r.pr ? `PR #${esc(r.pr.number)}` : 'A pull request');
+
+/** Where the answers that were sent are (`request`, the latest one the page got). */
+export function sentLineHtml(request) {
+  const said = request && SENT[request.state];
+  if (!said) return '';
+  const [mark, label, text] = said;
+  return `<p class="bq-sent">${markHtml(mark, label)} ${text(request, request.count === 1 ? 'answer' : `${request.count} answers`)}</p>`;
+}
+
 /** The line under the questions, which gets the keyboard when no open question is left. Empty before the first answer. */
-export function answeredLineHtml(state) {
-  const { unsent, all } = tallyOf(state);
-  return unsent ? `<p class="bq-foot hint" id="baseline-answered" tabindex="-1">${unsent} of ${all} answered. ${unsent === 1 ? 'It is' : 'They are'} on this computer, and can’t be sent from here yet.</p>` : '';
+export function answeredLineHtml(state, { running = false, busy = false } = {}) {
+  const { waiting, unsent, all } = tallyOf(state);
+  if (!unsent) return '';
+  const foot = (said, more) => `<div class="bq-foot"><p class="hint" id="baseline-answered" tabindex="-1">${said}</p>${more}</div>`;
+  if (running) return foot(`${unsent} of ${all} answered, and not sent yet. Your earlier answers are still on their way: these can be sent after that pull request.`, '');
+  return foot(`${unsent} of ${all} answered. Nothing has left this computer yet.`, `<p class="hint">${waiting ? `You don’t have to answer the other ${waiting === 1 ? 'one' : 'ones'} first: ${waiting === 1 ? 'it keeps' : 'they keep'} waiting here. ` : ''}After your click you first see exactly what goes into the file.</p><button type="button" id="bq-done" data-bq="done"${busy ? ' disabled' : ''}>I’m done</button>`);
 }

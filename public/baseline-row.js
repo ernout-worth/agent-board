@@ -40,7 +40,7 @@ const rowCounts = (items) => countsOf(items).flatMap((c) => {
   const of = items.filter((x) => x.outcome === c.outcome);
   // Answered on this computer counts as answered, also before it is sent; a question put aside was not looked at (AB-348).
   const asks = of.filter((x) => waitsFor(x) && (x.local ?? 'waits') === 'waits').length;
-  const answered = of.filter((x) => isAnswered(x) || x.local === 'answered').length;
+  const answered = of.filter((x) => isAnswered(x) || ['answered', 'sent'].includes(x.local)).length;
   return [{ outcome: 'asks', n: asks }, { outcome: 'answered', n: answered }, { outcome: c.outcome, n: c.n - asks - answered }].filter((x) => x.n);
 });
 export const markOf = (outcome) => markHtml(kindOf(outcome).mark, kindOf(outcome).words);
@@ -201,7 +201,9 @@ function termText(x, at, today) {
 function answerText(x) {
   if (!x.answer) return [];
   if (x.answer.words === null) {
-    const where = x.here === undefined ? 'It is on the computer it was given on.' : `It is kept on this computer: “${esc(x.here)}”`;
+    const button = (action, label) => (x.bq ? ` <span data-bq-version="${esc(x.bq.version)}"><span data-bq-q="${esc(x.bq.key)}"><button type="button" class="quiet" id="bq-${action}-${x.list}-${esc(x.code)}" data-bq="${action}">${label}</button></span></span>` : '');
+    const where = x.here !== undefined ? `It is kept on this computer: “${esc(x.here)}”${['answered', 'sent'].includes(x.local) ? '' : button('put', 'Put in the file')}`
+      : x.bq?.sentFromHere ? `The answer can’t be found on this computer any more.${button('again', 'Answer again')}` : 'It is on the computer it was given on.';
     return [`Answered by the user, ${esc(day(x.answer.day))}. The answer is not in the file. ${where}`, x.askedAgain ? `Asked again after ${esc(day(x.askedAgain))}.` : ''];
   }
   return [`Answered by the user, ${esc(day(x.answer.day))}: “${esc(x.answer.words)}”`, 'An answer, no proof: nobody saw it in the software.'];

@@ -8,7 +8,7 @@ import { parseMap } from '../public/map.js';
 import { parseSecurity } from '../public/security.js';
 import { fullName, parseBaselines } from '../public/baselines.js';
 import { counts, dueOf, localDay } from '../public/baselines-again.js';
-import { plain } from './request-issue.mjs';
+import { byBaseline, plain } from './request-issue.mjs';
 import { readJsonDir, saveJson, saveNext } from './store.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ASKS, isWithdrawn, linkedAdr, MAX_REQUEST, RUNNING, TAB_KINDS } from '../public/request.js';
@@ -91,7 +91,7 @@ export function requestsOnPage(requests, prs = [], repo = null, cards = []) {
     const card = state === 'taken' ? carrierOf(r, cards) : null;
     // A pull request that did not carry the answer to a merge is not shown with it.
     const linked = state !== 'taken' && r.pr;
-    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, ...(codes && { baseline: r.baseline, edition: r.edition, codes }), ...(r.lists && { lists: r.lists }), advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, ...(codes && { baseline: r.baseline, edition: r.edition, codes }), ...(r.lists && { lists: r.lists }), ...(r.kind === 'baseline-answers' && { count: r.lines.length }), advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 
@@ -309,6 +309,20 @@ export function requestInstructions({ project, request, boardDir }) {
         `File: \`${request.path}\`${link(request.path)}.`,
         ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
         `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. Write the ticket and show it to the user before you place it. This is not the go to place it, and not a go to merge.`,
+      ].join('\n'),
+      after: `node team.mjs request-taken ${project.id} ${request.n}`,
+    };
+  }
+  if (request.kind === 'baseline-answers') {
+    return {
+      kind: 'request',
+      project: project.id,
+      n: request.n,
+      message: [
+        `The user sent answers to questions about a baseline from the agent board, about: ${byBaseline(request).map(([name, codes]) => `${plain(name)} (${codes.map(plain).join(', ')})`).join('; ')}.`,
+        `File: \`${request.path}\`${link(request.path)}.`,
+        ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
+        `Start the security specialist for it: \`node team.mjs start security ${project.id} request ${request.n}\`. Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. The click is the go for one pull request with these answers and what they make of their items, and for nothing else.`,
       ].join('\n'),
       after: `node team.mjs request-taken ${project.id} ${request.n}`,
     };

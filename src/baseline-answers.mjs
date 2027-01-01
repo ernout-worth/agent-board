@@ -88,7 +88,7 @@ const onDisk = (root, id) => ({
   drop: (n) => rm(join(folder(root, id), `${n}.json`), { force: true }),
 });
 
-const SAID = { save: 'Answer saved.', unknown: 'Noted that you don’t know.', aside: 'Put aside.', back: 'Put back.' };
+const SAID = { put: 'It goes along with your next “I’m done”.', save: 'Answer saved.', unknown: 'Noted that you don’t know.', aside: 'Put aside.', back: 'Put back.' };
 
 /**
  * One click on a question. `body` is { action: 'save'|'unknown'|'aside'|'back', version, baseline, edition, code, question,
@@ -116,8 +116,17 @@ export async function answerClick({ root, project, body, securityRole, load, now
   busy.add(lock);
   try {
     const records = await store.read();
+    // Answered, and the words are not in the file: they can be put in it after all, or given again (AB-349).
+    const unwritten = Boolean(item.answer) && item.answer.words === null && !waitsFor(item);
+    if (body.action === 'put') {
+      const own = records.findLast((r) => keyOf(r) === key && heldByFile(r, item));
+      if (!unwritten || !own) throw no('that answer is not on this computer any more. Read the page again.');
+      const { n: _, after: __, ...rest } = own;
+      await store.add((records.at(-1)?.n ?? 0) + 1, { ...rest, keep: 'file', words: cleanAnswer(rest.words, 'file'), saw: seenOf(item.answer) });
+      return { message: SAID.put };
+    }
     // It waits, or it has an answer that was not sent and can still be changed.
-    if (!answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
+    if (!unwritten && !answersOf(model, records).entries.some((e) => e.key === key)) throw no('that question does not wait for you any more.');
     const latest = records.filter((r) => keyOf(r) === key).at(-1);
     // One that is in the file stays; the new one comes next to it.
     const replaced = latest && !heldByFile(latest, item) ? latest : null;

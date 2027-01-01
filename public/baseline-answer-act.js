@@ -6,13 +6,17 @@ import { $, foldsOf, keeps, load, render, state } from './shared.js';
 const drafts = new Map();
 const errors = new Map();
 const editing = new Set();
+const again = new Set();
+// By project: "This is what goes out" is open, and why the last click there was refused (AB-349).
+const preview = new Set();
+const refused = new Map();
 let busy = false;
 keeps(() => busy || [...drafts.values()].some((d) => d.words.trim()));
 
 /** The part of the three maps that is of this project, by the key of the question, as `baselineQuestionsHtml` takes them. */
 export function answerUi(project) {
   const of = (map) => ({ get: (key) => map.get(`${project}|${key}`), has: (key) => map.has(`${project}|${key}`) });
-  return { drafts: of(drafts), errors: of(errors), editing: of(editing), busy };
+  return { drafts: of(drafts), errors: of(errors), editing: of(editing), again: of(again), preview: preview.has(project), error: refused.get(project), busy };
 }
 
 const box = (el) => el.closest('[data-bq-q]');
@@ -64,6 +68,7 @@ async function send(button) {
     $('said').textContent = (await res.json()).message;
     sent = true;
     if (action === 'save') drafts.delete(key);
+    again.delete(key);
     editing.delete(key);
   } catch (e) {
     // The server says in its own words why nothing was saved.
@@ -81,9 +86,99 @@ async function send(button) {
   onward([...ids.slice(here + 1), ...ids.slice(0, here)]);
 }
 
+const UNREACHED = 'The board’s server did not answer. Try again.';
+
+/** A click that sends something to the board and draws the part again from what it says then. Gives whether it went well. */
+async function post(path, body) {
+  const project = state.data.id;
+  refused.delete(project);
+  busy = true;
+  render();
+  let sent = false;
+  try {
+    const res = await fetch(`/api/projects/${project}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await res.text());
+    $('said').textContent = (await res.json()).message;
+    sent = true;
+  } catch (e) {
+    refused.set(project, e instanceof TypeError ? UNREACHED : e.message);
+  }
+  await load();
+  busy = false;
+  render();
+  return sent;
+}
+
+/** "I'm done", "Not yet", "Send", and on one answer: change it, or move it to or from the file. */
+const CLICKS = {
+  done() {
+    preview.add(state.data.id);
+    refused.delete(state.data.id);
+    render();
+    $('baseline-send')?.focus();
+  },
+  'not-yet'() {
+    preview.delete(state.data.id);
+    refused.delete(state.data.id);
+    render();
+    $('bq-done')?.focus();
+  },
+  async send() {
+    const project = state.data.id;
+    const sent = await post('baseline-send', { version: state.data.baselines.version, lines: state.data.baselineSend });
+    if (sent) preview.delete(project);
+    render();
+    (sent ? $('baseline-questions') : $('baseline-send'))?.focus();
+  },
+  edit(button) {
+    const key = keyOf(button);
+    const id = button.closest('[data-bq-q]').dataset.bqQ;
+    preview.delete(state.data.id);
+    editing.add(key);
+    render();
+    const row = rows().find((x) => x.querySelector('[data-bq-q]')?.dataset.bqQ === id);
+    if (!row) return;
+    fold(row.dataset.foldId, true);
+    row.open = true;
+    row.querySelector('textarea')?.focus();
+  },
+  keep: (button) => move(button, 'here'),
+  file: (button) => move(button, 'file'),
+  async put(button) {
+    const id = button.id;
+    await post('baseline-answer', { action: 'put', ...named(button) });
+    $(id)?.focus();
+  },
+  again(button) {
+    again.add(keyOf(button));
+    render();
+    $('baseline-questions')?.focus();
+  },
+};
+
+/** The question a button is at, as the server wants it named. */
+function named(button) {
+  const [baseline, edition, code, question] = JSON.parse(box(button).dataset.bqQ);
+  return { version: button.closest('[data-bq-version]').dataset.bqVersion, baseline, edition, code, question };
+}
+
+/** "Keep on this computer" and "Put in the file" under "This is what goes out": the same words, saved with the other place. */
+async function move(button, keep) {
+  const record = state.data.baselineSend && answerOf(named(button));
+  const id = button.id;
+  if (record) await post('baseline-answer', { action: 'save', ...named(button), words: record.words, keep });
+  $(id)?.focus();
+}
+
+/** The latest answer of a question that the page holds. */
+const answerOf = ({ baseline, edition, code, question }) => (state.data.baselineAnswers ?? [])
+  .filter((r) => r.kind === 'answer' && r.baseline === baseline && r.edition === edition && r.code === code && r.question === question)
+  .sort((x, y) => x.n - y.n).at(-1);
+
 $('view').addEventListener('click', (e) => {
   const button = e.target.closest('[data-bq]');
   if (!button) return;
+  if (CLICKS[button.dataset.bq]) return CLICKS[button.dataset.bq](button);
   if (button.dataset.bq !== 'change') return send(button);
   editing.add(keyOf(button));
   const id = button.id.replace(/-change$/, '-words');

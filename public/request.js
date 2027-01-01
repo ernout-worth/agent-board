@@ -37,6 +37,8 @@ export const ASKS = {
   ticket: { button: 'Make ticket', verb: 'make a ticket for', label: null, empty: null },
   // Items of a baseline that are past their date (public/baselines-view.js).
   check: { button: 'Ask to check again', verb: 'check again', label: null, empty: null },
+  // The user's answers to the questions about a baseline, sent with "I'm done" (public/baseline-questions.js).
+  'baseline-answers': { button: 'Send your answers', verb: 'send answers about', label: null, empty: null },
 };
 /** What can be asked on a tab: an ADR or a decision in the specs is changed or withdrawn, a design rule is changed or deleted. */
 export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'], specs: ['change', 'withdraw'] };

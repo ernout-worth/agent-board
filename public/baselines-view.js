@@ -34,9 +34,11 @@ export function baselinesOf(d, risks, now = Date.now()) {
   const trends = doc?.trends && doc.trends.version === doc.version ? doc.trends.lists : [];
   const advice = adviceOf({ lists: model?.lists, releases: d.releases, requests: d.requests, putAside: d.baselinesAside });
   // The user's own answers, kept on this computer (AB-348): a question they answered or put aside does not wait.
-  const answers = answersOf(model, d.baselineAnswers);
-  markKept(answers);
-  return { advice, answers, questions: answers.entries.filter((e) => e.state === 'waits'), doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks, today: localDay(now) };
+  const answers = answersOf(model, d.baselineAnswers, d.baselineOut);
+  markKept(answers, { model, version: doc?.version, sentBefore: d.baselineSentBefore });
+  // The latest request with answers says where what was sent is; the lines of "I'm done" are the server's.
+  const sent = (d.requests ?? []).filter((r) => r.kind === 'baseline-answers').sort((x, y) => x.n - y.n).at(-1) ?? null;
+  return { advice, answers, sent, send: d.baselineSend ?? [], questions: answers.entries.filter((e) => e.state === 'waits'), doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks, today: localDay(now) };
 }
 
 /** What is not compared yet, in a sentence for each newer edition and one for the rest. */

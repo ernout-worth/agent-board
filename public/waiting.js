@@ -37,7 +37,7 @@ export const specsRowHtml = (project, n) => `<li><a href="${esc(href({ project, 
 /** The questions about the baselines as one row, and the way to them on Security (AB-347). */
 export function baselineQuestionsRowHtml(project, n, unsent = 0) {
   const waiting = n ? `${n} question${n === 1 ? '' : 's'} about the baselines` : '';
-  const own = n ? `${unsent} answered, not sent yet` : `${unsent} answer${unsent === 1 ? '' : 's'} about the baselines not sent yet`;
+  const own = n ? `${unsent} answered, not sent yet` : `${unsent} answer${unsent === 1 ? '' : 's'} not sent yet, say “I’m done” on Security, or ${unsent === 1 ? 'it stays' : 'they stay'} on this computer only`;
   const answered = unsent ? own : '';
   return `<li><a href="${esc(href({ project, view: 'security' }))}" data-want-spot="baseline-questions">Security: ${[waiting, answered].filter(Boolean).join(', ')}</a></li>`;
 }

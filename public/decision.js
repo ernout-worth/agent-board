@@ -441,7 +441,7 @@ export function baselineUnsentOf(d) {
 
 function baselineTally(d) {
   if (!(d.securityRole && d.privateRepo && d.baselines?.text)) return { waiting: 0, unsent: 0 };
-  return tallyOf(answersOf(parseBaselines(d.baselines.text), d.baselineAnswers));
+  return tallyOf(answersOf(parseBaselines(d.baselines.text), d.baselineAnswers, d.baselineOut));
 }
 
 /** The brief of a card in the column Brief when someone of the team is next, not the user (`card.turn`). A card for which the page has no brief is not one. */

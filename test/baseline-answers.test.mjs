@@ -350,7 +350,7 @@ test('the count: what waits and what was answered and not sent', () => {
   assert.deepEqual(tally([rec({ kind: 'unknown' })]), { waiting: 2, unsent: 0, all: 2 });
   assert.deepEqual(tally([rec({ kind: 'aside', compared: '2026-03-10' })]), { waiting: 1, unsent: 0, all: 1 });
   assert.deepEqual(tally([rec(), rec({ n: 2, code: 'A2', question: 'Who may leave?' })]), { waiting: 0, unsent: 2, all: 2 });
-  assert.match(answeredLineHtml(answersOf(model(TWO), [rec()])), /id="baseline-answered" tabindex="-1">1 of 2 answered\. It is on this computer, and can’t be sent from here yet\./);
+  assert.match(answeredLineHtml(answersOf(model(TWO), [rec()])), /id="baseline-answered" tabindex="-1">1 of 2 answered\. Nothing has left this computer yet\.[\s\S]*data-bq=\"done\"/);
   assert.equal(answeredLineHtml(answersOf(model(TWO), [])), '');
 });
 
