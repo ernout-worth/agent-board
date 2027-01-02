@@ -239,7 +239,7 @@ const builtWith = (d, card) => bundleOf(card).map((t) => d.cards.find((c) => c.i
 /** The epic in whose lane a card stands: a bundle stands whole in one, that of the epic with priority when one of them is in it. */
 function laneEpic(d, card) {
   const all = builtWith(d, card);
-  return (all.find((c) => c.epic != null && c.epic === d.priority?.epic) ?? all[0]).epic ?? null;
+  return (all.find((c) => c.epic != null && c.epic === d.priority?.epic) ?? all[0]).epic;
 }
 
 /** One lane per epic. Lanes with work under way come first, finished ones last. */
