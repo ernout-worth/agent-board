@@ -301,7 +301,7 @@ test('a fixed table: what auto-merge waits for is the same as before the lead co
     [{ files: ['env/live/app'], ...built }, {}, ['incomplete', 'build', 'environment']],
     [{ files: ['env/sandbox/app', 'src/a.js'] }, {}, ['incomplete', 'environment']],
     [{ files: ['env/sandbox-old/app'] }, {}, ['incomplete']],
-    [{ files: ['docs/releases.md'] }, {}, ['incomplete']],
+    [{ files: ['docs/releases.md'] }, {}, ['incomplete', 'releases-doc']], // since AB-259, on this widest position
     [{ files: ['team/rules.md'] }, { own: true }, ['incomplete', 'rules']],
     [{ mergeQueue: true }, {}, ['queue', 'incomplete']],
     [{ intoMain: false, baseRefName: 'next' }, {}, ['branch', 'incomplete']],
