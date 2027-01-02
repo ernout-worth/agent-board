@@ -6,6 +6,7 @@ import { readAttempts, readMerges, readStuck } from './auto.mjs';
 import { applyAutoFix } from './auto-fix.mjs';
 import { withFoundEpics } from './board.mjs';
 import { brokenFixes } from './fixes.mjs';
+import { liveOf } from './live.mjs';
 import { placeCards } from './merge-order.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
 import { dirOf, readRemembered, readSettings } from './project.mjs';
@@ -41,9 +42,9 @@ async function autoFix(cards, { project, root, on, fixes, attempts = null, ownTi
  * then the card has `mainFails`, also with auto-merge off. A ticket in Done that the board merged gets `mergedByBoard`: when.
  * `position`, `own` and `specialist` are for `autoMergeBlocks` (AB-258); what is missing of them holds.
  */
-export function setAutoMerge(cards, { on, position, own, specialist, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false, merging = NO_MERGING, again = {}, main = null }) {
+export function setAutoMerge(cards, { on, position, rolloutsUnread = false, own, specialist, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false, merging = NO_MERGING, again = {}, main = null }) {
   // A document that is there without its text says nothing about its environments.
-  const unread = blocked || waitsUnread || merging.sensitiveUnread || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
+  const unread = blocked || rolloutsUnread || waitsUnread || merging.sensitiveUnread || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
   const onMain = mainBlock(main);
   for (const card of cards.filter((c) => c.column === 'review' && c.pr)) {
     if (onMain?.failing) card.mainFails = `A check on ${main.name} fails.`;
@@ -90,11 +91,24 @@ async function isBoardsOwn(project, root) {
   }
 }
 
+/**
+ * The position the board merges by (AB-259). The widest one is looked at again here, so that it holds also before the server
+ * has put it back, and for `status`: not accepted for live and not surely "not live" counts as ordinary tickets. Where the
+ * document or the builds can't be read, `rolloutsUnread` says that nothing merges.
+ */
+function positionFacts(auto, releases, releasesUnread) {
+  if (auto.merge.all !== true) return { position: 'ordinary' };
+  const live = liveOf({ releases, releasesUnread, notLive: auto.notLive });
+  const rolloutsUnread = live.unread || Boolean(releases?.error);
+  if (!rolloutsUnread && !auto.merge.forLive && live.is !== 'not-live') return { position: 'ordinary' };
+  return { position: 'all', rolloutsUnread };
+}
+
 /** What `setAutoMerge` needs to know of the project itself for the position of auto-merge. */
-async function mergeFacts(project, root, auto) {
+async function mergeFacts(project, root, auto, releases, releasesUnread) {
   // Settings that can't be read count as a specialist: then a sensitive ticket waits for that report.
   const specialist = await readSettings(root).then((settings) => roleOn(project, 'security', settings), () => true);
-  return { position: auto.merge.all === true ? 'all' : 'ordinary', own: await isBoardsOwn(project, root), specialist };
+  return { ...positionFacts(auto, releases, releasesUnread), own: await isBoardsOwn(project, root), specialist };
 }
 
 /** What `applyRules` can't do without. A fact that is not there would read as "no", and a rule for merging would let through what it should hold. */
@@ -124,6 +138,6 @@ export async function applyRules(given) {
   // Whether each may merge by itself, and why not (D76, D77).
   const merging = await readMerging(root, project.id, { ...(invented && { read: invented.merges }), sensitive: remembered });
   // Old data: what was known then of the checks on the main branch counts as not known (AB-249).
-  setAutoMerge(board.cards, { on: auto.merge.on && !old, ...(await mergeFacts(project, root, auto)), fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again, main: old ? null : main });
+  setAutoMerge(board.cards, { on: auto.merge.on && !old, ...(await mergeFacts(project, root, auto, releases, releasesUnread)), fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again, main: old ? null : main });
   return { fixing, circles, merging, briefs: withFoundEpics(local.briefs, board.forgotten) };
 }

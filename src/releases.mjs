@@ -48,12 +48,15 @@ export function withAddresses(rel, addresses) {
 }
 
 /**
- * The environments in the list under `## Environments` of the releases document: [{ name, what, path, kind, address? }].
+ * The environments in the list under `## Environments` of the releases document: [{ name, what, path, kind, address?, live? }].
  * A line is `- `name`: what it is` (the name may be without backticks), with under it an indented `- path: `the path``.
  * `path` is null when the document names none. An indented `- address: <where it is>` gives `address`. `None.`, no list or no such heading gives no environment.
  *
  * An indented `- kind: production`, `test` or `sandbox` gives `kind`; it is null without that line, with another word or with lines that differ.
  * It is never filled in from the name.
+ * `- live: yes` (AB-259) gives `live: true`: real users work with it. Any such line counts, also next to one that says
+ * something else, as this only makes the board more careful. Without one there is no `live`. `kindOdd` is a `kind` line
+ * that is there and gives no `kind`.
  * With the lines `- reports: deployments` or `- takes: 30 minutes` also `reports`, `takes` and `takesNamed` (AB-312).
  * Whoever uses it reads null the safe way, in both directions:
  * - for something the board advises about production, null is not production;
@@ -70,18 +73,103 @@ export const strayItemsOf = (text) => itemsOf(text).filter((e) => e.stray && e.p
 /** One folder, written as it stands: no second line or folder on the line, no remark, `..`, `//`, `*` or link. */
 const isFolder = (written) => written.replace(/^(\.?\/)+/, '').replace(/\/$/, '').split('/').every((part) => /^[\p{L}\p{M}\p{N}._@+~-]+$/u.test(part) && part !== '.' && part !== '..') || /^\.\/?$/.test(written);
 
-function environmentOf({ name, what, path, kinds, lines, paths, address }) {
+function environmentOf({ name, what, path, kinds, kindSaid, lives, lines, paths, address }) {
   const [word, ...others] = kinds;
   // `odd`: what is written there can't be read as one folder. A right reads that as: it may be anything.
   const odd = paths.length > 1 || paths.some((p) => !isFolder(unquote(p)));
   // `reports`, `takes` and `takesNamed` only where the document says something about reporting.
-  return { name, what, path, ...(address && { address }), kind: !others.length && KINDS.includes(word) ? word : null, ...(odd && { odd }), ...(lines.length && reportingOf(lines)) };
+  return { name, what, path, ...(address && { address }), ...([...lives].some((v) => liveValue(v) === 'yes') && { live: true }), kind: !others.length && KINDS.includes(word) ? word : null, ...(kindSaid && (others.length || !KINDS.includes(word)) && { kindOdd: true }), ...(odd && { odd }), ...(lines.length && reportingOf(lines)) };
 }
 
-/** Every item of the list, with what its sub-lines say. */
-function itemsOf(text) {
-  const out = [];
+/** A line without what marks it up: comments, backticks, quotes and stars. */
+const bare = (line) => line.replace(/<!--.*?(-->|$)/g, '').replace(/[`*_"']/g, '');
+
+/** What the value of a `live` line says: 'yes', 'no', or 'unclear' for anything else. */
+const liveValue = (value) => {
+  const said = bare(value).trim();
+  if (/^yes(?![\p{L}\p{N}])/iu.test(said)) return 'yes';
+  return /^(no|not yet)(?![\p{L}\p{N}])/iu.test(said) ? 'no' : 'unclear';
+};
+
+/**
+ * What the `live` lines of the document say together (AB-259): 'yes', 'unclear' or null. Every one under `## Environments`
+ * counts, whatever it stands under and however its list is written: a line that is missed would let more be merged. One
+ * anywhere else, as under a heading written a little differently, is 'unclear'. An environment that is itself called
+ * live is no such line.
+ */
+export function liveSaid(text) {
+  let found = null;
+  const lines = [...sectionLines(text, true, true)];
+  for (const [i, { line, hidden, outside }] of lines.entries()) {
+    const value = !hidden && bare(line).match(/^\s*(?:(?:[-+]|\d+[.)])\s*)?live\s*:(.*)$/i)?.[1];
+    if (typeof value !== 'string' || namesLive(lines, i)) continue;
+    const says = outside ? 'unclear' : liveValue(value);
+    if (says === 'yes') return 'yes';
+    if (says === 'unclear') found = 'unclear';
+  }
+  return found;
+}
+
+/** Whether line `i` starts an environment that is called live: a top item of that name with a `path` or `kind` under it. */
+function namesLive(lines, i) {
+  const top = lines[i].line.match(/^[-*+] +(.+)$/);
+  if (!top || bare(namedItem(top[1])?.[1] ?? '').trim().toLowerCase() !== 'live') return false;
+  for (const { line, hidden } of lines.slice(i + 1)) {
+    if (/^\S/.test(line)) return false;
+    if (!hidden && /^(path|kind)$/i.test(bare(line).match(SUB_LINE)?.[1] ?? '')) return true;
+  }
+  return false;
+}
+
+/** A top item of the list as an environment reads it, `[, name, what]`, or null. */
+const namedItem = (rest) => rest.match(/^(`[^`]+`|[^:`]+?) *:(?: +(.*))?$/) ?? rest.match(/^(`[^`]+`|\S+)()$/);
+
+/** What an indented line under an environment says about it. */
+const SUB_LINE = /^\s*(?:(?:[-+]|\d+[.)])\s*)?(path|kind|live|reports|takes|address)\s*:/i;
+
+/**
+ * The first line under `## Environments` that is written as an item and that `environmentsOf` doesn't read as an
+ * environment, or null (AB-259): a numbered item, one of more words without a colon, an indented one that stands under
+ * none or has a `path` or `kind` of its own, and one under a smaller heading. Ordinary text, code, comments and the
+ * lines under an environment are no such item.
+ */
+export function unreadItem(text) {
+  let under = false;
+  let holder = null;
+  for (const { line, hidden, deeper } of sectionLines(text, true)) {
+    if (hidden) continue;
+    const shown = line.replace(/<!--.*?(-->|$)/g, '');
+    const item = shown.match(/^(\s*)([-*+]|\d+[.)]) +(.+?)\s*$/);
+    if (!item) continue;
+    const [, indent, mark, rest] = item;
+    const key = bare(shown).match(SUB_LINE)?.[1].toLowerCase();
+    const ofItsOwn = key === 'path' || key === 'kind';
+    if (deeper) {
+      if (ofItsOwn) return line.trim();
+    } else if (!indent) {
+      if (/^none\.?$/i.test(rest)) continue;
+      const named = namedItem(rest);
+      if (/\d/.test(mark) || !named || !unquote(named[1])) return line.trim();
+      under = true;
+      holder = null;
+    } else {
+      if (!under) return line.trim();
+      if (ofItsOwn && holder && indent.length > holder.indent) return holder.line;
+      if (holder && indent.length <= holder.indent) holder = null;
+      if (!key) holder = { line: line.trim(), indent: indent.length };
+    }
+  }
+  return null;
+}
+
+/**
+ * The lines under `## Environments` that are no code, each with whether it stands in a comment. With `all` also those under
+ * a smaller heading inside it, with `deeper`: no environment is read there. With `elsewhere` also all other lines, with
+ * `outside`.
+ */
+function* sectionLines(text, all = false, elsewhere = false) {
   let inside = false;
+  let deeper = false;
   let fence = false;
   let comment = false;
   for (const line of String(text ?? '').split(/\r?\n/)) {
@@ -92,14 +180,23 @@ function itemsOf(text) {
     comment = line.lastIndexOf('<!--') > line.lastIndexOf('-->') || (comment && !line.includes('-->'));
     const heading = line.match(/^(#{1,6}) +(.+?) *#*\s*$/);
     if (heading) {
-      inside = heading[1].length === 2 && /^environments$/i.test(heading[2]);
+      deeper = inside && heading[1].length > 2;
+      if (!deeper) inside = heading[1].length === 2 && /^environments$/i.test(heading[2]);
       continue;
     }
-    if (!inside) continue;
+    if (inside && (all || !deeper)) yield { line, hidden, deeper };
+    else if (elsewhere) yield { line, hidden, outside: true };
+  }
+}
+
+/** Every item of the list, with what its sub-lines say. */
+function itemsOf(text) {
+  const out = [];
+  for (const { line, hidden } of sectionLines(text)) {
     const top = line.match(/^[-*+] +(.+)$/);
     if (top) {
-      const m = top[1].match(/^(`[^`]+`|[^:`]+?) *:(?: +(.*))?$/) ?? top[1].match(/^(`[^`]+`|\S+)()$/);
-      const item = { name: m ? unquote(m[1]) : top[1], what: (m?.[2] ?? '').trim(), path: null, kinds: new Set(), lines: [], paths: [] };
+      const m = namedItem(top[1]);
+      const item = { name: m ? unquote(m[1]) : top[1], what: (m?.[2] ?? '').trim(), path: null, kinds: new Set(), kindSaid: false, lives: new Set(), lines: [], paths: [] };
       // A list item that is no environment keeps its sub-lines to itself: they are not those of the one before it.
       out.push(m && item.name ? item : { ...item, stray: true });
       continue;
@@ -110,6 +207,9 @@ function itemsOf(text) {
     if (sub && last && last.path === null) last.path = unquote(sub[1]).replace(/^\/+/, '') || null;
     const kind = line.replace(/`/g, '').match(/^\s+[-*+] +kind *:(.*)$/i);
     if (kind && !hidden && last) last.kinds.add(kind[1].trim().toLowerCase());
+    if (!hidden && last && /^\s+(?:(?:[-+]|\d+[.)])\s*)?kind\b[^:]*:/i.test(bare(line))) last.kindSaid = true;
+    const live = line.replace(/`/g, '').match(/^\s+[-*+] +live *:(.*)$/i);
+    if (live && !hidden && last) last.lives.add(live[1].trim().toLowerCase());
     const report = reportLine(line);
     if (report && !hidden && last) last.lines.push(report);
     const at = line.match(/^\s+[-*+] +address *: *(.*?) *$/i);
@@ -134,15 +234,24 @@ export function historyParts(envs) {
 export const builtFrom = (body) => String(body ?? '').match(/^[ \t]*Built from:[ \t]*`?([0-9a-f]{7,40})`?[ \t]*$/im)?.[1].toLowerCase() ?? null;
 
 /**
+ * Whether the text of a pull request says it is a build, also where `builtFrom` can't read from which commit. Merging
+ * holds such a pull request, so going back counts it too (AB-259).
+ */
+export const saysBuild = (body) => /^[ \t>*_-]*Built from\b[*_]*:/im.test(body ?? '');
+
+/**
  * The rows of one environment, newest first, from the commits that changed its path (newest first, as GitHub gives them).
  * A commit whose merged pull request says `Built from: <commit>` is a build, any other is a change; a commit without a pull request is a change with its own time.
- * Two builds from the same commit are one build in steps, shown at the time of the last. Row: { kind, at, commit, built, prs: [{ number, title, url }], title }.
+ * Two builds from the same commit are one build in steps, shown at the time of the last. Row: { kind, at, commit, built, prs: [{ number, title, url }], title, buildMergedAt? }.
  */
 export function rowsOf(nodes, repo) {
   const link = (sha) => `https://github.com/${repo}/commit/${sha}`;
   const rows = (nodes ?? []).map((n) => {
     const pr = (n.associatedPullRequests?.nodes ?? []).find((p) => p.mergedAt && p.mergeCommit?.oid === n.oid);
     const built = pr ? builtFrom(pr.body) : null;
+    // Merged with a merge commit or a rebase, a build's commits are no builds themselves, and a build line may name no commit.
+    // When it was merged still counts (AB-259).
+    const along = built ? null : pr ? saysBuild(pr.body) && pr : (n.associatedPullRequests?.nodes ?? []).find((p) => p.mergedAt && saysBuild(p.body));
     return {
       kind: built ? 'build' : 'change',
       at: pr?.mergedAt ?? n.committedDate,
@@ -150,6 +259,7 @@ export function rowsOf(nodes, repo) {
       commitUrl: link(n.oid),
       built,
       builtUrl: built ? link(built) : null,
+      ...(along && { buildMergedAt: along.mergedAt }),
       prs: pr ? [{ number: pr.number, title: pr.title, url: pr.url }] : [],
       title: pr?.title ?? n.messageHeadline ?? '',
     };

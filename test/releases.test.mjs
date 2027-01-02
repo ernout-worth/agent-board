@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareArgs, compareReader, readQueryArgs } from '../src/github.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets } from '../src/releases.mjs';
+import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets, liveSaid, saysBuild, unreadItem } from '../src/releases.mjs';
 import { latestHtml, releasesHtml, rowHtml, stuckReleaseHtml } from '../public/releases.js';
 import { autoMergeBlocks } from '../src/actions.mjs';
 import { state, viewsOf } from '../public/shared.js';
@@ -506,4 +506,78 @@ test('Home: with the switch off nothing is said of the daily moment, and product
 
 test('Home: when the reports could not be read, the line says what was last known and of when', () => {
   assert.match(text(stuck(reportedEnv('a', failed(time(5, 8)), { error: 'invented' }))), /GitHub could not be read now: this is what was known today at 11:30\./);
+});
+
+test('the `live` lines of the whole list together, whatever they stand under (AB-259)', () => {
+  const said = (...lines) => liveSaid(`## Environments\n${lines.join('\n')}\n\n## Other\n- real users\n`);
+  for (const lines of [['- The shop of today', '  - live: yes'], ['- `a`: x', '- live: yes'], ['1. `a`: x', '   - live: yes'], ['- `a`: x', '  - **live:** yes'], ['- `a`: x', 'live: yes'], ['  - live: maybe', '  - live: yes']]) assert.equal(said(...lines), 'yes', lines.join('|'));
+  for (const value of ['true', 'ja', 'soon', '', 'nope', '<yes, once real users work with it>']) assert.equal(said(`  - live: ${value}`), 'unclear', value);
+  for (const lines of [['  - live: no'], ['  - live: Not yet.'], ['- `a`: x'], ['```', '- live: yes', '```'], ['<!--', '- live: yes', '-->'], ['<!-- - live: yes -->'], ['- `a`: real users, live: yes']]) assert.equal(said(...lines), null, lines.join('|'));
+});
+
+test('a `live` line outside the section makes it not sure, also under a heading written differently (AB-259)', () => {
+  const env = '- `a`: x\n  - path: `p`\n  - live: yes\n';
+  for (const heading of ['## Environment', '## Environments:', '## **Environments**', '### Environments', ' ## Environments', '# Environments']) assert.equal(liveSaid(`${heading}\n${env}`), 'unclear', heading);
+  for (const line of ['- live: yes', 'live: no', '  - live: maybe']) {
+    assert.equal(liveSaid(`${line}\n## Environments\n- \`a\`: x\n`), 'unclear', line);
+    assert.equal(liveSaid(`## Environments\n- \`a\`: x\n\n## Other\n${line}\n`), 'unclear', line);
+  }
+  for (const hidden of ['```\n- live: yes\n```', '<!--\n- live: yes\n-->', '<!-- - live: yes -->', 'Is it live: yes, it is.']) assert.equal(liveSaid(`## Other\n${hidden}\n## Environments\n- \`a\`: x\n`), null, hidden);
+  // A yes inside the section still counts.
+  assert.equal(liveSaid(`## Other\n- live: no\n## Environments\n- \`a\`: x\n  - live: yes\n`), 'yes');
+});
+
+test('an environment that is itself called live is no `live` line (AB-259)', () => {
+  const said = (...lines) => liveSaid(`## Environments\n${lines.join('\n')}\n`);
+  for (const first of ['- live: the shop', '- live: yes, our shop', '- `live`: the shop', '- Live: the shop']) {
+    for (const under of ['  - path: `p`', '  - kind: production']) assert.equal(said(first, under), null, `${first} ${under}`);
+    assert.equal(said(first, '  - path: `p`', '  - live: yes'), 'yes', first);
+  }
+  // Without a path or kind under it, it is the line itself.
+  assert.equal(said('- `a`: x', '- live: yes'), 'yes');
+  assert.equal(said('- live: yes', '- `a`: x', '  - path: `p`'), 'yes');
+});
+
+test('a `kind` line that gives no kind is told apart from no line (AB-259)', () => {
+  const of = (line) => environmentsOf(`## Environments\n- \`a\`: x\n${line}\n`)[0].kindOdd;
+  for (const line of ['  - kind: production (customers)', '  - kind: prod', '  - kind:', '  - **kind:** production', '  - kind: production\n  - kind: test']) assert.equal(of(line), true, line);
+  for (const line of ['  - kind: production', '  - kind: test', '  - what kind of thing', '<!--\n  - kind: prod\n-->']) assert.equal(of(line), undefined, line);
+});
+
+test('a pull request says it is a build also where no commit can be read from it (AB-259)', () => {
+  for (const body of ['Built from: abcdef0', '**Built from:** abcdef0', '- Built from: abcdef0', 'Built from: v1.2.0']) assert.equal(saysBuild(body), true, body);
+  for (const body of ['This was built from abcdef0', '', null]) assert.equal(saysBuild(body), false, String(body));
+});
+
+test('the line `live` says that real users work with an environment, only with yes (AB-259)', () => {
+  const live = (...lines) => environmentsOf(`## Environments\n- \`a\`: x\n  - path: \`p\`\n${lines.join('\n')}\n`)[0].live;
+  for (const line of ['  - live: yes', '  - Live: YES', '  - `live`: `yes`', '  * live : yes  ', '  - live: yes, from May', '  - live: yes.', '  - live: yes (customers)', '  - live: yes <!-- since May -->', '  - live: **yes**']) assert.equal(live(line), true, line);
+  for (const line of ['  - live: no', '  - live: true', '  - live: yesterday', '  - live:', 'live: yes']) assert.equal(live(line), undefined, line);
+  assert.equal(live('  - live: yes', '  - live: yes'), true);
+  // Lines that differ: yes counts, as it only makes the board more careful.
+  assert.equal(live('  - live: no', '  - live: yes'), true);
+  assert.equal(live('```', '  - live: yes', '```'), undefined);
+  assert.equal(live('<!--', '  - live: yes', '-->'), undefined);
+  assert.deepEqual(environmentsOf('## Environments\n- `a`: x\n  - path: `p`\n'), [{ name: 'a', what: 'x', path: 'p', kind: null }]);
+});
+
+test('an item under “Environments” that is not read as an environment is found, ordinary text is not (AB-259)', () => {
+  const of = (...lines) => unreadItem(`# Releases\n\n## Environments\n${lines.join('\n')}\n\n## Who\n1. The lead.\n`);
+  assert.equal(of('- `test`: x', '  - path: `t`', '2. `production`: y', '   - path: `p`'), '2. `production`: y');
+  assert.equal(of('1) production'), '1) production');
+  assert.equal(of('  - `production`: y', '    - path: `p`'), '- `production`: y');
+  assert.equal(of('- `test`: x', '  - path: `t`', '  - `production`: y', '    - path: `p`'), '- `production`: y');
+  assert.equal(of('- `test`: x', ' - production', '   - kind: production'), '- production');
+  assert.equal(of('- The shop of today', '  - path: `p`'), '- The shop of today');
+  assert.equal(of('- `test`: x', '### Production', '- path: `p`'), '- path: `p`');
+  for (const lines of [
+    ['None.'], ['- None.'], ['1. None.'], ['We roll out to one place. 1. is not a list here.'],
+    ['- `test`: x', '  - path: `t`', '  - kind: test', '  - live: no', '  - reports: deployments', '  - takes: 30 minutes', '  - address: https://example.test'],
+    ['- `test`: x', '  - path: `t`', '  - Notes for whoever rolls out:', '  - path: `t`', '  1. first step', '  2. second step'],
+    ['- production', '* `test`: x', '+ shop: the shop'],
+    ['```', '1. `production`: y', '```'], ['<!--', '1. `production`: y', '-->'], ['<!-- 1. production -->'],
+    ['- `test`: x', '### Notes', '- We roll out on Fridays.', 'Text.'],
+  ]) assert.equal(of(...lines), null, lines.join('|'));
+  assert.equal(unreadItem(undefined), null);
+  assert.deepEqual(environmentsOf('## Environments\n- `a`: x\n### More\n- `b`: y\n').map((e) => e.name), ['a']);
 });

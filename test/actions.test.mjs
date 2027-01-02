@@ -301,7 +301,7 @@ test('a fixed table: what auto-merge waits for is the same as before the lead co
     [{ files: ['env/live/app'], ...built }, {}, ['incomplete', 'build', 'environment']],
     [{ files: ['env/sandbox/app', 'src/a.js'] }, {}, ['incomplete', 'environment']],
     [{ files: ['env/sandbox-old/app'] }, {}, ['incomplete']],
-    [{ files: ['docs/releases.md'] }, {}, ['incomplete']],
+    [{ files: ['docs/releases.md'] }, {}, ['incomplete', 'releases-doc']], // since AB-259, on this widest position
     [{ files: ['team/rules.md'] }, { own: true }, ['incomplete', 'rules']],
     [{ mergeQueue: true }, {}, ['queue', 'incomplete']],
     [{ intoMain: false, baseRefName: 'next' }, {}, ['branch', 'incomplete']],
@@ -309,4 +309,12 @@ test('a fixed table: what auto-merge waits for is the same as before the lead co
     [{ files: ['env/sandbox/app'] }, { position: 'ordinary' }, ['incomplete', 'environment']],
   ];
   for (const [over, more, waits] of table) assert.deepEqual(ids(card({}, over), { environments, ...more }), waits, JSON.stringify([over, more]));
+});
+
+test('on the widest position a change of docs/releases.md waits for the user (AB-259)', () => {
+  const changes = (file, position) => ids(card({}, { files: [file] }), { position }).includes('releases-doc');
+  for (const file of ['docs/releases.md', './docs/Releases.md']) assert.equal(changes(file, 'all'), true, file);
+  for (const file of ['docs/releases.md.txt', 'docs/other.md', 'notes/docs/releases.md']) assert.equal(changes(file, 'all'), false, file);
+  // On ordinary tickets it merges as before.
+  assert.equal(changes('docs/releases.md', 'ordinary'), false);
 });

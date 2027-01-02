@@ -8,6 +8,7 @@ export const MERGING_REASONS = {
   'src/merge-facts.mjs': 'what the board knows for that',
   'src/merge-by-itself.mjs': 'the merge without a click',
   'src/auto.mjs': 'the switches and what was tried',
+  'src/live.mjs': 'whether a project is live',
   'src/found-reports.mjs': 'whose report counts',
 
   'src/board.mjs': 'what a ticket and a report say',
@@ -43,6 +44,7 @@ export const MERGING_REASONS = {
   'test/merge-by-itself': 'tests the merge without a click',
   'test/project-rules': 'tests the facts',
   'test/auto.test.mjs': 'tests the switches',
+  'test/live': 'tests whether a project is live',
   'test/auto-merge': 'tests merging by itself',
   'test/auto-fix': 'tests what goes back',
   'test/found-report': 'tests whose report counts',
@@ -84,7 +86,7 @@ export const NOT_ON_THE_LIST = {
   'src/store.mjs': 'only reads and writes the files; what they say is judged elsewhere',
   // Each of these gives a part of the answer. It changes too often for the list, or what it adds is a hold.
   'src/local.mjs': 'which chats are busy and what lies ready; changes too often',
-  'src/releases.mjs': 'which paths roll out, which holds a merge and counts in a yes to a release; changes too often',
+  'src/releases.mjs': 'which paths roll out, which holds a merge and counts in a yes to a release, and reads whether a project is live; changes too often',
   'src/priority.mjs': 'only which pull request goes first, never whether one may',
   'src/merge-order.mjs': 'an order of merging only adds holds',
   'src/waits.mjs': 'advice to wait only adds a hold',

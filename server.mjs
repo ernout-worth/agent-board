@@ -65,6 +65,8 @@ import { privateOnly } from './src/private-only.mjs';
 import { createRecorder, readTurns } from './src/recorder.mjs';
 import { bugsFound } from './src/bugs.mjs';
 import { noteChanges } from './src/changes.mjs';
+import { liveOf } from './src/live.mjs';
+import { unreadText } from './public/auto-choice.js';
 import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
@@ -109,6 +111,7 @@ const compared = comparedAtMost(config.refreshSeconds);
 for (const { id } of demo ? projects : []) {
   if (demo.paused.includes(id)) await pauses.set(id, true);
   if (demo.switchedOn[id]) await switches.set(id, demo.switchedOn[id], true);
+  if (demo.notLive.includes(id)) await switches.notYet(id, liveOf());
 }
 // Asking a release (AB-314): all the server does for it stands here. It reads, and writes down that a release is asked.
 const releaseAsks = createReleaseAsks({ root: here, demo: Boolean(demo) });
@@ -247,11 +250,13 @@ function startReading(entry, project) {
   const { refresh } = entry;
   entry.refresh = false;
   entry.pending = (async () => {
+    // What is merged while GitHub is being read may be missing from it (AB-259).
+    const started = Date.now();
     try {
       const data = await memory.read(project, { refresh });
       // What a click asked while this reading ran is newer than what it holds.
       entry.asked = entry.asked.filter((a) => a.seq > from);
-      Object.assign(entry, { data: entry.asked.reduce(withAsked, data), readAt: Date.now(), error: null, old: false });
+      Object.assign(entry, { data: entry.asked.reduce(withAsked, data), readAt: Date.now(), readFrom: started, error: null, old: false });
     } catch (e) {
       entry.error = e.message;
     } finally {
@@ -304,7 +309,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const problems = [...local.problems];
   const notices = [];
   // Each reading of the project looks whether their file was changed outside the board.
-  const auto = await switches.look(project.id);
+  let auto = await switches.look(project.id);
   const pause = await pauses.look(project.id);
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
@@ -318,6 +323,13 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
+  // Whether the project is live (AB-259). What was not read lately counts as not read. Each reading may put auto-merge
+  // back to ordinary tickets, before anything is decided about a merge.
+  const late = !demo && project.repo && (!gh.data || gh.old || (gh.stale ?? gh.error));
+  const live = liveOf({ releases, releasesUnread: releasesUnread ?? (late ? 'not read lately' : null), notLive: auto.notLive });
+  await switches.followLive(project.id, live);
+  if (live.line) notices.push(unreadText(live.line));
+  auto = await switches.look(project.id);
   const order = demo ? demo.order : await readOrder(here, project.id);
   // Asked beside the page, and never on a reading from before this start: that may say private of a repository that is public now.
   const trends = history && baselines && !gh.old ? await history.look(project, { isPrivate, security: roleOn(project, 'security'), file: baselines, refresh: force }) : null;
@@ -473,6 +485,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
     auto,
+    live,
     pause: pauseWithAgents(shownPause, team),
     team,
     atWork: atWorkOf(team),
@@ -678,9 +691,25 @@ async function endCutOff(project) {
 /** Whether this is a reading from GitHub that went well, and not one kept from before. */
 const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.releasesUnread);
 
-/** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */
-function setSwitch(id, which, { on, position }) {
-  return which === 'merge' && position !== undefined ? switches.setPosition(id, position) : switches.set(id, which, on);
+/**
+ * One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the
+ * narrow one. For the widest position, and for "Not yet" (AB-259), the board first looks whether the project is live.
+ */
+async function setSwitch(project, which, { on, position, accepted, saidLive, notYet, seen }) {
+  const now = () => projectData(project, false, true);
+  const liveNow = async () => (await now()).live;
+  if (which === 'merge' && seen === true) {
+    await switches.seenBack(project.id);
+    return 'Done.';
+  }
+  if (which === 'merge' && notYet === true) {
+    // The answer is made of this one reading, and counts from when it started. That time stays in the server.
+    const read = demo ? null : { ...(await fromGitHub(project, false, true)) };
+    const { live } = await projectData(project, false, false, read);
+    return switches.notYet(project.id, live, project.repo ? (read?.readFrom ?? read?.readAt) : null);
+  }
+  if (which !== 'merge' || position === undefined) return switches.set(project.id, which, on);
+  return switches.setPosition(project.id, position, position === 'all' ? { live: await liveNow(), accepted, saidLive } : undefined);
 }
 
 /** What `mergeByItself` needs of the server (src/merge-by-itself.mjs). */
@@ -1347,8 +1376,8 @@ const server = createServer(async (req, res) => {
       const arranger = su && projects.find((p) => p.id === su[1]);
       if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser && !ranker) return send(res, 404, 'Not found');
       try {
-        // Only the switch of this address changes. Nothing is asked of GitHub.
-        if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
+        // Only the switch of this address changes. Only the widest position and “Not yet” look at the project first.
+        if (switcher) return send(res, 200, { message: await setSwitch(switcher, sw[2], await readBody(req)) });
         // "Release by itself" and "Release now": the first asks nothing of GitHub, the second one question and one compare.
         if (releaser) return send(res, 200, { message: await (rs[2] === 'now' ? asking.releaseNow : asking.click)(releaser, await readBody(req)) });
         if (ranker) return send(res, 200, await clickPriority(ranker, await readBody(req)));

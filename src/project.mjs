@@ -26,6 +26,7 @@ import { roleOf } from './session-titles.mjs';
 import { proveReports, takeReports } from './found-reports.mjs';
 import { partsFor } from './added-parts.mjs';
 import { readSensitive, readSwitches, remember } from './auto.mjs';
+import { liveOf } from './live.mjs';
 import { bodyNamesMergingRules, mainBlock } from './actions.mjs';
 import { readTestPoints, ticketsOfPoints } from './test-points.mjs';
 import { readTests } from './test-reports.mjs';
@@ -195,7 +196,7 @@ export async function readProject(project, root, { setup = false, projects } = {
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
   // For `status`: an architect that is quiet is still there (AB-250).
   const architects = (local.sessions ?? []).filter((s) => !s.isArchived && roleOf(s).role === 'architect');
-  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, asks: local.asks, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, split(gh.issues, gh.prs, writersOf(project, gh)).prs, project.repo), ...board };
+  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, live: liveOf({ releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, notLive: auto.notLive }), pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, asks: local.asks, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, split(gh.issues, gh.prs, writersOf(project, gh)).prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */

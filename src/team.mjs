@@ -12,6 +12,7 @@ import { allOpenOf } from '../public/review.js';
 import { ownTicketText } from '../public/own-tickets.js';
 import { clickThrough } from './releases.mjs';
 import { standsText } from '../public/pause.js';
+import { backText, unreadText } from '../public/auto-choice.js';
 import { sinceText, switchText } from '../public/shared.js';
 import { arrangeOf } from './setup-points.mjs';
 import { fullName, inUse, parseBaselines } from '../public/baselines.js';
@@ -909,7 +910,7 @@ function mainLine(main) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], others = [], priority = null, releaseRows = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, live = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], others = [], priority = null, releaseRows = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
@@ -918,7 +919,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   if (priority) out.push(priorityLine(priority, cards));
   if (pause?.stands) out.push(standsText(pause.stands));
   // Only shown here: the user sets the switches on the board, and no command does.
-  if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
+  if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.back ? [backText(name, auto.back, now)] : []), ...(live?.line ? [unreadText(live.line)] : []), ...(auto.notice ? [auto.notice] : []));
   const add = (head, rows, max = 12) => {
     if (rows.length) out.push('', `## ${head}`, ...rows.slice(0, max).map((r) => `- ${r}`), ...(rows.length > max ? [`- and ${rows.length - max} more`] : []));
   };

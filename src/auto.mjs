@@ -5,7 +5,8 @@
 // command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
 // whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
 // joins later, and one that leaves the board has both off. At the start an "on" counts only when the board's own record
-// (src/own-record.mjs) holds exactly what the file holds (AB-330).
+// (src/own-record.mjs) holds exactly what the file holds (AB-330). The same file holds what the user said about live, and
+// what the board did when the project went live (AB-259): `notLive`, `merge.forLive` and `back`.
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { namesMergingRules } from './actions.mjs';
@@ -17,8 +18,8 @@ import { createJson, readJsonDir, readJsonFile, saveJson } from './store.mjs';
 const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
 
-/** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. `mergeAll` is the widest position of auto-merge (AB-258), which AB-259 opens. */
-export const BUILT = Object.freeze({ fix: true, merge: true, mergeAll: false });
+/** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. `mergeAll` is the widest position of auto-merge (AB-258, open since AB-259). */
+export const BUILT = Object.freeze({ fix: true, merge: true, mergeAll: true });
 // Nothing is real in the demo, so there everything can be tried.
 const ALL = Object.freeze({ fix: true, merge: true, mergeAll: true });
 
@@ -34,6 +35,10 @@ export const CANT_TELL = `Auto-fix and auto-merge are off: the board can’t tel
 export const RECORD = 'switches';
 const textOf = (state) => JSON.stringify(state, null, 2);
 const anyOn = (state) => KEYS.some((key) => state[key].on);
+const isTime = (t) => typeof t === 'string' && !Number.isNaN(Date.parse(t));
+/** Whether the file holds something that counts only as the board saved it: a switch that is on, or a word about live. */
+const holdsSomething = (state) => anyOn(state) || Boolean(state.notLive || state.back);
+const WHY_BACK = ['document', 'build', 'unsure', 'line', 'item'];
 const cantRead = (id) => `The board could not read data/${id}/auto-merge/switch.json, so auto-fix and auto-merge are off.`;
 
 const dirOf = (root, id) => join(root, 'data', id, 'auto-merge');
@@ -66,8 +71,13 @@ function parse(text) {
   for (const key of KEYS) {
     const { on, changedAt, all } = Object(value[key]);
     // The widest position counts only when it is exactly true and auto-merge is on.
-    if (typeof changedAt === 'string' && !Number.isNaN(Date.parse(changedAt))) state[key] = { on: on === true, changedAt, ...(key === 'merge' && on === true && all === true && { all: true }) };
+    // `forLive`: the widest position was accepted for a live project, which only that position can be.
+    const widest = key === 'merge' && on === true && all === true;
+    if (isTime(changedAt)) state[key] = { on: on === true, changedAt, ...(widest && { all: true }), ...(widest && value[key].forLive === true && { forLive: true }) };
   }
+  if (isTime(value.notLive)) state.notLive = value.notLive;
+  const { at, why } = Object(value.back);
+  if (isTime(at) && WHY_BACK.includes(why)) state.back = { at, why };
   // The board turned both off because it could not tell, and no click came since: it still says so.
   if (value.asks === true && !anyOn(state)) state.asks = true;
   return { state, broken: false };
@@ -79,14 +89,18 @@ const viewOf = (state, built, notice) => ({
     const on = built[key] && state[key].on;
     // `all`: auto-merge stands on the widest position. `allBuilt`: that position can be chosen.
     const widest = key === 'merge' && built.mergeAll;
-    return [key, { on, since: on ? state[key].changedAt : null, built: built[key], ...(widest && on && state[key].all && { all: true }), ...(widest && { allBuilt: true }) }];
+    return [key, { on, since: on ? state[key].changedAt : null, built: built[key], ...(widest && on && state[key].all && { all: true }), ...(widest && on && state[key].forLive && { forLive: true }), ...(widest && { allBuilt: true }) }];
   })),
+  // What goes with the widest position, only where it can be chosen.
+  ...(built.mergeAll && state.notLive && { notLive: state.notLive }),
+  ...(built.mergeAll && state.back && { back: state.back }),
   // Only asks for a click while there is a switch to click.
   notice: KEYS.some((key) => built[key]) ? notice : notice?.replace(TURN_ON, '') ?? null,
 });
 
 /** Whether the file says on for something this board would not have saved. `known`: the project was there at the start. */
-const fromOutside = (state, open, known) => KEYS.some((key) => state[key].on && !(known && open[key])) || Boolean(state.merge.all && !open.mergeAll);
+const fromOutside = (state, open, known) => KEYS.some((key) => state[key].on && !(known && open[key])) || Boolean(state.merge.all && !open.mergeAll)
+  || Boolean((state.notLive || state.back) && !(known && open.mergeAll));
 
 /**
  * The first look at a file of switches: what it holds, and `off` with the sentence when what it says is on can't count.
@@ -96,7 +110,7 @@ async function firstLook(file, id, { open, known, record }) {
   const { state, broken } = parse(file.text);
   if (file.unread || broken) return { state, notice: cantRead(id) };
   if (fromOutside(state, open, known)) return { state, off: CHANGED_OUTSIDE };
-  if (record && anyOn(state) && !(await record.holds(id, RECORD, file.text))) return { state, off: CANT_TELL };
+  if (record && holdsSomething(state) && !(await record.holds(id, RECORD, file.text))) return { state, off: CANT_TELL };
   return { state, notice: state.asks ? CANT_TELL : null };
 }
 
@@ -170,7 +184,7 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     }
   }
 
-  /** Saves an "off" that counts already. When that fails, the next look tries again. */
+  /** Saves a narrower state that counts already, such as an "off". When that fails, the next look tries again. */
   async function saveOff(id, entry) {
     entry.unsaved = true;
     try {
@@ -192,7 +206,7 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       if (first.off) await turnOff(id, entry, first.off);
       // Both off without a save, as with a file that is gone or broken: the record goes, so an earlier file that comes back
       // doesn't count.
-      else if (record && !anyOn(first.state)) await forgetStale(id, entry);
+      else if (record && !holdsSomething(first.state)) await forgetStale(id, entry);
       return { entry, changed: Boolean(first.off) };
     }
     const changed = !demo && (!entry.seen || entry.seen.text !== file.text || entry.seen.unread !== file.unread);
@@ -203,18 +217,38 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
   }
 
   /**
+   * Refuses the widest position where the board can't let it through: it isn't sure whether the project is live, or it is
+   * live and the user didn't tick that they read what that means. `live` is what `liveOf` gave (src/live.mjs). The tick
+   * counts only for a project that is live at this click: by the document, or because the user said so (`saidLive`).
+   */
+  function refuseWidest({ live, accepted, saidLive }) {
+    if (accepted === true) {
+      if (live?.is === 'live' || saidLive === true) return;
+      throw new Refused('The board does not know this project to be in production now, so there is nothing to accept. Open the question again.');
+    }
+    if (live?.is !== 'live' && live?.unread) throw new Refused('The board can’t read whether this project is in production just now, so it does not turn this on.');
+    if (live?.is === 'live') throw new Refused('This project is in production. Read what that means and tick that you read it first.');
+    if (live?.is !== 'not-live') throw new Refused('The board can’t tell whether this project is in production. Say that first.');
+  }
+
+  /**
    * One click: puts `which` to `to` ({ on, all }). Narrower counts at once, also when it can't be saved, and is saved at a
    * later look. Wider only counts once it is saved. `says` is the sentence for the page.
    */
-  async function change(id, which, to, says) {
+  async function change(id, which, to, says, told = {}) {
     const name = NAMES[which];
     const { entry, changed } = await check(id);
     if (to.on && !open[which]) throw new Refused(`${name} is coming later: the board can’t do this yet.`);
     if (to.all && !open.mergeAll) throw new Refused('Auto-merge for almost all tickets is coming later: the board can’t do this yet.');
+    if (to.all) refuseWidest(told);
     const was = entry.state[which];
     const same = was.on === to.on && Boolean(was.all) === Boolean(to.all);
     const { asks, ...before } = entry.state;
-    const next = { ...before, [which]: { on: to.on, changedAt: same && was.changedAt ? was.changedAt : now().toISOString(), ...(to.all && { all: true }) } };
+    const accepted = Boolean(to.all && told.accepted === true);
+    const next = { ...before, [which]: { on: to.on, changedAt: same && was.changedAt ? was.changedAt : now().toISOString(), ...(to.all && { all: true }), ...(accepted && { forLive: true }) } };
+    // A click on auto-merge answers what the board said about going back. Accepting it for live takes back "not live".
+    if (which === 'merge') delete next.back;
+    if (accepted) delete next.notLive;
     const narrower = !to.on || rankOf(to) < rankOf(was);
     try {
       await save(id, entry, next, { narrower });
@@ -264,7 +298,7 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     /** The project is no longer on the board. One that comes back under this id starts with both off. */
     leave: (id) => inLine(id, async () => {
       const { entry } = await check(id);
-      if (anyOn(entry.state) || entry.state.asks) {
+      if (holdsSomething(entry.state) || entry.state.asks) {
         entry.state = off(now().toISOString());
         await saveOff(id, entry);
       }
@@ -279,9 +313,69 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       return change(id, which, { on }, `${NAMES[which]} is ${on ? 'on' : 'off'}.`);
     }),
     /** A click on one of the three positions of auto-merge (AB-258). */
-    setPosition: (id, position) => inLine(id, async () => {
+    setPosition: (id, position, told) => inLine(id, async () => {
       if (!POSITIONS.includes(position)) throw new Refused('Say "off", "ordinary" or "all".');
-      return change(id, 'merge', { on: position !== 'off', all: position === 'all' }, SAYS[position]);
+      return change(id, 'merge', { on: position !== 'off', all: position === 'all' }, SAYS[position], told);
+    }),
+    /** The user says the project isn't live yet (AB-259). It counts once it is saved, as it lets more through. */
+    notYet: (id, live, readAt = null) => inLine(id, async () => {
+      if (!open.mergeAll) throw new Refused('Auto-merge for almost all tickets is coming later: the board can’t do this yet.');
+      if (!live) throw new Refused('The board can’t tell whether this project is in production.');
+      if (live.is === 'live') throw new Refused('The releases document says this project is in production.');
+      if (live.why === 'item') throw new Refused(`The board isn’t sure: the line “${live.line}” under “Environments” in docs/releases.md isn’t read as an environment.`);
+      if (live.why === 'line') throw new Refused('A “live” line in docs/releases.md can’t be read. Write “- live: yes” or “- live: no” under an environment, under the heading “## Environments”.');
+      const { entry, changed } = await check(id);
+      const { asks, ...before } = entry.state;
+      // From when the reading the board went by started: what was merged since then counts, also during it and before the click.
+      const at = Math.min(now().getTime(), readAt ? new Date(readAt).getTime() : Infinity);
+      const next = { ...before, notLive: new Date(at).toISOString() };
+      try {
+        await save(id, entry, next);
+      } catch (e) {
+        tolerate(e);
+        if (entry.seen?.text === textOf(next)) {
+          await save(id, entry, entry.state).catch((again) => {
+            tolerate(again);
+            entry.unsaved = entry.seen.text === textOf(next);
+          });
+        }
+        throw new Refused(`That could not be saved (${e.code}).`);
+      }
+      entry.state = next;
+      if (!changed) entry.notice = null;
+      return 'Noted: this project is not in production yet.';
+    }),
+    /**
+     * Each time the board has read the project, and before it merges anything (AB-259). A document that says live ends what the
+     * user said before. The widest position that was not accepted for live goes back to ordinary tickets when the project is no
+     * longer "not live". When something can't be read nothing goes back: the caller then merges nothing on that position.
+     */
+    followLive: (id, live) => inLine(id, async () => {
+      const { entry } = await check(id);
+      if (!open.mergeAll || !live) return;
+      const { state } = entry;
+      const forgets = live.is === 'live' && Boolean(state.notLive);
+      const goes = state.merge.on && state.merge.all === true && !state.merge.forLive && live.is !== 'not-live' && !live.unread;
+      if (!forgets && !goes) return;
+      const next = { ...state };
+      if (forgets) delete next.notLive;
+      if (goes) {
+        const at = now().toISOString();
+        next.merge = { on: true, changedAt: at };
+        next.back = { at, why: live.why ?? 'unsure' };
+      }
+      // Counts at once, also when it can't be saved.
+      entry.state = next;
+      await saveOff(id, entry);
+    }),
+    /** The user has read that auto-merge went back. */
+    seenBack: (id) => inLine(id, async () => {
+      const { entry } = await check(id);
+      if (!entry.state.back) return;
+      const next = { ...entry.state };
+      delete next.back;
+      entry.state = next;
+      await saveOff(id, entry);
     }),
   };
 }

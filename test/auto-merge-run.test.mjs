@@ -126,13 +126,6 @@ test('on pause the timer merges nothing and the button does, and after Play it m
   assert.deepEqual([(await c.merges()).length, await c.tried()], [1, null]);
 });
 
-/** The widest position is not built yet (AB-259): a copy of the board for a test has it. */
-const openWidest = async (dir) => {
-  const file = join(dir, 'src', 'auto.mjs');
-  const source = await readFile(file, 'utf8');
-  assert.ok(source.includes('mergeAll: false'));
-  await writeFile(file, source.replace('mergeAll: false', 'mergeAll: true'));
-};
 const sensitive = () => { const start = ready(5); start.issues[0].body = '**Sensitive:** yes, sign-in'; return start; };
 
 // The server waits in its reading of a pipe, after it looked at the pause and the switch, so the click comes before the merge.
@@ -141,8 +134,11 @@ for (const [name, stop, go, wide] of [
   ['turning auto-merge off', (b) => b.post('auto-merge', { on: false }), (b) => b.post('auto-merge', { on: true })],
   ['"Ordinary tickets" for a sensitive one', (b) => b.post('auto-merge', { position: 'ordinary' }), (b) => b.post('auto-merge', { position: 'all' }), true],
 ]) test(`${name} that comes after the last look stops the merge, and does not use up the attempt`, { skip: !posix }, async (t) => {
-  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } }, ...(wide && { start: sensitive(), reviewers: [5], prepare: openWidest }) });
-  if (wide) assert.equal((await b.post('auto-merge', { position: 'all' })).status, 200);
+  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } }, ...(wide && { start: sensitive(), reviewers: [5] }) });
+  if (wide) {
+    assert.equal((await b.post('auto-merge', { notYet: true })).status, 200);
+    assert.equal((await b.post('auto-merge', { position: 'all' })).status, 200);
+  }
   const pipe = join(b.data, 'own-tickets', '99-abc.json');
   await mkdir(dirname(pipe), { recursive: true });
   const feed = async (writer) => { await writer.writeFile('{}'); await writer.close(); };
@@ -165,6 +161,122 @@ for (const [name, stop, go, wide] of [
   if (!wide) return;
   const written = await b.tried();
   assert.deepEqual([written.position, written.securityReport, written.tickets], ['all', false, [{ number: 1, key: 'T-1', name: 'Invented ticket 1', sensitive: true, large: false, sensitiveWhy: 'sign-in', largeWhy: null }]]);
+});
+
+/* ---------- a project that is or may be live (AB-259) ---------- */
+
+const doc = (...lines) => `# Releases\n\n## Environments\n- \`shop\`: invented\n  - path: \`deploy\`\n  - kind: production\n${lines.map((l) => `  - ${l}\n`).join('')}`;
+const onPause = { 'auto-merge/pause.json': { paused: true, changedAt: later() } };
+const wideBoard = (t, more = {}) => running(t, { files: onPause, start: { ...sensitive(), releases: doc(), ...more }, reviewers: [5] });
+const asked = async (b) => (await b.fake.calls()).map(({ a }) => a.join(' ')).map((l) => (l.startsWith('pr merge') ? 'merge' : l.includes('pullRequest(number:$n)') ? 'pull' : l.includes('history(path') && !l.includes('statusCheckRollup') ? 'history' : l.includes('releases:object') && !l.includes('orderBy') && !l.includes('history(path') && !l.includes('adr:') ? 'doc' : null)).filter(Boolean);
+
+test('the widest position takes “Not yet”, or the tick for a live project, and the server refuses it without', { skip: !posix }, async (t) => {
+  const b = await wideBoard(t);
+  const say = async (body) => { const res = await b.post('auto-merge', body); return [res.status, res.text]; };
+  assert.equal((await b.get()).live.is, 'unsure');
+  assert.match((await say({ position: 'all' }))[1], /can’t tell whether/);
+  assert.equal((await say({ notYet: true }))[0], 200);
+  assert.equal((await b.get()).live.is, 'not-live');
+  assert.equal((await say({ position: 'all' }))[0], 200);
+  assert.equal((await say({ position: 'ordinary' }))[0], 200);
+  assert.match((await say({ position: 'all', accepted: true }))[1], /nothing to accept/);
+  assert.equal((await say({ position: 'all', accepted: true, saidLive: true }))[0], 200);
+  assert.equal((await b.get()).auto.merge.forLive, true);
+});
+
+test('what was not read lately counts as not known, so the widest position is not turned on', { skip: !posix }, async (t) => {
+  const b = await wideBoard(t);
+  assert.equal((await b.post('auto-merge', { notYet: true })).status, 200);
+  await b.fake.set({ failing: 'orderBy' });
+  await b.get('?refresh');
+  assert.match((await b.post('auto-merge', { position: 'all' })).text, /can’t read whether/);
+});
+
+test('a project that goes live is put back right before the merge, by a reading made only then', { skip: !posix }, async (t) => {
+  const b = await wideBoard(t, { thenReleases: doc('live: yes') });
+  await b.post('auto-merge', { notYet: true });
+  assert.equal((await b.post('auto-merge', { position: 'all' })).status, 200);
+  await b.post('pause', { paused: false });
+  const auto = await until(async () => { const x = (await b.get()).auto; return x.back && x; }, 'the position put back');
+  assert.deepEqual([auto.back.why, auto.merge.on, auto.merge.all], ['document', true, undefined]);
+  await rounds(b);
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+  assert.equal((await b.post('auto-merge', { seen: true })).status, 200);
+  assert.equal((await b.get()).auto.back, undefined);
+});
+
+test('an environment the board can’t read puts the widest position back and is said on the board', { skip: !posix }, async (t) => {
+  const b = await wideBoard(t, { thenReleases: `${doc()}1. \`production\`: invented\n` });
+  await b.post('auto-merge', { notYet: true });
+  await b.post('auto-merge', { position: 'all' });
+  await b.post('pause', { paused: false });
+  const data = await until(async () => { const x = await b.get(); return x.auto.back && x; }, 'the position put back');
+  assert.equal(data.auto.back.why, 'item');
+  // The reading right before a merge stays with that look: the page says the line from its own next reading.
+  const { notices } = await b.get('?refresh');
+  assert.ok(notices.some((n) => n.includes('the line “1. `production`: invented” under “Environments”')), notices.join('\n'));
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+});
+
+test('the document and what was merged are read again right before a merge, only on the widest position', { skip: !posix }, async (t) => {
+  for (const wide of [true, false]) {
+    const b = await wideBoard(t);
+    if (wide) {
+      await b.post('auto-merge', { notYet: true });
+      await b.post('auto-merge', { position: 'all' });
+    } else {
+      await b.fake.set({ issues: ready(5).issues });
+    }
+    await b.post('pause', { paused: false });
+    await until(async () => (await b.tried())?.result === 'merged', 'a merge');
+    const calls = await asked(b);
+    const merge = calls.indexOf('merge');
+    assert.deepEqual(calls.slice(calls.lastIndexOf('pull', merge) + 1, merge).filter((c) => c === 'doc' || c === 'history').slice(-2), wide ? ['doc', 'history'] : [], calls.join(' '));
+  }
+});
+
+test('what was merged can’t be read right before a merge: nothing merges and the ticket says so', { skip: !posix }, async (t) => {
+  const b = await wideBoard(t, { thenFailing: { after: '/pulls/5/commits', words: 'history(path' } });
+  await b.post('auto-merge', { notYet: true });
+  await b.post('auto-merge', { position: 'all' });
+  await b.post('pause', { paused: false });
+  const card = await until(async () => { const x = await b.card(); return reasons(x).includes('again') && x; }, 'the reason');
+  assert.match(card.autoMerge.blocks.find((x) => x.id === 'again').text, /could not read this pull request/);
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+});
+
+test('“Not yet” counts from the start of the reading, so a build merged during it puts auto-merge back', { skip: !posix }, async (t) => {
+  const b = await running(t, { files: onPause, start: { ...sensitive(), releases: doc() }, reviewers: [5], refreshSeconds: 600 });
+  await b.get();
+  await b.fake.set({ slow: 1500 });
+  const started = Date.now();
+  await b.get('?refresh');
+  // Merged while that reading ran, after its question about the builds: it is on no page yet.
+  const at = new Date(started + 700).toISOString();
+  const pr = { number: 9, title: 'x', url: '', body: 'Built from: abcdef0', mergedAt: at, mergeCommit: { oid: 'b'.repeat(40) } };
+  await b.fake.set({ slow: 0, head: 'b'.repeat(40), history: [{ oid: 'b'.repeat(40), committedDate: at, associatedPullRequests: { nodes: [pr] } }] });
+  assert.equal((await b.post('auto-merge', { notYet: true })).status, 200);
+  assert.equal((await b.post('auto-merge', { position: 'all' })).status, 200);
+  // The same look that puts it back says so.
+  const { auto } = await b.get('?refresh');
+  assert.deepEqual([auto.back?.why, auto.merge.on, auto.merge.all], ['build', true, undefined]);
+});
+
+test('the widest position chosen while a look is reading: that look merges nothing', { skip: !posix }, async (t) => {
+  const b = await running(t, { files: onPause, start: { ...ready(5), releases: doc() }, refreshSeconds: 6 });
+  await b.get();
+  assert.equal((await b.post('auto-merge', { notYet: true })).status, 200);
+  await b.fake.set({ slowPull: 2000 });
+  await b.post('pause', { paused: false });
+  await until(async () => (await asked(b)).includes('pull'), 'the look before merging');
+  assert.equal((await b.post('auto-merge', { position: 'all' })).status, 200);
+  // Well after that look ended, and before the next one. It began on “Ordinary tickets”, so it read no document again.
+  await sleep(3000);
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+  // The next look starts on this position, reads first, and merges.
+  await b.fake.set({ slowPull: 0 });
+  await until(async () => (await b.tried())?.result === 'merged', 'a merge after all');
+  assert.equal((await b.tried()).position, 'all');
 });
 
 /* ---------- what is written down ---------- */

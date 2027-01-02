@@ -74,8 +74,13 @@ test('a switch opens its panel, a wider choice asks first, a narrower one works 
   await expect(strip).toHaveCount(0);
   await expect(ordinary).toBeFocused();
 
-  // From off straight to almost all: the filled button is the smaller step, and a double click answers nothing.
+  // The documents of this demo project don't say whether it is live: the board asks that first, and "Not yet" leads on to the question itself.
   await press(page, all);
+  await expect(page.getByRole('group', { name: /^Is .+ in production\?$/ })).toBeFocused();
+  await fits(page);
+  await press(page, page.locator('#auto-merge-not-yet'));
+
+  // From off straight to almost all: the filled button is the smaller step, and a double click answers nothing.
   await expect(page.getByRole('group', { name: /^Auto-merge is off now\./ })).toBeFocused();
   await expect(strip.locator('[data-merge-yes]')).toHaveText(['Start with ordinary tickets', 'Turn on for almost all']);
   await fits(page);
@@ -86,6 +91,8 @@ test('a switch opens its panel, a wider choice asks first, a narrower one works 
   await expect(off).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await press(page, all);
+  await page.keyboard.press('Tab'); // what "Not yet" said can be taken back, above the buttons
+  await expect(page.locator('#auto-merge-live')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('#auto-merge-yes-ordinary')).toBeFocused();
   await page.keyboard.press('Enter');
@@ -200,6 +207,7 @@ test('all column heads have one height, with the switches off and on, "Your revi
     empty = false;
   }
   // The widest the two buttons get: the longest word, two triangles, and the one that is open.
+  await set(page, id, 'merge', { notYet: true });
   await set(page, id, 'merge', { position: 'all' });
   await page.reload();
   await expect(page.locator('#auto-merge')).toHaveText('Almost all');

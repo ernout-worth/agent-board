@@ -855,6 +855,9 @@ function lanternProject() {
 }
 
 /** A seventh, where only the tester reports bugs: its repository is public, so Team does not compare them (AB-337). */
+/** Real users work with it (AB-259). */
+const KIOSK_RELEASES = '# Releases of the kiosk\n\n## Environments\n- `counter`: the screen at the counter\n  - path: `counter/`\n  - kind: production\n  - live: yes\n';
+
 function kioskProject() {
   const repo = 'example/kiosk';
   const data = () => demoTeamData({ repo, issue, pull });
@@ -862,7 +865,7 @@ function kioskProject() {
     project: { id: 'kiosk', name: 'Kiosk', code: 'K10S', repo, dir: '.', designs: null, roles: [] },
     github: () => {
       const { issues, prs } = data();
-      return { readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: null, issues, prs };
+      return { readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: releasesOf({ doc: releaseDoc(KIOSK_RELEASES, repo), repo }), issues, prs };
     },
     local: () => {
       const { reports, security } = data();
@@ -1033,6 +1036,8 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
+    // Of Greenhouse the user said it isn't live yet (AB-259). Kiosk is live by its document, and of the others the board isn't sure.
+    notLive: [quiet.project.id],
     // "Release by itself" (AB-313): the two test environments of the shop start with it on. One of them failed last (AB-314).
     releasesByItself: ['speeltuin', 'proefdraai'],
     // What was asked before the demo started, and what the lead said of it (AB-315): the failed one of proefdraai with the

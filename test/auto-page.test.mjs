@@ -415,3 +415,144 @@ test('from off to almost all the filled button is the smaller step, and without 
   assert.equal(ask('off', 'all', { busy: true }).match(/ disabled/g).length, 3);
   assert.doesNotMatch(mergeQuestionHtml({ from: 'off', to: 'ordinary', name: '<b>', ready: ready('<i>') }), /<b>|<i>/);
 });
+
+/* ---------- a project that is or may be live (AB-259) ---------- */
+
+const { backText, unreadText } = await import('../public/auto-choice.js');
+
+const LATER = Date.parse('2030-01-05T15:00:00');
+const SAID = '2030-01-05T09:05:00';
+const UNSURE = { is: 'unsure', why: null, unread: false };
+const STILL = { is: 'not-live', why: null, unread: false };
+const DOCUMENT = { is: 'live', why: 'document', unread: false };
+const askWidest = (more) => mergeQuestionHtml({ from: 'ordinary', to: 'all', name: 'Shop <b>', now: LATER, ...more });
+const plain = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+test('not sure: first the one question, with “Not yet”, “Yes” and “Cancel”', () => {
+  const html = askWidest({ live: UNSURE });
+  assert.match(plain(html), /Is Shop &lt;b&gt; in production\? The board can’t tell from its documents\. Not yet Yes Cancel/);
+  assert.match(html, /id="auto-merge-ask" tabindex="-1"/);
+  assert.match(html, /data-not-yet[^]*data-said-live[^]*data-merge-no/);
+  assert.doesNotMatch(html, /data-merge-yes/);
+  // Only for the widest position.
+  assert.doesNotMatch(mergeQuestionHtml({ from: 'off', to: 'ordinary', name: 'Shop', live: UNSURE }), /in production\?/);
+  assert.doesNotMatch(askWidest({ live: { ...STILL, unread: true } }), /data-merge-yes|data-not-yet/);
+  assert.match(plain(askWidest({ live: { ...UNSURE, unread: true } })), /can’t tell just now whether Shop &lt;b&gt; is in production\./);
+});
+
+test('not live: the question of before, with since when, and a button that leads to the one for live', () => {
+  const html = askWidest({ live: STILL, notLive: SAID });
+  assert.match(plain(html), /Let the board merge almost all tickets in Shop &lt;b&gt;\?[^]*You say it isn’t in production, since 09:05\. It is in production now/);
+  assert.match(plain(html), /goes back to “Ordinary tickets” by itself when Shop &lt;b&gt; goes to production\./);
+  assert.match(html, /data-said-live[^]*data-merge-yes="all">Turn on<\/button>/);
+  assert.doesNotMatch(html, /type="checkbox"/);
+});
+
+test('live: “Turn on anyway” only after the tick, and the filled button keeps or starts with ordinary tickets', () => {
+  for (const more of [{ live: DOCUMENT }, { live: STILL, notLive: SAID, saidLive: true }, { live: UNSURE, saidLive: true }]) {
+    const before = askWidest(more);
+    assert.match(plain(before), /Shop &lt;b&gt; is in production\. Still let the board merge almost all tickets\? Real customers use it now\./);
+    assert.match(before, /<input type="checkbox" id="auto-merge-read" data-read> <span>I have read this\. Mistakes in these tickets can reach customers before I see them\.<\/span>/);
+    assert.match(before, /<button type="button" id="auto-merge-no" data-merge-no>Keep “Ordinary tickets”<\/button><button type="button" class="quiet" id="auto-merge-yes-all" data-merge-yes="all" data-accept disabled>Turn on anyway<\/button><span class="muted">First tick that you read it<\/span>/);
+    const after = askWidest({ ...more, read: true });
+    assert.match(after, /data-read checked>/);
+    assert.match(after, /data-merge-yes="all" data-accept>Turn on anyway<\/button><\/p>/);
+  }
+  const skip = askWidest({ from: 'off', live: DOCUMENT });
+  assert.match(plain(skip), /is in production, and auto-merge is off now\. Turn it on for almost all tickets at once\?/);
+  assert.match(skip, /<button type="button" id="auto-merge-yes-ordinary" data-merge-yes="ordinary">Start with ordinary tickets<\/button>[^]*Turn on anyway<\/button><button type="button" class="quiet" id="auto-merge-no" data-merge-no>Cancel/);
+});
+
+test('the notice says since when and why', () => {
+  const back = (why, at = '2030-01-05T14:20:00') => backText('Lemon Shop', { at, why }, LATER);
+  assert.equal(back('document'), 'Auto-merge is back on “Ordinary tickets” since today at 14:20: Lemon Shop is in production. Sensitive and large tickets wait for you again.');
+  assert.match(back('build'), /14:20: a build for production was merged\./);
+  assert.match(back('unsure', '2030-01-03T08:00:00'), /since 3 Jan at 08:00: the board can’t tell whether Lemon Shop is in production\./);
+});
+
+test('under the three buttons it says when the project is live', () => {
+  const line = (live) => plain(autoChoiceHtml({ on: false, built: true, allBuilt: true }, { name: 'Lemon Shop', live }));
+  assert.match(line(DOCUMENT), /Every ticket waits for you\. Lemon Shop is in production\./);
+  for (const live of [STILL, UNSURE, null, undefined]) assert.doesNotMatch(line(live), /in production/);
+});
+
+test('the notice shows without a press until OK, which is sent to the server', async () => {
+  const page = open();
+  state.data.auto.back = { at: '2030-01-05T14:20:00', why: 'build' };
+  draw();
+  assert.match(html, /role="alert">Auto-merge is back on “Ordinary tickets”[^<]*<\/p><button type="button" class="quiet" id="auto-back-ok" data-back-ok>OK<\/button>/);
+  await click('backOk', '');
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"seen":true}']]);
+  assert.equal(focused, 'auto-merge');
+});
+
+test('“Not yet” is sent and the question stays; “Yes” is not sent', async () => {
+  const page = open();
+  state.data.live = UNSURE;
+  draw();
+  await click('switch', 'merge');
+  await click('merge', 'all');
+  await click('saidLive', '');
+  assert.match(html, /Turn on anyway/);
+  assert.equal(focused, 'auto-merge-ask');
+  assert.deepEqual(page.sent, []);
+  // Cancel, and the next time the same first question comes.
+  await click('mergeNo', '');
+  await click('merge', 'all');
+  assert.match(html, /data-not-yet/);
+  await click('notYet', '');
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"notYet":true}']]);
+  assert.match(html, /id="auto-merge-ask"/);
+});
+
+test('the tick lets “Turn on anyway” send that it was read, and it is gone for the next question', async () => {
+  const page = open();
+  state.data.live = DOCUMENT;
+  draw();
+  await click('switch', 'merge');
+  await click('merge', 'all');
+  const tick = (checked) => {
+    for (const listener of element('view').listeners.change) listener({ target: { dataset: { read: '' }, checked } });
+  };
+  tick(true);
+  assert.match(html, /data-accept>Turn on anyway/);
+  assert.equal(focused, 'auto-merge-read');
+  await click('mergeNo', '');
+  await click('merge', 'all');
+  assert.match(html, /data-accept disabled>/);
+  tick(true);
+  for (const listener of element('view').listeners.click) listener({ target: { closest: () => ({ dataset: { mergeYes: 'all', accept: '' } }) }, detail: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"position":"all","accepted":true}']]);
+});
+
+test('after “Yes” the click says that the user said it is in production', async () => {
+  const page = open();
+  state.data.live = UNSURE;
+  draw();
+  await click('switch', 'merge');
+  await click('merge', 'all');
+  await click('saidLive', '');
+  for (const listener of element('view').listeners.change) listener({ target: { dataset: { read: '' }, checked: true } });
+  for (const listener of element('view').listeners.click) listener({ target: { closest: () => ({ dataset: { mergeYes: 'all', accept: '' } }) }, detail: 1 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"position":"all","accepted":true,"saidLive":true}']]);
+});
+
+test('the question says which environment the board can’t see going live, and only then (AB-259)', () => {
+  const said = /The board can’t see when &lt;i&gt; or prod goes live: auto-merge only goes back by itself once docs\/releases\.md says “live: yes” there\./;
+  const blind = ['<i>', 'prod'];
+  for (const is of ['unsure', 'not-live']) {
+    assert.match(askWidest({ live: { is, unread: false, blind } }), said, is);
+    assert.doesNotMatch(askWidest({ live: { is, unread: false } }), /can’t see when/, is);
+  }
+  assert.doesNotMatch(askWidest({ live: { is: 'live', unread: false } }), /can’t see when/);
+  assert.doesNotMatch(mergeQuestionHtml({ from: 'off', to: 'ordinary', name: 'Shop', live: { is: 'unsure', unread: false, blind } }), /can’t see when/);
+});
+
+test('the question names the line under “Environments” that isn’t read (AB-259)', () => {
+  const html = askWidest({ live: { is: 'unsure', unread: false, line: '1. <b>' } });
+  assert.match(plain(html), /the line “1\. &lt;b&gt;” under “Environments” isn’t read as an environment[^]*Write an environment as/);
+  assert.doesNotMatch(askWidest({ live: { is: 'unsure', unread: false } }), /isn’t read as/);
+  assert.match(unreadText('x'.repeat(90)), /“x{80}…”/);
+});

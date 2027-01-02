@@ -1,6 +1,6 @@
 // What the tab Board shows: which cards, and how. Only text in, text out: no page needed, so a test can read the markup.
 // What is chosen (and every click) is in board.js.
-import { autoChoiceHtml, mergeQuestionHtml, NAMES, positionOf, widens } from './auto-choice.js';
+import { autoChoiceHtml, backText, mergeQuestionHtml, NAMES, positionOf, widens } from './auto-choice.js';
 import { switchSignHtml } from './pause.js';
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, sinceText, SWITCH_NAMES } from './shared.js';
 import { esc } from './markdown.js';
@@ -334,14 +334,14 @@ function switchesHtml(d, ui) {
 }
 
 /** The question before auto-merge goes wider, with the tickets that would go then. */
-function mergeAskHtml(d, r, to, busy) {
+function mergeAskHtml(d, r, to, { busy, saidLive, read }, now) {
   // One entry per pull request: tickets built together are one merge. In the order they would merge in (AB-278).
   const going = (position) => {
     const pulls = new Map();
     for (const c of d.cards.filter((c) => c.column === 'review' && c.autoMerge?.goes?.[position]).sort(inSequence)) pulls.set(c.pr.number, [...(pulls.get(c.pr.number) ?? []), c]);
     return [...pulls.values()].map((cards) => ({ key: cards.map(refOf).join(' with '), href: href({ ...r, item: cards[0].id }) }));
   };
-  return mergeQuestionHtml({ from: positionOf(d.auto.merge), to, name: d.name, ready: going(to), ordinary: going('ordinary'), specialist: d.securityRole, busy: Boolean(busy) });
+  return mergeQuestionHtml({ from: positionOf(d.auto.merge), to, name: d.name, ready: going(to), ordinary: going('ordinary'), specialist: d.securityRole, busy: Boolean(busy), live: d.live ?? null, notLive: d.auto.notLive ?? null, saidLive, read, now });
 }
 
 const CLOSE = '<button type="button" class="quiet" id="switch-close" data-switch-close>Close</button>';
@@ -369,13 +369,15 @@ function switchPanelHtml(d, r, ui = {}, now) {
   if (open === 'fix') inside = fixPanelHtml(d, { busy }, now);
   else if (open === 'merge') {
     const to = askedMerge(d, asking);
-    inside = `<div class="switches">${autoChoiceHtml(d.auto.merge, { now, asking: to, busy: Boolean(busy) })}${CLOSE}</div>${to ? mergeAskHtml(d, r, to, busy) : ''}`;
+    inside = `<div class="switches">${autoChoiceHtml(d.auto.merge, { now, asking: to, busy: Boolean(busy), name: d.name, live: d.live })}${CLOSE}</div>${to ? mergeAskHtml(d, r, to, ui, now) : ''}`;
   }
   // A sentence about a change from outside is put away by saying "off" again to a switch that is off: that changes nothing.
   const still = ['fix', 'merge'].find((w) => !d.auto[w].on);
   const ok = d.auto.notice && still ? `<button type="button" class="quiet" id="auto-ok" data-auto-ok="${still}"${busy ? ' disabled' : ''}>OK</button>` : '';
   const said = (t) => (t ? `<p class="notice" role="alert">${esc(t)}</p>` : '');
-  const all = `${inside}${said(d.auto.notice)}${ok}${said(error)}`;
+  // Auto-merge went back by itself: it stays until the user says they read it.
+  const back = d.auto.back ? `${said(backText(d.name, d.auto.back, now))}<button type="button" class="quiet" id="auto-back-ok" data-back-ok${busy ? ' disabled' : ''}>OK</button>` : '';
+  const all = `${inside}${said(d.auto.notice)}${ok}${back}${said(error)}`;
   if (!all) return '';
   // The keyboard goes to the panel and never to a button in it: Enter twice must change nothing.
   // A screen reader reads what auto-fix asks or does with it: the panel has the keyboard, not the words in it.

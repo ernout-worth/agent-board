@@ -4,6 +4,7 @@ import { feedbackColumn, isFeedback } from './feedback.mjs';
 import { ideaBlocks, isIdea, isLoneIdea } from './ideas.mjs';
 import { isMergingFile } from './merging-files.mjs';
 import { privateOnly } from './private-only.mjs';
+import { saysBuild } from './releases.mjs';
 import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf, verdictOf } from '../public/review.js';
@@ -215,7 +216,7 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const left = tickets.filter((c) => c.wontClose).map((c) => `#${c.number}`);
   if (left.length) add('closes', `It doesn't say Closes ${left.join(', ')}, so the ticket stays open after the merge.`);
 
-  if (/^[ \t>*_-]*Built from\b[*_]*:/im.test(pr.body ?? '')) add('build', 'This is a build: it rolls out.');
+  if (saysBuild(pr.body)) add('build', 'This is a build: it rolls out.');
   const files = (pr.files ?? []).map(plainPath);
   // A path the board can't read as one folder, and the whole repository, count as every file (AB-335).
   for (const env of environments) {
@@ -224,6 +225,8 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
     } else if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
   }
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
+  // On the widest position a pull request can't take away by itself what says that an environment is production (AB-259).
+  if (wide && files.some((f) => f.toLowerCase() === 'docs/releases.md')) add('releases-doc', 'It changes docs/releases.md, which says what rolls out. That waits for you.');
   const named = [card, ...same].some((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy) || namesMergingRules(c.largeWhy)) || (rulesSeen ?? []).some((n) => numbers.has(n));
   const owners = files.some((f) => f.split('/').at(-1).toLowerCase() === 'codeowners');
   const boards = own === false ? [] : files.filter((f) => isMergingFile(f.toLowerCase()));
