@@ -32,7 +32,7 @@ globalThis.history = { pushState() {}, replaceState() {} };
 globalThis.localStorage = { getItem: (k) => (k.startsWith('lanes:') ? '{"board/cards":true}' : null), setItem() {} };
 
 const { buildBoard } = await import('../src/board.mjs');
-const { fixInstructions, reviewedInstructions } = await import('../src/actions.mjs');
+const { autoMergeBlocks, fixInstructions, reviewedInstructions } = await import('../src/actions.mjs');
 const { startInstructions, statusText } = await import('../src/team.mjs');
 const { overviewOf } = await import('../src/overview.mjs');
 const { waitingOf } = await import('../public/decision.js');
@@ -96,7 +96,6 @@ test('each thing that can not be one bundle is refused with its own sentence', (
   const board = build({ issues });
   const refused = (numbers, sentence) => assert.throws(() => start(board, numbers), { message: sentence });
   refused([2, 3], 'AB-2 still waits on AB-4, which is not in this bundle.');
-  refused([1, 4], 'AB-1 is sensitive, so it is built alone.');
   refused([4, 4], 'AB-4 is named twice.');
   // Waiting only on another ticket of the bundle is not refused.
   assert.doesNotThrow(() => start(board, [3, 2, 4]));
@@ -107,6 +106,37 @@ test('a large ticket is built alone: refused in a bundle, taken by itself', () =
   const board = build({ issues });
   assert.throws(() => start(board, [1, 2]), { message: 'AB-2 is large, so it is built alone.' });
   assert.match(start(board, [2]).title, /^AB-2\b/);
+});
+
+test('a sensitive ticket and an ordinary one are one bundle, which is sensitive as a whole', () => {
+  const issues = tickets(ticket(1, '**Sensitive:** yes, sign-in'), ticket(2, '**Sensitive:** no'));
+  const said = /This bundle is sensitive, because a ticket in it is: it is reviewed as one, as a sensitive ticket \(each commit apart, and then the whole\)\./;
+  const before = build({ issues });
+  assert.match(start(before, [1, 2]).prompt, said);
+  assert.match(start(before, [1, 2], { role: 'reviewer', ready: true }).prompt, said);
+  const open = build({ issues, prs: [mixedPr([1, 2])], reports: { 70: report(70) } });
+  assert.match(start(open, [2], { role: 'reviewer' }).prompt, said);
+  // One ticket alone, and a bundle without a sensitive one, are told nothing of the kind.
+  assert.doesNotMatch(start(before, [1]).prompt, said);
+  assert.doesNotMatch(start(before, [2, 3]).prompt, said);
+  assert.doesNotMatch(start(build({ issues, prs: [pull(70, 'AB-1 · One', { closes: [1], headSha: sha })] }), [1], { role: 'reviewer' }).prompt, said);
+  // The ordinary ticket of it carries the whole pull request: held where sensitive tickets wait, and only there.
+  const held = (position) => autoMergeBlocks(of(open, 2), { cards: open.cards, position, rulesSeen: [], own: false }).some((b) => b.id === 'sensitive');
+  assert.equal(of(open, 2).prSensitive, true);
+  assert.equal(held('ordinary'), true);
+  assert.equal(held('all'), false);
+});
+
+test('a ticket about the rules for merging is built alone', () => {
+  // The words count in the line of the ticket, also after "no", and in the reason the board remembers.
+  for (const body of ['**Sensitive:** yes, the rules for merging', '**Sensitive:** no, it leaves the **rules for merging** alone']) {
+    const board = build({ issues: tickets(ticket(1, body)) });
+    assert.throws(() => start(board, [2, 1]), { message: 'AB-1 is about the rules for merging, so it is built alone.' }, body);
+    assert.match(start(board, [1]).title, /^AB-1\b/);
+  }
+  const board = build();
+  Object.assign(of(board, 1), { sensitive: true, sensitiveWhy: 'rules for merging' });
+  assert.throws(() => start(board, [1, 2]), { message: 'AB-1 is about the rules for merging, so it is built alone.' });
 });
 
 test('two tickets without a plan are one bundle, and a ticket without a key is no part of one', () => {
@@ -391,8 +421,9 @@ test('the rule stands in full in the architect role, and the lead, the coder and
   const role = async (name) => readFile(new URL(`../team/roles/${name}.md`, import.meta.url), 'utf8');
   const architect = await role('architect');
   const section = architect.split('\n## Bundles\n')[1]?.split('\n## ')[0] ?? '';
-  for (const part of [/within a plan, two to five tickets that follow each other or touch the same files/, /two to five small ones that touch the same files or the same part of the product/, /Tickets with nothing in common stay apart/, /the lead makes the bundle and says so to the user in one line, with the tickets and the reason/, /can always say they are built one by one/, /Then the ticket starts on its own/, /at most about twelve files of code in their `\*\*Touches:\*\*` lines/, /about sixteen files and about 450 lines of code changed/, /Tests and documents don't count/, /names the number of files of code and the estimated lines/, /after each ticket the coder counts the files and the lines of code so far/, /Will the bundle clearly go over about sixteen files or about 450 lines with the next one\? Then it stops there and says so/, /with no key in the title and no `Closes` line for the tickets that are left out/, /more than twelve files of code is reviewed as a sensitive ticket: each commit apart, and then the whole/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
+  for (const part of [/within a plan, two to five tickets that follow each other or touch the same files/, /two to five small ones that touch the same files or the same part of the product/, /Tickets with nothing in common stay apart/, /the lead makes the bundle and says so to the user in one line, with the tickets and the reason/, /can always say they are built one by one/, /Then the ticket starts on its own/, /at most about twelve files of code in their `\*\*Touches:\*\*` lines/, /about sixteen files and about 450 lines of code changed/, /Tests and documents don't count/, /names the number of files of code and the estimated lines/, /after each ticket the coder counts the files and the lines of code so far/, /Will the bundle clearly go over about sixteen files or about 450 lines with the next one\? Then it stops there and says so/, /with no key in the title and no `Closes` line for the tickets that are left out/, /more than twelve files of code, or with a sensitive ticket in it, is reviewed as a sensitive ticket: each commit apart, and then the whole/, /a ticket whose `\*\*Sensitive:\*\*` line names the rules for merging, a ticket that is large by itself/, /they may be part of a bundle, and then the whole bundle is sensitive/, /an ordinary ticket joins a sensitive one only when they touch the same files/,  /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
   assert.match(await role('lead'), /When you place a loose ticket, and before every `start coder`, look whether an open ticket that can start fits with it/);
+  assert.match(await role('lead'), /A sensitive ticket may be in a bundle, which is then sensitive as a whole: put sensitive with sensitive first\. One about the rules for merging is built alone\./);
   assert.match(await role('lead'), /never wait for a bundle\. Small points left from reviews that lie in the same part become one ticket/);
   for (const text of [architect, await role('lead'), await readFile(new URL('../README.md', import.meta.url), 'utf8')]) assert.doesNotMatch(text, /stays within one plan|tickets of one plan may|tickets of one plan can/i);
   assert.match(await role('coder'), /each ticket needs a `Closes` line of its own/);
