@@ -72,3 +72,51 @@ test('an answer is typed, kept while the page is read again, saved and changed; 
   await page.goto(`${base}/#/demo/home`);
   await expect(page.getByRole('link', { name: 'Security: 3 questions about the baselines, 1 answered, not sent yet' })).toHaveCount(1);
 });
+
+// AB-359: the save is held back, so the typing in another question starts before it ends. The board's answer is made up
+// here, so the demo stays as it is for the test above.
+for (const [said, answer] of [
+  ['saved', { status: 200, json: { message: 'Answer saved.' } }],
+  ['refused', { status: 409, body: 'Nothing was saved: invented reason.' }],
+]) {
+  test(`typing in another question goes on when the answer before it is ${said}`, async ({ page }) => {
+    let release;
+    const held = new Promise((done) => { release = done; });
+    await page.route('**/api/projects/demo/baseline-answer', async (route) => {
+      await held;
+      await route.fulfill(answer);
+    });
+    await page.goto(`${base}/#/demo/security`);
+    // Only those that wait: the test above can have answered one in the same demo.
+    const rows = page.locator('#baseline-questions .bq-row[data-bq-waits]');
+    await rows.nth(0).getByLabel('Your own answer').fill('The owner.');
+    await press(rows.nth(0).getByRole('button', { name: 'Save answer' }));
+    await rows.nth(1).locator('summary').press('Enter');
+    const other = rows.nth(1).getByLabel('Your own answer');
+    await other.pressSequentially('Half a sentence, ');
+    release();
+    // Done with the first: its buttons are open again, and what the board said stands there.
+    await expect(rows.nth(0).locator('button[data-bq="save"]')).toBeEnabled();
+    if (said === 'refused') await expect(rows.nth(0).locator('[role="alert"]')).toContainText('invented reason');
+    else await expect(rows.nth(0)).not.toHaveAttribute('open', '');
+    await expect(other).toBeFocused();
+    await page.keyboard.type('and the other half.');
+    await expect(other).toHaveValue('Half a sentence, and the other half.');
+  });
+}
+
+test('no link in the boxes at the top of Security runs out of its box', async ({ page }) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${base}/#/demo/security`);
+    const links = page.locator('.docs-security .facts .link-like');
+    await expect(links).toHaveCount(3);
+    const measured = await page.locator('.docs-security .facts li').evaluateAll((boxes) => boxes.map((box) => {
+      const { left, right } = box.getBoundingClientRect();
+      const out = [...box.querySelectorAll('.link-like')].filter((a) => a.getBoundingClientRect().left < left - 0.5 || a.getBoundingClientRect().right > right + 0.5);
+      return out.map((a) => a.textContent);
+    }));
+    expect(measured.length).toBe(6);
+    expect(measured.flat(), `at ${width}`).toEqual([]);
+  }
+});
