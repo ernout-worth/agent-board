@@ -309,5 +309,5 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
     '.releases.environments[].rows[].versus.result.status .releases.environments[].takes .releases.environments[].takesNamed .releases.environments[].top .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc .viewer',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [9, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [10, held.split(' ')]);
 });
