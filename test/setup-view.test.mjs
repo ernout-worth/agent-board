@@ -146,7 +146,7 @@ test('the demo shows the shop with every answer, one project with nothing and on
   t.after(() => server.kill());
   const get = async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
   const shop = states(await get('demo'));
-  assert.deepEqual(shop, { security: 'there', baselines: 'there', tester: 'not-needed', language: 'not-set-up', designs: 'there', prototype: 'there', modules: 'agreed', environments: 'there' });
+  assert.deepEqual(shop, { security: 'there', baselines: 'there', tester: 'not-needed', language: 'not-set-up', designs: 'there', prototype: 'there', modules: 'agreed', environments: 'there', 'try-yourself': 'impossible' });
   // The names are those of the file the demo reads, the one that is not compared yet among them (AB-307).
   const { note } = (await get('demo')).setup.points.find((p) => p.id === 'baselines');
   assert.match(note, /^In use: OWASP Top 10, edition 2025; .*Parcel Safety List, version 1\.1\. Not compared yet: 1\.$/);

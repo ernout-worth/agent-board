@@ -27,7 +27,7 @@ import { playWaits, readNotes, readPause, readPlayTaken, removeNote, savePlayTak
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests, requestState } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
-import { dirOf, mapFile, readMerging, readProject, readSetup } from './src/project.mjs';
+import { dirOf, mapFile, readMerging, readProject, readSetup, readGitHub } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
 import { readTestQueue, runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
@@ -45,7 +45,8 @@ import { reportTold } from './src/refused-reports.mjs';
 import { priorityRequests, tellPriority } from './src/priority.mjs';
 import { refusedReader } from './src/refused-watch.mjs';
 import { codeWatch, endOutright, guardedLooks, waitingReader, watchUntil } from './src/watch-guard.mjs';
-import { readTests, testReportProblems } from './src/test-reports.mjs';
+import { asksForTry, readTests, saveStart, testReportProblems } from './src/test-reports.mjs';
+import { KEPT_IN, readyFrom, saveReady, tryPlaceOf } from './src/try-ready.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, otherRefusal, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
 import { split, writersOf } from './src/writers.mjs';
@@ -111,6 +112,7 @@ node team.mjs order <project> <PR> off    takes a pull request out of its order
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
 node team.mjs ask <project>               puts a choice for the user on the board; the question comes on stdin, as a question in a brief
+node team.mjs try-ready <project> <brief|main>   notes what is ready for the user to try; the list comes on stdin, in the form of team/templates/try-ready.json
 node team.mjs choice-done <project> <number>   takes a choice off the board: the lead handled the answer, the user answered in the chat, or it no longer applies
 node team.mjs request-taken <project> <request number>   the lead took a request to change an ADR or design rule
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
@@ -419,9 +421,13 @@ async function main() {
     const hard = process.argv.includes('--hard');
     const testing = role === 'tester' && project.repo;
     const reviewer = role === 'coder' ? reviewerFor(together ?? (card ? [card] : []), (await readSessions(dirOf(project, here))).sessions) : null;
-    const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
+    const tried = testing ? await readTests(join(here, 'data', project.id, 'tests')) : null;
+    const testNumber = tried?.next ?? null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, baselinesFile: board.baselinesFile, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer }), null, 2));
+    const made = startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, baselinesFile: board.baselinesFile, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer, ...(tried && { tried }) });
+    // Only once the message is made: it asks for `try`, and `check-test-report` holds this report to it.
+    if (testing) await saveStart(join(here, 'data', project.id, 'tests', String(testNumber)), { commit });
+    console.log(JSON.stringify(made, null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
@@ -455,7 +461,10 @@ async function main() {
     if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');
     const folder = join(here, 'data', project.id, 'tests', rest[1]);
     const report = await json(`${folder}.json`).catch((e) => { throw new Error(`The test report ${rest[1]} of ${project.name} is not readable: ${e.message}`); });
-    const wrong = testReportProblems(report, { boardPort: (await readConfig(join(here, 'config.json'))).port, folder });
+    // A changed name is compared with the reports from before this one; one that can't be read leaves only its form to check.
+    const tests = await readTests(join(here, 'data', project.id, 'tests'));
+    const earlier = tests.problems.length ? null : tests.reports.filter((r) => r.n !== Number(rest[1]) && Date.parse(r.createdAt) <= Date.parse(report?.createdAt));
+    const wrong = testReportProblems(report, { boardPort: (await readConfig(join(here, 'config.json'))).port, folder, earlier, needsTry: await asksForTry(folder, report) });
     if (wrong.length) throw new Error(`The test report is not right yet:\n- ${wrong.join('\n- ')}`);
     console.log('The test report is complete.');
   } else if (command === 'prototype') {
@@ -910,6 +919,25 @@ async function main() {
     for await (const part of process.stdin) text += part;
     const made = await writeChoice(here, project.id, choiceFrom(text, { chat: chatOf() }));
     console.log(`Choice ${made.n} is on the board for ${project.name}. When the user answered in the chat, or it no longer applies: node team.mjs choice-done ${project.id} ${made.n}`);
+  } else if (command === 'try-ready') {
+    const project = projectOf(rest[0]);
+    if (rest.length !== 2) throw new Error('Use: node team.mjs try-ready <project> <brief|main>, with the list on stdin.');
+    if (process.stdin.isTTY) throw new Error('Give the list on stdin, in the form of team/templates/try-ready.json.');
+    let text = '';
+    for await (const part of process.stdin) text += part;
+    const gh = await readGitHub(project);
+    if (gh.docsUnread || (gh.testing && gh.testing.text == null)) throw new Error('docs/testing.md could not be read, so where the user tries is not known. Nothing is saved.');
+    const place = tryPlaceOf(gh.testing?.text);
+    // What docs/releases.md says of it (AB-310). Only "production" stops: a project without the line must be able to use this.
+    const kinds = place?.fill !== undefined ? (gh.releases?.environments ?? []).filter((e) => e.name.toLowerCase() === place.where.toLowerCase()).map((e) => e.kind) : [];
+    if (kinds.includes('production')) throw new Error('docs/releases.md says "- kind: production" for the environment in "## Try it yourself": nothing is put ready in production, so nothing is saved.');
+    const unknownKind = place?.fill !== undefined && (!kinds.length || kinds.includes(null));
+    // Nothing of the list is ever printed: a password may have ended up in it.
+    const tests = await readTests(join(here, 'data', project.id, 'tests'));
+    const made = readyFrom(text, { brief: rest[1], reports: tests.reports, place });
+    await saveReady(here, project.id, made);
+    const done = made.things.filter((t) => t.ready).length;
+    console.log([`Noted for ${made.brief}: ${done} ready, ${made.things.length - done} not ready.`, ...(place.note ? [place.note] : []), ...(unknownKind ? [`The board does not know what kind of environment ${place.where} is (docs/releases.md). Make sure it is not production.`] : []), ...tests.problems.map((line) => `${line}. The newest things to try may be in it.`), 'This replaces what was noted for this brief before, so give every thing each time.', `${KEPT_IN}. The check for passwords is a rough pattern and misses many: look yourself.`].join('\n'));
   } else if (command === 'choice-done') {
     const project = projectOf(rest[0]);
     const answer = await finishChoice(here, project.id, rest[1]);

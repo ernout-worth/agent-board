@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
 import { KIND_KEYS, TEST_KINDS } from '../public/kinds.js';
-import { readTests, testReportProblems, testsOfPage } from '../src/test-reports.mjs';
+import { asksForTry, readTests, saveStart, testReportProblems, testsOfPage } from '../src/test-reports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
@@ -26,7 +26,9 @@ before(async () => {
 });
 after(() => removeTempDir(base));
 
-const problems = (report, over = {}) => testReportProblems(report, { boardPort: 4317, folder, ...over });
+// The earlier report the template says something changed in.
+const EARLIER = [{ brief: 'checkout', createdAt: '2026-12-01T10:00:00Z', try: [{ id: 'pay-an-order' }] }, { brief: null, createdAt: '2026-12-02T10:00:00Z', try: [{ id: 'search' }] }];
+const problems = (report, over = {}) => testReportProblems(report, { boardPort: 4317, folder, earlier: EARLIER, ...over });
 const changed = (change) => {
   const report = structuredClone(template);
   change(report, report.findings);
@@ -250,6 +252,78 @@ test('a sure bug with a field in the wrong form gets one line for it', () => {
   }
 });
 
+const try0 = (change) => (r) => change(r.try[0], r);
+const copies = (r, n) => Array.from({ length: n }, (_, i) => ({ ...r.try[0], id: `thing-${i}` }));
+
+test('a report about a brief has the things to try, none to five; without a brief they may be left out', () => {
+  for (const drop of [(r) => delete r.try, (r) => { r.try = null; }]) assert.match(problems(changed(drop), { needsTry: true }).join(), /"try" is missing/);
+  one((r) => { r.try = {}; }, /"try" must be a list/);
+  one((r) => { r.try = ['x']; }, /Thing 1 of "try" is not an object/);
+  one((r) => { r.try = copies(r, 6); }, /has 6 things; give at most five/);
+  for (const n of [0, 1, 5]) assert.deepEqual(problems(changed((r) => { r.try = copies(r, n); })), [], String(n));
+  assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'Test the cart.'; delete r.try; delete r.changed; }), { needsTry: true }), []);
+  assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'The main routes.'; })), []);
+  one((r) => { r.brief = null; r.asked = 'The main routes.'; r.try = copies(r, 6); }, /give at most five/);
+});
+
+test('a report of the old form is refused nowhere; only a caller that asks for "try" misses it', () => {
+  const old = changed((r) => { delete r.try; delete r.changed; });
+  for (const over of [{}, { needsTry: false }]) assert.deepEqual(problems(old, over), []);
+  assert.match(problems(old, { needsTry: true }).join(), /^"try" is missing/);
+  // A list that is there is checked all the same.
+  assert.match(problems(changed(try0((t) => { t.password = 'x'; }))).join(), /has no field "password"/);
+});
+
+test('each thing to try has its fields and no other', () => {
+  one(try0((t) => { t.password = 'x'; }), /Thing 1 of "try": it has no field "password"/);
+  for (const id of [undefined, '', 'Order', 'a--b', '-a', 'a b', 'main/a', 'a'.repeat(61)]) one(try0((t) => { t.id = id; }), /"id" must be a short name/);
+  one((r) => { r.try = [r.try[0], { ...r.try[0] }]; }, /Thing 2 of "try": the "id" "order-as-a-gift" is there twice/);
+  for (const k of ['title', 'line', 'see']) one(try0((t) => delete t[k]), new RegExp(`Thing 1 of "try": "${k}" is missing`));
+  for (const k of ['account', 'data']) {
+    for (const value of [' ', 5, {}]) one(try0((t) => { t[k] = value; }), new RegExp(`"${k}" must be a text or null`));
+    for (const value of [null, undefined]) assert.deepEqual(problems(changed(try0((t) => { t[k] = value; }))), []);
+  }
+  for (const steps of [undefined, [], ['a', ''], 'a', Array(9).fill('Click')]) one(try0((t) => { t.steps = steps; }), /one to eight texts/);
+  assert.deepEqual(problems(changed(try0((t) => { t.steps = Array(8).fill('Click'); }))), []);
+  for (const at of [null, undefined, '/', '/cart?gift=1#card']) assert.deepEqual(problems(changed(try0((t) => { t.at = at; }))), [], String(at));
+  for (const at of ['cart', '//example.test/cart', '/\\example.test', '/a b', '/go?to=https://x', '', 5]) one(try0((t) => { t.at = at; }), /"at" must be a path/);
+});
+
+test('no text of a thing or of a change holds a web address', () => {
+  const addresses = ['Open https://shop.invented.test', 'Open www.invented', 'Go to localhost:4400', 'Go to 127.0.0.1', 'Open shop.example.com/cart', 'Mail help@invented.nl', 'Open shop.example.be', 'Open shop.example.de/cart', 'Open shop.test', 'Open shop.cloud', 'Go to [::1]:3000'];
+  for (const address of addresses) {
+    for (const k of ['title', 'line', 'see', 'account', 'data']) one(try0((t) => { t[k] = address; }), /Thing 1 of "try": a text has a web address/);
+    one(try0((t) => { t.steps = ['Open the cart', address]; }), /a text has a web address/);
+    one((r) => { r.changed[0].what = address; }, /Change 1 of "changed": a text has a web address/);
+  }
+  assert.deepEqual(problems(changed(try0((t) => { t.line = 'You see the cart, e.g. with 2.5 kilos in cart.js.'; }))), []);
+});
+
+test('no text of a thing holds what looks like a password', () => {
+  const line = /Thing 1 of "try": a text looks like it has a password/;
+  one(try0((t) => { t.account = 'customer, password: invented'; }), line);
+  one(try0((t) => { t.data = 'wachtwoord: invented'; }), line);
+  for (const k of ['title', 'line', 'see']) one(try0((t) => { t[k] = 'Use Invented2026!'; }), line);
+  one(try0((t) => { t.steps = ['Sign in with demo and wachtwoord Invented2026!']; }), line);
+  // A product with a sign-in speaks of passwords.
+  assert.deepEqual(problems(changed(try0((t) => { t.see = 'The page says: the password is too short.'; t.steps = ['Open /cart?page=2&sort=a1']; }))), []);
+});
+
+test('a change names a thing of an earlier report, its tickets and what is different', () => {
+  for (const name of [undefined, 'pay-an-order', 'checkout/search', 'other/pay-an-order']) one((r) => { r.changed[0].name = name; }, /"name" must be the full name of a thing in an earlier report/);
+  assert.deepEqual(problems(changed((r) => { r.changed[0].name = 'main/search'; })), []);
+  assert.match(problems(template, { earlier: [] })[0], /earlier report/);
+  for (const tickets of [undefined, [], 'D2XY-12', ['12'], ['D2XY-12', 'the gift ticket']]) one((r) => { r.changed[0].tickets = tickets; }, /"tickets" must list the keys/);
+  one((r) => delete r.changed[0].what, /"what" is missing/);
+  one((r) => { r.changed[0].where = 'x'; }, /it has no field "where"/);
+  one((r) => { r.changed = 'x'; }, /"changed" must be a list/);
+  one((r) => { r.changed = [null]; }, /Change 1 of "changed" is not an object/);
+  for (const none of [[], null, undefined]) assert.deepEqual(problems(changed((r) => { r.changed = none; })), []);
+  // A caller that did not read the earlier reports checks only the form of a name.
+  assert.deepEqual(problems(changed((r) => { r.changed[0].name = 'other/anything'; }), { earlier: null }), []);
+  for (const name of [undefined, 'anything', '/x', 'a/b/c', 'a/Not Ok']) assert.match(problems(changed((r) => { r.changed[0].name = name; }), { earlier: null }).join(), /full name/, String(name));
+});
+
 test('every mistake has its own line', () => {
   const found = problems(changed((r, f) => { delete r.summary; r.url = 'http://example.com'; delete f[0].source; delete f[0].seen; f[2].sure = true; }));
   assert.equal(found.length, 5, JSON.stringify(found));
@@ -266,8 +340,14 @@ test('`team.mjs check-test-report` reads the report of a project and says each m
   const check = (...args) => run(process.execPath, ['team.mjs', 'check-test-report', ...args], { cwd: here });
   const save = (n, report) => writeFile(join(tests, `${n}.json`), typeof report === 'string' ? report : JSON.stringify(report));
 
+  // The report the template says something changed in.
+  const before = { ...template, brief: 'checkout', createdAt: '2026-12-01T10:00:00Z', try: [{ ...template.try[0], id: 'pay-an-order' }], changed: [] };
+  await save(8, before);
+  await save(9, { ...before, brief: null, asked: 'The main routes.', try: [{ ...template.try[0], id: 'search' }] });
   await save(1, template);
   assert.equal((await check('D2XY', '1')).stdout.trim(), 'The test report is complete.');
+  await save(1, { ...template, changed: [{ ...template.changed[0], name: 'checkout/never-was' }] });
+  await assert.rejects(check('D2XY', '1'), (e) => /"name" must be the full name of a thing in an earlier report/.test(e.stderr));
 
   // A sure bug without evidence, on the port of this board's config, with its screenshot looked for in folder 2.
   await save(2, changed((r, f) => { r.url = 'http://127.0.0.1:4999'; delete f[0].evidence; }));
@@ -286,4 +366,32 @@ test('`team.mjs check-test-report` reads the report of a project and says each m
   for (const n of ['0', '../1', '1.5', 'x']) await assert.rejects(check('demo', n), /Use: node team\.mjs check-test-report/);
   await assert.rejects(check('demo'), /Use: node team\.mjs check-test-report/);
   await assert.rejects(check('nothing', '1'), /Unknown project/);
+});
+
+test('`check-test-report` asks for `try` only of a tester that was told to write it', async (t) => {
+  const here = await mkdtemp(join(tmpdir(), 'test-report-try-'));
+  t.after(() => removeTempDir(here));
+  for (const path of ['team.mjs', 'src', 'public', 'package.json']) await cp(new URL(path, root), join(here, path), { recursive: true });
+  await writeFile(join(here, 'config.json'), JSON.stringify({ port: 4999, projects: [{ id: 'demo', code: 'D2XY', name: 'Demo' }] }));
+  const tests = join(here, 'data', 'demo', 'tests');
+  await mkdir(tests, { recursive: true });
+  const old = changed((r) => { delete r.try; delete r.changed; r.findings = []; });
+  await writeFile(join(tests, '1.json'), JSON.stringify(old));
+  const check = () => run(process.execPath, ['team.mjs', 'check-test-report', 'demo', '1'], { cwd: here });
+  const passes = async () => assert.equal((await check()).stdout.trim(), 'The test report is complete.');
+
+  await passes();
+  await saveStart(join(tests, '1'), { commit: old.commit });
+  await assert.rejects(check(), (e) => /"try" is missing/.test(e.stderr));
+  // A note for another commit is of another start, and one that can't be read asks nothing.
+  await saveStart(join(tests, '1'), { commit: 'f'.repeat(40) });
+  await passes();
+  await writeFile(join(tests, '1', 'started.json'), '{ half');
+  await passes();
+  // Nor does one that can't be opened: a folder in its place.
+  await mkdir(join(tests, '3', 'started.json'), { recursive: true });
+  assert.equal(await asksForTry(join(tests, '3'), old), false);
+  // The number of a start is taken, also before there is a report.
+  await saveStart(join(tests, '2'), { commit: old.commit });
+  assert.equal((await readTests(tests)).next, 4);
 });

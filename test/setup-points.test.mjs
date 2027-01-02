@@ -130,8 +130,25 @@ test('the moments: an approved brief, a repository (past the start), a finished 
 test('the count leaves out not needed and can’t be here, and says how many are not known', () => {
   assert.deepEqual(countOf(['there', 'agreed', 'later', 'not-needed', 'not-yet', 'not-set-up', 'impossible', 'unknown']), { there: 1, of: 6, unknown: 1 });
   const { points, count } = setupOf({ facts: facts({ isPrivate: false, prototype: 'p', releases: { unread: 'no answer' } }), answers: { designs: { answer: 'no' } }, reached: 'finished' });
-  assert.deepEqual(points.map((p) => p.state), ['impossible', 'impossible', 'not-set-up', 'not-set-up', 'not-needed', 'there', 'not-set-up', 'unknown']);
+  assert.deepEqual(points.map((p) => p.state), ['impossible', 'impossible', 'not-set-up', 'not-set-up', 'not-needed', 'there', 'not-set-up', 'unknown', 'impossible']);
   assert.deepEqual(count, { there: 1, of: 5, unknown: 1 });
+});
+
+test('things to try yourself: there with the heading in docs/testing.md, and only with a tester', () => {
+  const heading = (...lines) => ['## Try it yourself', ...lines].join('\n');
+  const here = heading('- where: this computer', '- start: npm run demo', '- address: http://127.0.0.1:4318');
+  const on = (testing) => at('try-yourself', { roles: ['tester'], testing });
+  assert.deepEqual(on(here), { state: 'there' });
+  assert.deepEqual(on(heading('- where: sandbox', '- fill: npm run fill')), { state: 'there' });
+  assert.deepEqual(on(heading('- where: sandbox')), { state: 'there', note: 'There is no command yet that fills sandbox.' });
+  assert.match(on(heading('- where: this computer')).note, /needs "- start:"/);
+  for (const testing of [null, '# Testing']) assert.equal(on(testing).state, 'not-set-up', String(testing));
+  assert.equal(on({ unread: 'no answer' }).state, 'unknown');
+  assert.equal(at('try-yourself', { testing: here }).state, 'impossible');
+  // Asked once a first epic is finished, not before.
+  assert.equal(at('try-yourself', { roles: ['tester'] }, { reached: 'repository' }).state, 'not-yet');
+  const others = Object.fromEntries(['security', 'language', 'designs', 'prototype', 'modules', 'environments'].map((id) => [id, saved('no', 'start')]));
+  assert.ok(ids({ reached: 'finished', answers: others, over: { roles: ['tester'] } }).includes('try-yourself'));
 });
 
 /* ---------- what to ask now ---------- */
@@ -340,11 +357,11 @@ test('looking at a project changes nothing: the same config.json and no new file
   const [{ dir, config }, gh] = [await board(), await standIn()];
   const shop = await cli(dir, gh, 'shop');
   const idea = await cli(dir, gh, 'idea');
-  assert.match(shop, /^Shop: 2 of 8 set up\n/);
+  assert.match(shop, /^Shop: 2 of 9 set up\n/);
   assert.match(shop, /Security specialist \(security\): There\n {2}Someone who looks only at security.*\n {2}The first picture/);
   assert.match(shop, /Designs \(designs\): Not set up/);
   assert.match(shop, /Environments \(environments\): Comes later/);
-  assert.match(idea, /^Idea: 1 of 7 set up\n/);
+  assert.match(idea, /^Idea: 1 of 8 set up\n/);
   assert.match(idea, /Security specialist \(security\): Comes later/);
   assert.equal(await readFile(join(dir, 'config.json'), 'utf8'), config);
   assert.deepEqual(await files(dir), []);
@@ -355,13 +372,13 @@ test('the command reads what is there: a sketch, a finished epic, the releases d
   const epic = epicOf(2);
   await writeFile(join(project, 'sketches', 'a.html'), '<p>invented</p>');
   await gh.set({ issues: [epic, issue(2)], security: true, releases: releases('- `sandbox`: to try') });
-  assert.match(await cli(dir, gh, 'shop'), /^Shop: 4 of 8 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
+  assert.match(await cli(dir, gh, 'shop'), /^Shop: 4 of 9 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
   // The epic is finished, so environments without a document is due.
   await gh.set({ issues: [epic, issue(2)] });
   assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not set up/);
   await gh.set({ releasesDown: true, docsDown: true });
   const some = await cli(dir, gh, 'shop');
-  assert.match(some, /^Shop: 3 of 8 set up, 4 not known\n/);
+  assert.match(some, /^Shop: 3 of 9 set up, 5 not known\n/);
   assert.match(some, /Environments \(environments\): Not known/);
   assert.match(some, /Whether docs\/security\.md is there could not be read/);
   await gh.set({ down: true });
@@ -477,7 +494,7 @@ test('the command saves and takes away an answer, turns nothing on, refuses what
   assert.match(await cli(dir, gh, 'idea', 'security', 'yes'), /Security specialist \(security\): Agreed, not there yet/);
   assert.match(await cli(dir, gh, 'idea', 'designs', 'open'), /taken away\.\nDesigns \(designs\): Comes later/);
   await assert.rejects(readFile(file), { code: 'ENOENT' });
-  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, baselines, tester, language, designs, prototype, modules, environments\./);
+  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, baselines, tester, language, designs, prototype, modules, environments, try-yourself\./);
   await assert.rejects(cli(dir, gh, 'idea', 'designs', 'maybe'), /yes, later, no or open, not "maybe"/);
   await assert.rejects(cli(dir, gh, 'idea', 'designs'), /yes, later, no or open/);
   await writeFile(file, '{ broken');
@@ -496,11 +513,11 @@ test('open and status name what to ask a new project now, and open says what was
   const briefs = join(dir, 'data', 'idea', 'briefs');
   await mkdir(briefs, { recursive: true });
   await writeFile(join(briefs, 'idea.md'), '# Idea\n\nStatus: draft\n');
-  assert.match(await team(dir, gh, 'open', 'idea'), /^Set up: 1 of 7 set up\.$/m);
+  assert.match(await team(dir, gh, 'open', 'idea'), /^Set up: 1 of 8 set up\.$/m);
   assert.doesNotMatch(await team(dir, gh, 'status', 'idea'), /Set up/);
   await writeFile(join(briefs, 'idea.md'), '# Idea\n\nStatus: approved\n');
   const open = await team(dir, gh, 'open', 'idea');
-  assert.match(open, /## Set up\n1 of 7 set up\. Ask now.*\n- Security specialist \(security\): Does someone.*\n {2}Advise yes when people sign in, pay or leave personal data\.\n {2}Yes: `node team\.mjs role I1 security on`[\s\S]*- Language \(language\): [\s\S]*Save every answer: node team\.mjs setup I1 <point> yes\|later\|no/);
+  assert.match(open, /## Set up\n1 of 8 set up\. Ask now.*\n- Security specialist \(security\): Does someone.*\n {2}Advise yes when people sign in, pay or leave personal data\.\n {2}Yes: `node team\.mjs role I1 security on`[\s\S]*- Language \(language\): [\s\S]*Save every answer: node team\.mjs setup I1 <point> yes\|later\|no/);
   assert.doesNotMatch(open, /<project>/);
   const status = await team(dir, gh, 'status', 'idea');
   assert.match(status, /## Set up: ask the user now[^\n]*\n- Security specialist \(security\): [^\n]*\n- Language \(language\): /);
@@ -508,7 +525,7 @@ test('open and status name what to ask a new project now, and open says what was
   await team(dir, gh, 'setup', 'idea', 'security', 'yes');
   await team(dir, gh, 'setup', 'idea', 'language', 'no');
   const after = await team(dir, gh, 'open', 'idea');
-  assert.match(after, /^Set up: 1 of 6 set up\. Agreed, not there yet: Security specialist \(security\)\. How: node team\.mjs setup I1$/m);
+  assert.match(after, /^Set up: 1 of 7 set up\. Agreed, not there yet: Security specialist \(security\)\. How: node team\.mjs setup I1$/m);
   assert.doesNotMatch(await team(dir, gh, 'status', 'idea'), /Set up/);
   assert.match(await team(dir, gh, 'setup', 'idea'), /Security specialist \(security\): Agreed, not there yet\n.*\n {2}Yes: `node team\.mjs role I1 security on`/);
 });
@@ -587,7 +604,7 @@ test('open and status say nothing to ask of a project that exists, and ask it ab
   await answer(dir, 'shop', 'baselines', 'repository', 'later');
   for (const command of ['open', 'status']) assert.doesNotMatch(await team(dir, gh, command, 'shop'), /Ask now|ask the user now|Where does the product run/);
   const open = await team(dir, gh, 'open', 'shop');
-  assert.match(open, /^Set up: \d of 8 set up\.$/m);
+  assert.match(open, /^Set up: \d of 9 set up\.$/m);
   assert.equal(open.match(/Set up/g).length, 1);
   await answer(dir, 'shop', 'designs', 'start', 'no');
   assert.match(await team(dir, gh, 'status', 'shop'), /## Set up: ask the user now[^\n]*\n- Environments \(environments\): Where does the product run for others, when does it roll out, and does someone work with it already\?/);

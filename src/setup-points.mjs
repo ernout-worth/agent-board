@@ -6,6 +6,7 @@
 import { fullName, inUse, parseBaselines } from '../public/baselines.js';
 import { agreementsOf } from './agreements.mjs';
 import { environmentsOf } from './releases.mjs';
+import { tryPlaceOf } from './try-ready.mjs';
 
 /** When the lead asks, in this order. A project that has a repository is past `start`. */
 export const MOMENTS = ['start', 'repository', 'finished'];
@@ -39,7 +40,7 @@ export function saysNone(text) {
  * One entry per point. `covers` names what in the code belongs to it (roles, settings of a project, documents, names in data/<project>/).
  * `ask` is the question in plain words, `advise` when to advise yes and `arrange` how a yes is arranged, filled in by `arrangeOf`.
  * `look(facts)` gives what is really there: { there, note? }, { unknown: why }, { impossible: why }, { none } or {} when there is nothing.
- * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, conventions: text|null|{ unread }, designs: true|false|{ unread }, releases: text|null|{ unread }, baselines: text|null|{ unread }, githubUnread }.
+ * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, testing: text|null|{ unread }, conventions: text|null|{ unread }, designs: true|false|{ unread }, releases: text|null|{ unread }, baselines: text|null|{ unread }, githubUnread }.
  * `once`: asked as soon as it can be and has no answer, also about what is there already, and whatever else the project has.
  */
 export const POINTS = [
@@ -177,6 +178,24 @@ export const POINTS = [
       ].filter(Boolean).join(' ');
       if (environments.length) return { there: true, ...(note && { note }) };
       return saysNone(releases) ? { none: true, note: 'docs/releases.md says that this project has none.' } : {};
+    },
+  },
+  {
+    id: 'try-yourself',
+    name: 'Things to try yourself',
+    gives: 'After each epic a few things to do on the screens yourself, with the steps and what you should see.',
+    ask: 'Do you want a few things to try yourself after each epic?',
+    advise: 'Advise yes when the product has screens and the tester is on.',
+    arrange: 'Add `## Try it yourself` to docs/testing.md with the user (team/templates/testing.md), as a pull request in the project.',
+    moment: 'finished',
+    covers: { roles: [], settings: [], documents: ['docs/testing.md'], data: ['ready'] },
+    look({ roles, testing }) {
+      if (!roles.includes('tester')) return { impossible: 'The tester is off.' };
+      if (testing?.unread) return { unknown: testing.unread };
+      const place = tryPlaceOf(testing);
+      if (!place) return {};
+      const note = place.wrong ?? (place.fill === null ? `There is no command yet that fills ${place.where}.` : null);
+      return { there: true, ...(note && { note }) };
     },
   },
 ];
