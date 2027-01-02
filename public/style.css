@@ -94,7 +94,7 @@ button:disabled { opacity: .6; cursor: default; }
 /* top */
 .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; background: var(--bar); color: var(--bar-ink); padding: .5rem 1.25rem 0; }
 .projects { display: flex; gap: .25rem; align-self: flex-end; }
-.projects a { color: #c6d5e1; text-decoration: none; padding: .45rem 1rem .5rem; border-radius: 7px 7px 0 0; font-weight: 600; }
+.projects a { color: #c6d5e1; text-decoration: none; padding: .45rem .7rem .5rem; border-radius: 7px 7px 0 0; font-weight: 600; }
 .projects a:hover { color: #fff; }
 .projects a[aria-current] { background: var(--ground); color: var(--ink); }
 .projects .bar-count { margin-left: .15rem; padding: 0 .5rem; border-radius: 1em; background: #f2b14a; color: #17242f; font-size: .85rem; font-variant-numeric: tabular-nums; }
