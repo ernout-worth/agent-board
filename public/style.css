@@ -1263,3 +1263,21 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .change .added { background: var(--green-bg); color: var(--green); }
 .change .removed { background: var(--red-bg); color: var(--red); }
 .change .at { opacity: .65; }
+
+/* ---------- Tests: a row you tick off (AB-261): the box beside the row, each a stop of its own for the keyboard ---------- */
+.ticks { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+.tick-row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .6rem; align-items: start; border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; }
+.tick-row .tick { display: flex; gap: .45rem; align-items: baseline; font-size: .93rem; line-height: 1.35; cursor: pointer; }
+.tick-row .tick input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; translate: 0 .15rem; accent-color: var(--button); }
+.tick-row .tick input:not(:checked) { appearance: none; background: transparent; border: 2px solid var(--edge); border-radius: 3px; }
+.tick-row .tick b { font-weight: 600; }
+.tick-row .tick .muted { display: block; font-size: .87rem; }
+.tick-row details { min-width: 0; overflow-wrap: anywhere; }
+.tick-row summary .f-what { display: inline; }
+.tick-row summary .f-what strong, .tick-row summary .f-what > span, .tick-row summary .f-end { display: block; }
+.tick-row summary .f-what strong { display: inline; }
+.tick-row summary .f-what > span { font-weight: 400; }
+.tick-row summary .f-end { font-size: .87rem; }
+.tick-more { margin-top: .5rem; display: grid; gap: .35rem; }
+.tick-more h4 { font-size: .87rem; color: var(--soft); font-weight: 600; }
+@media (max-width: 560px) { .tick-row { grid-template-columns: minmax(0, 1fr); } }

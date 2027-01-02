@@ -9,6 +9,7 @@ import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
 import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
+import { extraReview } from '../src/extra-review.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 import { parseBaselines } from '../public/baselines.js';
 import { localDay, termDue } from '../public/baselines-again.js';
@@ -910,15 +911,29 @@ export function demoProject() {
   const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
+  // For a test through the screens that waits for the board to merge: AGENT_BOARD_DEMO_PACE=20 runs the checks of the main
+  // branch and the board's own round twenty times as fast.
+  const pace = Number(process.env.AGENT_BOARD_DEMO_PACE) || 1;
+  // Older merges by the board that are only on "Extra review": sensitive, large, both, and one ordinary that stays off it.
+  const before = (pr, days, ticket) => ({ pr, at: daysBefore(days), doneAt: daysBefore(days), result: 'merged', position: 'all', securityReport: ticket.sensitive, specialist: true, tickets: [ticket] });
+  const was = (number, name, sensitiveWhy, largeWhy = null) => ({ number, key: `DEMO-${number}`, name, sensitive: Boolean(sensitiveWhy), large: Boolean(largeWhy), sensitiveWhy, largeWhy });
+  const mergedBefore = {
+    28: [before(28, 1, was(1, 'Project skeleton', 'The first sign-in and its secrets.'))],
+    14: [before(14, 2, was(301, 'Show your past orders', 'It shows customer data.', 'It touches 17 files of code.'))],
+    12: [before(12, 3, was(302, 'Put the order screens in one folder', null, 'It touches 23 files of code.'))],
+    11: [before(11, 4, was(303, 'A colour on the order button', null))],
+    9: [before(9, 5, was(304, 'Create an account', 'It changes how a customer signs in.'))],
+  };
+  const reviewTicks = new Map([['9-304', { at: daysBefore(4) }]]); // memory only, like the rest
   const unreviewed = { 449: { pr: 449, headSha: sha('3'), why: 'Only the year changes.', at: new Date(started - 6 * 3600e3).toISOString() } }; // the merges without a review
   // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, then one
   // fails, and after a minute it passes again, so the next ticket can be tried (AB-258).
   const main = () => {
     const last = Object.values(merges).flat().at(-1);
     const age = last ? Date.now() - Date.parse(last.doneAt) : Infinity;
-    const result = age < 20_000 ? 'IN_PROGRESS' : age < 60_000 ? 'FAILURE' : 'SUCCESS';
+    const result = age < 20_000 / pace ? 'IN_PROGRESS' : age < 60_000 / pace ? 'FAILURE' : 'SUCCESS';
     // Passing again, it is a run of now: the demo gives every merged pull request the time of this reading (`afterMerges`).
-    const at = !last ? hours(4) : age < 60_000 ? last.doneAt : new Date().toISOString();
+    const at = !last ? hours(4) : age < 60_000 / pace ? last.doneAt : new Date().toISOString();
     const usual = ['build', 'tests'].map((name) => ({ name, source: 'Demo/push' }));
     return { name: 'main', at, last: at, complete: true, came: true, usual, checks: usual.map((c) => ({ ...c, url: null, result: c.name === 'build' && last ? 'SUCCESS' : result })) };
   };
@@ -1163,6 +1178,10 @@ export function demoProject() {
     },
     // What auto-merge did (AB-77), in memory too: it always works here.
     merges: (id) => ({ merges: id === SHOP.id ? merges : {} }),
+    pace,
+    // "Extra review" on Tests (AB-261): what the board merged before this demo started, and what it merges now.
+    extraReview: (id) => ({ ...extraReview(id === SHOP.id ? { merges: { ...mergedBefore, ...merges }, ticks: reviewTicks } : {}), notices: [] }),
+    tick: (id, name, ticked) => void reviewTicks.set(name, { at: ticked ? new Date().toISOString() : null }),
     mergeByItself: (m) => {
       merges[m.pr] = [{ ...m, result: 'merged', doneAt: m.at }];
       return Boolean(mergedPrs.add(m.pr));
@@ -1214,7 +1233,7 @@ export function demoProject() {
       isPrivate: true,
       external: {},
       issues: [
-        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Prototype:** P1\n**Sensitive:** yes, the first sign-in and its secrets' }),
+        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: 'The shop starts and you can sign in to it.\n\n**Prototype:** P1\n**Sensitive:** yes, the first sign-in and its secrets' }),
         issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Part:** Accounts\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
         issue(3, 'DEMO-3 · Order overview', { body: '**Prototype:** P3, P4\n**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3\n**Part:** Whole product' }),
