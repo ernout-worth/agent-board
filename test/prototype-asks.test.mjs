@@ -640,6 +640,7 @@ test('a choice for a changed story gets a brief with what it was and is, and is 
   assert.match(text, /It is gone from the prototype: take it out of the product\./);
   assert.match(text, /Change only what differs between "It was" and "It is now"\./);
   assert.match(text, /- The product has this story built, and the prototype changed since\./);
+  assert.match(text, /^The user chose these stories of the prototype: to have them built, or, where a story is gone from it, taken out of the product\.$/m);
   assert.match(text, /^Some are built already: the prototype changed, and the user chose that the product changes too\.$/m);
   assert.match(text, /- Story P1: the product does what "It is now" says, no longer what "It was" says\./);
   assert.match(text, /- Story P5: the product no longer does it\./);
