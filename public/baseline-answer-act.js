@@ -37,6 +37,12 @@ function fold(id, open) {
   localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify(folds));
 }
 
+/** Did you go on in the field of another question than `asked` while the board was busy? Then the keyboard stays there (AB-359). */
+const typingElsewhere = (asked) => {
+  const at = document.activeElement;
+  return Boolean(at?.matches('textarea, input') && box(at) && box(at).dataset.bqQ !== asked);
+};
+
 /** On to the next question that waits, open; without one, the line under the questions. */
 function onward(order) {
   const next = order.map((id) => rows().find((row) => row.dataset.foldId === id)).find((row) => row && 'bqWaits' in row.dataset);
@@ -53,7 +59,8 @@ async function send(button) {
   if (busy) return;
   const action = button.dataset.bq;
   const key = keyOf(button);
-  const [baseline, edition, code, question] = JSON.parse(box(button).dataset.bqQ);
+  const asked = box(button).dataset.bqQ;
+  const [baseline, edition, code, question] = JSON.parse(asked);
   const draft = action === 'back' ? undefined : typed(button);
   const version = button.closest('[data-bq-version]').dataset.bqVersion;
   const row = button.closest('.bq-row')?.dataset.foldId;
@@ -86,6 +93,7 @@ async function send(button) {
   if (state.data?.id !== project) return render();
   if (sent && row && action !== 'back') fold(row, false);
   render();
+  if (typingElsewhere(asked)) return;
   if (!sent) return $(button.id)?.focus();
   // A question put back is the one you go to.
   if (action === 'back') return onward(rows().filter((x) => !ids.includes(x.dataset.foldId)).map((x) => x.dataset.foldId));
