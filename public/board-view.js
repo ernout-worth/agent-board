@@ -124,13 +124,13 @@ function keepHtml(cards, r, needs) {
   return kept.length ? `<ul class="keep">${kept.map(([c, marks]) => `<li>${marks}${unsaidMarkHtml(c)}<a href="${esc(href({ ...r, item: c.id }))}">${lineKey(c)} ${esc(c.name)}</a></li>`).join('')}</ul>` : '';
 }
 
-/** The cards of one list, those of a bundle and of the same epic together, at the place of the first. */
+/** The cards of one list, those of a bundle together, at the place of the first. Only a bundle that is built holds cards of two epics (AB-363). */
 function groupsOf(cards) {
   const placed = new Set();
   return cards.flatMap((card) => {
     if (placed.has(card)) return [];
     const mates = new Set(matesOf(card).map((t) => t.id));
-    const group = cards.filter((c) => c === card || (mates.has(c.id) && c.epic === card.epic && !placed.has(c)));
+    const group = cards.filter((c) => c === card || (mates.has(c.id) && (card.together?.length || c.epic === card.epic) && !placed.has(c)));
     for (const c of group) placed.add(c);
     return [group];
   });
@@ -233,13 +233,22 @@ export function epicLineHtml(d, r, number) {
   return epic ? `<p class="of-epic">Epic: ${esc(titleOf(epic))} ${briefLinksHtml(d, r, number)}</p>` : '';
 }
 
+/** A card and those built with it: the tickets of a bundle can come from several plans (AB-363). */
+const builtWith = (d, card) => bundleOf(card).map((t) => d.cards.find((c) => c.id === t.id) ?? card);
+
+/** The epic in whose lane a card stands: a bundle stands whole in one, that of the epic with priority when one of them is in it. */
+function laneEpic(d, card) {
+  const all = builtWith(d, card);
+  return (all.find((c) => c.epic != null && c.epic === d.priority?.epic) ?? all[0]).epic ?? null;
+}
+
 /** One lane per epic. Lanes with work under way come first, finished ones last. */
 function lanesOf(d) {
   const first = (l) => Boolean(l.epic) && l.epic.number === d.priority?.epic;
   const rank = (cards) => (cards.some((c) => !['ready', 'done'].includes(c.column)) ? 0 : cards.some((c) => c.column === 'ready') ? 1 : 2);
   return [...d.epics, null]
     .map((epic, i) => {
-      const cards = d.cards.filter((c) => c.epic === (epic?.number ?? null));
+      const cards = d.cards.filter((c) => laneEpic(d, c) === (epic?.number ?? null));
       return { id: String(epic?.number ?? 'none'), epic, cards, rank: rank(cards), order: i };
     })
     .filter((l) => l.cards.length)
@@ -409,7 +418,9 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const only = d.columns.find((c) => c.id === column) ?? null;
   const waiting = waitingOf(d);
   const needs = needsOf(d, waiting);
-  const ofEpic = chosen ? inEpic(chosen) : () => true;
+  const inChosen = chosen ? inEpic(chosen) : () => true;
+  // One of a bundle that is in the chosen epic brings the others with it (AB-363).
+  const ofEpic = (c) => builtWith(d, c).some(inChosen);
   const byPart = partFilterOf(d, part);
   const ofPart = byPart?.keeps ?? (() => true);
   const asked = (c) => !needsOn || needs.includes(c);

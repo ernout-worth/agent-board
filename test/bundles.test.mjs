@@ -39,6 +39,7 @@ const { waitingOf } = await import('../public/decision.js');
 const { waitListHtml } = await import('../public/waiting.js');
 const { homeHtml } = await import('../public/home.js');
 const { boardHtml } = await import('../public/board.js');
+const { boardViewHtml } = await import('../public/board-view.js');
 const { countOf, overviewHtml } = await import('../public/overview.js');
 const { hooks, state } = await import('../public/shared.js');
 const { applyDraft, askMerge, ticketClick, ticketHtml } = await import('../public/ticket.js');
@@ -96,7 +97,6 @@ test('each thing that can not be one bundle is refused with its own sentence', (
   const refused = (numbers, sentence) => assert.throws(() => start(board, numbers), { message: sentence });
   refused([2, 3], 'AB-2 still waits on AB-4, which is not in this bundle.');
   refused([1, 4], 'AB-1 is sensitive, so it is built alone.');
-  refused([4, 5], 'AB-4 and AB-5 are not tickets of one plan. A bundle stays within one plan.');
   refused([4, 4], 'AB-4 is named twice.');
   // Waiting only on another ticket of the bundle is not refused.
   assert.doesNotThrow(() => start(board, [3, 2, 4]));
@@ -109,10 +109,10 @@ test('a large ticket is built alone: refused in a bundle, taken by itself', () =
   assert.match(start(board, [2]).title, /^AB-2\b/);
 });
 
-test('a ticket without a plan, or without a key, is no part of a bundle', () => {
+test('two tickets without a plan are one bundle, and a ticket without a key is no part of one', () => {
   const loose = [ticket(1), ticket(2), issue(7, 'No key here')];
   const board = build({ issues: loose });
-  assert.throws(() => start(board, [1, 2]), { message: 'AB-1 and AB-2 are not tickets of one plan. A bundle stays within one plan.' });
+  assert.equal(start(board, [1, 2]).title, 'AB-1, AB-2 · Thing 1');
   assert.throws(() => start(board, [1, 7]), { message: '#7 has no key in its title, so it can\'t be part of a bundle.' });
   assert.throws(() => startInstructions({ role: 'reviewer', project, settings, boardDir: '/board', target: { cards: [] } }), /Only the coder/);
 });
@@ -185,7 +185,7 @@ test('`start coder` takes the tickets of a bundle from the command line', async 
     assert.equal(JSON.parse((await run('AB-1', 'AB-2', 'AB-3')).out).title, 'AB-1, AB-2, AB-3 · Thing 1');
     assert.equal(JSON.parse((await run('AB-1')).out).title, 'AB-1 · Thing 1');
     assert.match((await run('AB-1', 'AB-9')).err, /Nothing called "AB-9" in Demo\./);
-    assert.match((await run('AB-4', 'AB-5')).err, /not tickets of one plan/);
+    assert.equal(JSON.parse((await run('AB-4', 'AB-5')).out).title, 'AB-4, AB-5 · Thing 4');
   } finally {
     await removeTempDir(dir);
   }
@@ -391,7 +391,10 @@ test('the rule stands in full in the architect role, and the lead, the coder and
   const role = async (name) => readFile(new URL(`../team/roles/${name}.md`, import.meta.url), 'utf8');
   const architect = await role('architect');
   const section = architect.split('\n## Bundles\n')[1]?.split('\n## ')[0] ?? '';
-  for (const part of [/two to five tickets of the same plan/, /at most about twelve files of code in their `\*\*Touches:\*\*` lines/, /about sixteen files and about 450 lines of code changed/, /Tests and documents don't count/, /names the number of files of code and the estimated lines/, /after each ticket the coder counts the files and the lines of code so far/, /Will the bundle clearly go over about sixteen files or about 450 lines with the next one\? Then it stops there and says so/, /with no key in the title and no `Closes` line for the tickets that are left out/, /more than twelve files of code is reviewed as a sensitive ticket: each commit apart, and then the whole/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
+  for (const part of [/within a plan, two to five tickets that follow each other or touch the same files/, /two to five small ones that touch the same files or the same part of the product/, /Tickets with nothing in common stay apart/, /the lead makes the bundle and says so to the user in one line, with the tickets and the reason/, /can always say they are built one by one/, /Then the ticket starts on its own/, /at most about twelve files of code in their `\*\*Touches:\*\*` lines/, /about sixteen files and about 450 lines of code changed/, /Tests and documents don't count/, /names the number of files of code and the estimated lines/, /after each ticket the coder counts the files and the lines of code so far/, /Will the bundle clearly go over about sixteen files or about 450 lines with the next one\? Then it stops there and says so/, /with no key in the title and no `Closes` line for the tickets that are left out/, /more than twelve files of code is reviewed as a sensitive ticket: each commit apart, and then the whole/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
+  assert.match(await role('lead'), /When you place a loose ticket, and before every `start coder`, look whether an open ticket that can start fits with it/);
+  assert.match(await role('lead'), /never wait for a bundle\. Small points left from reviews that lie in the same part become one ticket/);
+  for (const text of [architect, await role('lead'), await readFile(new URL('../README.md', import.meta.url), 'utf8')]) assert.doesNotMatch(text, /stays within one plan|tickets of one plan may|tickets of one plan can/i);
   assert.match(await role('coder'), /each ticket needs a `Closes` line of its own/);
   assert.match(await role('coder'), /Count after each ticket what is built, and stop where that rule says/);
   for (const name of ['lead', 'coder', 'reviewer']) {
@@ -451,4 +454,53 @@ test('a pull request with six keys in its title is no bundle, and goes by what i
   const board = build({ issues: five(), prs: [pull(61, 'AB-11, AB-12, AB-13, AB-14, AB-15, AB-16 · Sweep', { closes: [11], headSha: sha })] });
   assert.deepEqual([...FIVE, 16].map((n) => of(board, n).pr?.number ?? null), [61, null, null, null, null, null]);
   assert.deepEqual(of(board, 11).together, []);
+});
+
+/* ---------- tickets that are not of one plan (AB-363) ---------- */
+// AB-1 to AB-4 are of plan 90, AB-5 and AB-6 of plan 91.
+const mixedPr = (numbers) => pull(70, `${numbers.map((n) => `AB-${n}`).join(', ')} · Two things`, { closes: numbers, headSha: sha });
+
+test('loose tickets and tickets of different plans stand together on the board, with one review and one merge', () => {
+  const loose = [ticket(1), ticket(2), ticket(3)];
+  for (const [issues, numbers, lane] of [[loose, [1, 2], 'none'], [tickets(), [4, 5], '90']]) {
+    const prs = [mixedPr(numbers)];
+    const d = page(build({ issues, prs, reports: { 70: report(70) } }));
+    assert.equal(waitingOf(d).length, 1);
+    const html = boardHtml(d, { project: 'demo', view: 'board' });
+    assert.equal([...html.matchAll(/>Built together · 2 tickets</g)].length, 1, numbers.join());
+    // Whole in one lane, and under the totals of each of its plans too.
+    const lanes = (h) => h.split('<div class="lane">').slice(1).filter((part) => numbers.some((n) => part.includes(`#/demo/board/${n}"`)));
+    assert.equal(lanes(html).length, 1, numbers.join());
+    assert.ok(lanes(html)[0].includes(`data-fold-id="${lane}"`) || lanes(html)[0].includes(`data-filter-fold="${lane}"`), lanes(html)[0].slice(0, 90));
+    for (const epic of new Set(numbers.map((n) => String(of(d, n).epic ?? 'none')))) {
+      assert.match(boardViewHtml(d, { project: 'demo', view: 'board' }, { epic }), />Built together · 2 tickets</, epic);
+    }
+    const card = show(d, numbers[1]);
+    askMerge(card);
+    assert.match(draw(d, card), new RegExp(`one pull request for AB-${numbers[0]} and AB-${numbers[1]}: all of them go along`));
+  }
+});
+
+test('a bundle stands in the lane of the plan with priority', () => {
+  const d = page(build({ prs: [mixedPr([4, 5])] }));
+  const html = boardHtml({ ...d, priority: { epic: 91 } }, { project: 'demo', view: 'board' });
+  const lanes = html.split('<div class="lane">').slice(1).filter((part) => part.includes('#/demo/board/4"') || part.includes('#/demo/board/5"'));
+  assert.equal(lanes.length, 1);
+  assert.match(lanes[0], /^<details data-(fold-id|filter-fold)="91"/);
+});
+
+test('who builds or reviews tickets of several plans gets what each plan says must hold', () => {
+  const brief = (epicNumber, slug) => ({ slug, epic: epicNumber, path: `/briefs/${slug}.md`, dir: `/briefs/${slug}`, files: [], body: `## Non-negotiables\n\nKeep ${slug} working.\n` });
+  const briefs = [brief(90, 'first'), brief(91, 'second')];
+  const handoffs = ['first', 'second'].map((slug) => ({ slug: `plan-${slug}`, path: `/h/plan-${slug}.md` }));
+  const target = (board, numbers) => ({ card: of(board, numbers[0]), cards: numbers.map((n) => of(board, n)), parent: briefs.find((b) => b.epic === of(board, numbers[0]).epic) });
+  const open = build({ prs: [mixedPr([4, 5])] });
+  for (const numbers of [[4, 5], [5, 4]]) {
+    const coding = startInstructions({ role: 'coder', project, settings, boardDir: '/board', briefs, handoffs, target: target(build(), numbers) }).prompt;
+    for (const slug of ['first', 'second']) {
+      for (const part of [`Keep ${slug} working.`, `/briefs/${slug}.md`, `/h/plan-${slug}.md`]) assert.ok(coding.includes(part), `${numbers}: ${part}`);
+    }
+  }
+  const reviewing = startInstructions({ role: 'reviewer', project, settings, boardDir: '/board', briefs, cards: open.cards, target: { card: of(open, 4), parent: briefs[0] } }).prompt;
+  for (const slug of ['first', 'second']) assert.ok(reviewing.includes(`Keep ${slug} working.`), slug);
 });
