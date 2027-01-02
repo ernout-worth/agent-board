@@ -109,6 +109,8 @@ After an update of the board you don't have to reload the page: it does that its
 
 After that you just talk. You don't need `/team` again in the same session. Want something specific? Type it behind the code: `/team K7QF I have an idea`.
 
+**Away while the team builds?** When nothing can go on until you answer or merge, the lead sends one message to your phone with the question and its choices: once for each thing, never for progress, and not while the project is on pause or you are talking with the lead. The chat explains the rest, so you can answer there without the board; only a merge stays your own click, on GitHub. It reaches your phone only with Remote Control on for the lead's session, which the lead turns on only when you say so; without it the question waits in the chat and on the board.
+
 ## Start a new project from nothing
 
 You need an idea, nothing more. No repository, no plan.
