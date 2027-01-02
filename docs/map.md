@@ -68,7 +68,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub, behalve wat je
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
-Toont het werk in acht tabs (Home, Context, Board, Input, Designs, Prototype, Tests & releases, Team) met hun schermen, een tweede rij voor een tab met meer dan een scherm, en stuurt de klikken van de gebruiker naar de server. Designs toont de ontwerpen per onderwerp: een lijst van alle ontwerpen en één ontwerp open met zijn schermen bij elkaar, zijn brief, de tickets en wat het vervangt.
+Toont het werk in acht tabs (Home, Context, Board, Input, Designs, Prototype, Tests & releases, Team) met hun schermen, een tweede rij voor een tab met meer dan een scherm, en stuurt de klikken van de gebruiker naar de server. Designs toont de ontwerpen per onderwerp: een lijst van alle ontwerpen en één ontwerp open met zijn schermen bij elkaar, zijn brief, de tickets en wat het vervangt. Op Tests staat boven het laatste rapport "Extra review": de gevoelige en grote tickets die het bord zonder de gebruiker samenvoegde, met waarom, die alleen de gebruiker met een klik afvinkt.
 - place: middle
 - steps: 3
 - technical: public/
@@ -111,7 +111,7 @@ De tab Releases, voor een project met een omgeving in docs/releases.md (zonder d
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stand van auto-fix en auto-merge per project, de stories van een prototype, je antwoorden over wat een project heeft klaargezet, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had, en per kaart (ADR, ontwerpregel, besluit) wanneer het bord de tekst voor het laatst zag veranderen.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stand van auto-fix en auto-merge per project, de stories van een prototype, je antwoorden over wat een project heeft klaargezet, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had, en per kaart (ADR, ontwerpregel, besluit) wanneer het bord de tekst voor het laatst zag veranderen, en welke gevoelige of grote tickets die het bord zelf samenvoegde je hebt afgevinkt.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.

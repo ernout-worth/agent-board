@@ -2,6 +2,7 @@
 import { esc, markdown } from './markdown.js';
 import { TEST_KINDS } from './kinds.js';
 import { markHtml } from './marks.js';
+import { extraReviewHtml } from './extra-review.js';
 import { partsOfDoc } from './releases.js';
 import { screenHeadHtml } from './screen-head.js';
 import { href, modelName } from './shared.js';
@@ -161,5 +162,5 @@ function noReleasesHtml(d) {
 
 export function testsHtml(d, ui) {
   const tests = d.tests;
-  return `<div class="pg tests">${screenHeadHtml('tests', d)}${latestHtml(d, tests, ui)}${noReleasesHtml(d)}${olderHtml(d, tests.reports.slice(1), ui.folds)}${docHtml(d, tests, ui.folds)}</div>`;
+  return `<div class="pg tests">${screenHeadHtml('tests', d)}${extraReviewHtml(d, d.extraReview, ui)}${latestHtml(d, tests, ui)}${noReleasesHtml(d)}${olderHtml(d, tests.reports.slice(1), ui.folds)}${docHtml(d, tests, ui.folds)}</div>`;
 }

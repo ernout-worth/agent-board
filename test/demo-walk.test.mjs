@@ -133,6 +133,7 @@ const PARTS = {
   team: ['demo', (d, p) => has(p.team, 'Role not known', 'Work not known', 'Several things at once', '4 agents at work</strong>, 1 waits to test, 2 wait for you, 4 are quiet', '1 run going on, 2 waiting on this computer')],
   releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
   tests: ['demo', (d, p) => has(p.tests, 'What the tester saw', 'A holiday on a Monday can still be picked', 'How Demo is tested')],
+  extraReview: ['demo', (d, p) => has(p.tests, 'Extra review', 'Show your past orders')],
   setup: ['demo', (d, p) => has(p.home, 'data-fold-id="home/setup"', `Set up: ${d.setup.count.there} of ${d.setup.count.of}`, 'Not set up: Language')],
   feedback: ['demo', (d, p) => has(p.tabs, '>Input</a>') && has(p.feedback, escaped(d.feedback.items[0].name), escaped(d.feedback.items.find((x) => x.source === 'user').name))],
   map: ['demo', (d, p) => has(p.specs, 'How Demo works', 'Why it is built this way')],

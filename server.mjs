@@ -81,6 +81,8 @@ import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from 
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
 import { saveNext } from './src/store.mjs';
+import { KIND as EXTRA_REVIEW, readExtraReview } from './src/extra-review.mjs';
+import { tick, untick } from './src/ticks.mjs';
 import { askRecord, dropRecord, markPoints, pickRecords, readTestPoints, testPoints, withPoints } from './src/test-points.mjs';
 import { readTests, testShot, testsOfPage } from './src/test-reports.mjs';
 import { compareStore, joinTested } from './src/tested.mjs';
@@ -303,7 +305,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id), priority: demo.priority(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [], priority: demo.priority(project.id), noReviewWords: demo.noReviewWords(), noReviewMerged: demo.noReviewMerged(), conventions: demo.conventions(), own: false } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { extraReview: demo.extraReview(project.id), ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id), priority: demo.priority(project.id) } : demo ? { extraReview: demo.extraReview(project.id), sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [], priority: demo.priority(project.id), noReviewWords: demo.noReviewWords(), noReviewMerged: demo.noReviewMerged(), conventions: demo.conventions(), own: false } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -459,6 +461,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     id: project.id,
     name: project.name,
     code: project.code ?? null,
+    // "Extra review" on Tests (AB-261).
+    extraReview: local.extraReview,
     repo: project.repo ?? null,
     readAt: project.repo ? gh.readAt : null,
     // What the page shows was saved before this start, and the first new reading runs.
@@ -935,6 +939,18 @@ async function onPoints(project, save) {
   } finally {
     dropping.delete(project.id);
   }
+}
+
+/** A click on "Looked at" (AB-261): only for a ticket on the list of this project, and only a file on this computer. */
+async function clickTick(project, name, { ticked }) {
+  if (typeof ticked !== 'boolean') throw new Refused('The request is not valid.');
+  const { rows } = demo ? demo.extraReview(project.id) : await readExtraReview(here, project.id);
+  const row = rows.find((r) => r.name === name);
+  if (!row) throw new Refused('That ticket is not on the list. Reload the page.');
+  if (demo) demo.tick(project.id, name, ticked);
+  else if (ticked) await tick(here, project.id, EXTRA_REVIEW, name, { pr: row.pr, ticket: row.number });
+  else await untick(here, project.id, EXTRA_REVIEW, name);
+  return { message: ticked ? 'Ticked off.' : 'The tick is off.' };
 }
 
 /** The checks of src/test-points.mjs, as a refusal of the click. */
@@ -1431,14 +1447,17 @@ const server = createServer(async (req, res) => {
       const dropper = tp && projects.find((p) => p.id === tp[1]);
       const pt = /^\/api\/projects\/([\w-]+)\/prototype-(plan|left-out|update)$/.exec(path);
       const chooser = pt && projects.find((p) => p.id === pt[1]);
+      const tk = /^\/api\/projects\/([\w-]+)\/ticks\/review\/(\d+-\d+)$/.exec(path);
+      const ticker = tk && projects.find((p) => p.id === tk[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser && !ranker) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper && !chooser && !ranker && !ticker) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Only the widest position and “Not yet” look at the project first.
         if (switcher) return send(res, 200, { message: await setSwitch(switcher, sw[2], await readBody(req)) });
         // "Release by itself" and "Release now": the first asks nothing of GitHub, the second one question and one compare.
         if (releaser) return send(res, 200, { message: await (rs[2] === 'now' ? asking.releaseNow : asking.click)(releaser, await readBody(req)) });
+        if (ticker) return send(res, 200, await clickTick(ticker, tk[2], await readBody(req)));
         if (ranker) return send(res, 200, await clickPriority(ranker, await readBody(req)));
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
@@ -1551,7 +1570,7 @@ server.listen(port, '127.0.0.1', () => {
   if (!demo) for (const p of projects) dropReleaseState(here, p.id).catch((e) => console.error(e));
   recorder?.start();
   // Also without an open page.
-  const every = config.refreshSeconds * 1000;
+  const every = (config.refreshSeconds * 1000) / (demo?.pace ?? 1);
   setTimeout(autoRound, Math.min(2000, every)).unref();
   setInterval(autoRound, every).unref();
 });

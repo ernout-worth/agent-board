@@ -61,7 +61,7 @@ export async function saveNext(dir, n, value) {
  * Every folder in data/<project>/ whose JSON files the board reads here when it answers for a project; `*` is a folder of
  * any name. A new folder goes in this list: test/unread-files.test.mjs walks it and puts a broken file in each.
  */
-export const DATA_FOLDERS = ['answers/*', 'auto-merge', 'baseline-answers', 'choice-answers/*', 'choices', 'fixes', 'ideas', 'no-review', 'own-tickets', 'plans/*', 'prototype/asks', 'ready', 'requests', 'review-answers/*', 'reviews', 'reviews/found', 'test-points', 'tests', 'waits'];
+export const DATA_FOLDERS = ['answers/*', 'auto-merge', 'baseline-answers', 'choice-answers/*', 'choices', 'fixes', 'ideas', 'no-review', 'own-tickets', 'plans/*', 'prototype/asks', 'ready', 'requests', 'review-answers/*', 'reviews', 'reviews/found', 'test-points', 'tests', 'ticks/*', 'waits'];
 
 const NUMBERED = /^\d+\.json$/;
 const cannot = (e) => `can’t be opened (${e.code})`;

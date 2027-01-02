@@ -292,7 +292,9 @@ Under **Still open** you can answer an open question. When the lead or the archi
 
 No map yet? The screen has a line to copy that lets the architect make one.
 
-Every project has a screen **Tests**, under **Tests & releases**, or as a tab of its own without **Releases**. It shows what the tester saw the last time: what didn't work, what did and what was not tested, with the older reports folded and `docs/testing.md` under them. Open a point for its steps and its screenshot. The board only reads; it starts no test.
+Every project has a screen **Tests**, under **Tests & releases**, or as a tab of its own without **Releases**. It shows what the tester saw the last time: what didn't work, what did and what was not tested, with the older reports folded and `docs/testing.md` under them. Open a point for its steps and its screenshot. The board starts no test.
+
+Above the last report stands **Extra review**: every sensitive or large ticket that the board merged without you, newest first, with how many you looked at. Open one for what it does, why it went by itself and the link **What changed on GitHub**. Tick its box, or click **I looked at it, tick it off**; **Not looked at after all** takes the tick off. Only you tick them off, with a click on the page, and the board holds nothing back until you do.
 
 After an epic the tester also writes down at most five things you can do on the screens yourself, each with its steps and what you should see. The lead gives them to you in the chat. Where you try them stands under `## Try it yourself` in `docs/testing.md`: on this computer, or in a test environment. For an environment the lead asks first whether it may put the accounts and the data there; you get the name of the account and where its password is kept, never the password.
 

@@ -1,4 +1,5 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
+import { readExtraReview } from './extra-review.mjs';
 import { isBoardsOwn } from './merge-facts.mjs';
 import { readNoReview } from './no-review.mjs';
 import { readFile, stat } from 'node:fs/promises';
@@ -140,7 +141,10 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices, ...priority.notices, ...noReview.notices, ...ready.unread];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, ready: ready.ready, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {}, priority: priority.choice, noReviewWords: noReview.words, noReviewMerged: noReview.merged, own };
+  // The sensitive and large tickets the board merged by itself, with the user's ticks (AB-261).
+  const extraReview = await readExtraReview(root, project.id);
+  files.push(...extraReview.notices);
+  return { extraReview, ...sessions, designsFact: await designsFact(project, root, found), tests, ready: ready.ready, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {}, priority: priority.choice, noReviewWords: noReview.words, noReviewMerged: noReview.merged, own };
 }
 
 /**
