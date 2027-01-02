@@ -99,6 +99,7 @@ function productHtml(d, s) {
   const all = s.tickets.length === 2 ? 'both tickets are' : s.tickets.length > 2 ? `all ${s.tickets.length} tickets are` : 'the ticket is';
   const lines = [
     s.tickets.length ? `<ul class="pt-tix">${s.tickets.map((t) => ticketHtml(d, t)).join('')}</ul>` : '',
+    s.changeTickets?.length ? `<p class="muted">For the change:</p><ul class="pt-tix">${s.changeTickets.map((t) => ticketHtml(d, t)).join('')}</ul>` : '',
     s.state === 'board' && s.tickets.length ? `<p class="muted">Built when ${all} done.</p>` : '',
     s.missing ? `<p>Still missing: ${esc(s.missing)}</p>` : '',
     s.seen ? `<p>The architect saw it in the product: ${esc(s.seen)}</p>` : '',
@@ -110,12 +111,13 @@ function productHtml(d, s) {
 }
 
 /** The tick box of a story that can go in a plan, or an empty place so the titles stay under each other. */
-const tickHtml = (s, ticks) => (ticks && s.state === 'todo'
-  ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-${esc(s.id)}" data-pt-tick="${esc(s.id)}" aria-label="${esc(`${s.id} ${s.title}`)}"${ticks.has(s.id) ? ' checked' : ''}></label>`
+const choosable = (s, pick) => s.state === 'todo' || Boolean(pick?.changes && s.change && !s.gone);
+const tickHtml = (s, pick) => (pick?.ticks && choosable(s, pick)
+  ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-${esc(s.id)}" data-pt-tick="${esc(s.id)}" aria-label="${esc(`${s.id} ${s.title}`)}"${pick.ticks.has(s.id) ? ' checked' : ''}></label>`
   : '<span></span>');
 
 /** Why a "Leave out" or "Bring back" was refused, where you clicked: the keyboard can go to it. */
-const failedHtml = (failed) => `<p id="pt-failed" tabindex="-1" role="alert"><strong>${failed.back ? 'Not brought back.' : 'Not left out.'}</strong> ${esc(failed.text)}</p>`;
+const failedHtml = (failed) => `<p id="pt-failed" tabindex="-1" role="alert"><strong>${failed.keep ? 'Not kept.' : failed.change ? 'Not chosen.' : failed.back ? 'Not brought back.' : 'Not left out.'}</strong> ${esc(failed.text)}</p>`;
 
 /** "Leave out", in an open story that is not brought over and where nothing is on the way. */
 const leaveHtml = (s, pick) => `<div class="wide"><h4>Not for your product?</h4><p><button type="button" class="quiet" id="pt-leave-${esc(s.id)}" data-pt-leave="${esc(s.id)}"${pick.busy ? ' disabled' : ''}>Leave out</button></p><p class="muted">It then no longer counts. You can bring it back.</p>${pick.failed?.id === s.id ? failedHtml(pick.failed) : ''}</div>`;
@@ -124,16 +126,16 @@ const leaveHtml = (s, pick) => `<div class="wide"><h4>Not for your product?</h4>
 function storyHtml(d, s, folds, gone = false, marked = [], pick = null, failed = null) {
   const leaves = pick && !gone && s.state === 'todo';
   // The story moved on, so the button is gone: the reason stays with the story.
-  const why = !leaves && failed?.id === s.id ? `<div class="wide">${failedHtml(failed)}</div>` : '';
+  const why = !leaves && !(pick?.changes && (s.change || s.keptAt)) && failed?.id === s.id ? `<div class="wide">${failedHtml(failed)}</div>` : '';
   const id = `prototype/${s.id}`;
   const went = [s.since && day(s.since) ? `The architect no longer found it on ${day(s.since)}` : '', s.state === 'built' ? 'The product still does it' : ''].filter(Boolean).join('. ');
   const changed = lastChanges(s);
   const updated = changed.text ? `The architect updated the description${onDay(changed.text.at) ? ` ${onDay(changed.text.at)}` : ''}` : '';
   const piece = (s.state === 'todo' || s.state === 'plan') && s.missing ? 'The product has a piece of this already' : '';
-  const sub = [gone ? went : piece, updated].filter(Boolean).join('. ');
+  const sub = [gone ? went : piece, changeSub(s), updated].filter(Boolean).join('. ');
   const keys = s.state === 'plan' ? shortDay(s.plan.at) : s.tickets.map((t) => t.key ?? `#${t.number}`).join(', ');
   const files = s.files.length ? `<details><summary>${s.files.length === 1 ? '1 file' : `${s.files.length} files`}</summary><ul class="plain">${s.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>` : '';
-  return `<li class="pt-story">${gone ? '<span></span>' : tickHtml(s, pick?.ticks)}<details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">${changedHtml(changed)}
+  return `<li class="pt-story">${gone ? '<span></span>' : tickHtml(s, pick)}<details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary${s.change ? ` id="pt-story-${esc(s.id)}"` : ''}><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${changeMark(s)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">${s.change ? s.change.lines.map((does) => changedHtml({ does })).join('') : changedHtml(changed)}${chooseHtml(s, pick)}
     <div><h3>What the prototype does</h3><ul>${s.does.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>
     <div><h3>Where you find it in the prototype</h3><p class="path">${esc(s.where)}</p>${files}<h4>In the product</h4>${productHtml(d, s)}${s.part ? `<p><span class="muted">Part</span> ${partTagHtml(s.part)}</p>` : ''}</div>${leaves ? leaveHtml(s, pick) : ''}${why}
   </div></details></li>`;
@@ -149,6 +151,53 @@ function lastChanges(s) {
   const does = s.changes?.findLast((c) => c.kind === 'prototype');
   const last = s.changes?.at(-1);
   return { does, text: last?.kind === 'text' ? last : null };
+}
+
+/** The mark of a change the user chooses about, or has chosen to have made. */
+const changeMark = (s) => (s.change ? markHtml('you', s.gone ? 'Gone from the prototype' : 'Changed in the prototype') : s.changing ? markHtml('later', 'Change in a plan') : '');
+
+/** The line under the title of a story about its change. */
+function changeSub(s) {
+  if (s.change && s.gone) return 'Open it to choose: take it out of the product too, or keep it';
+  if (s.changing) return `You chose ${onDay(s.changing.at)} that the product changes too. The architect writes a plan for it`;
+  if (s.keptAt) return `The product differs on purpose. You chose that ${onDay(s.keptAt)}`;
+  if (!s.outdated) return '';
+  const keys = s.tickets.filter((t) => s.outdated.includes(t.number)).map((t) => t.key ?? `#${t.number}`);
+  return `The prototype changed after the ticket was written. ${esc(both(keys))} ${keys.length === 1 ? 'is' : 'are'} about how it was`;
+}
+
+/** What the board knows about a built story and the change: never more than the dates of its tickets say. */
+function builtWay(lines) {
+  const later = lines.at(-1)?.laterTickets;
+  if (later) return `${esc(both(later))} built it, and ${later.length === 1 ? 'that ticket was' : 'those tickets were'} written after this change. Look whether it is in.`;
+  return lines[0]?.oldWay ? 'It was built the old way.' : 'It was built, and the board doesn’t know if this change is in.';
+}
+
+/**
+ * The question about a changed story, and its buttons. The buttons are there only where the page can save the answer
+ * (`pick.changes`), and "Yes, make the plan" stands in their place after the first click.
+ */
+function chooseHtml(s, pick) {
+  if (!s.change && !s.keptAt) return '';
+  const id = esc(s.id);
+  const off = pick?.busy ? ' disabled' : '';
+  const button = (data, text, quiet = true) => `<button type="button"${quiet ? ' class="quiet"' : ''} id="pt-${data}-${id}" data-pt-${data}="${id}"${off}>${text}</button>`;
+  const failed = pick?.failed?.id === s.id ? failedHtml(pick.failed) : '';
+  let head;
+  let buttons;
+  if (s.keptAt) {
+    head = `<p>The product differs here on purpose. You chose that ${onDay(s.keptAt)}. If the prototype changes here again, the board asks again.</p>`;
+    buttons = button('change', 'Change it after all');
+  } else {
+    const since = onDay(s.change.at);
+    head = `<p><strong>${s.gone ? 'Should this go out of the product too?' : 'Should the product change too?'}</strong> ${s.gone ? `The prototype no longer has it${since ? ` since ${since.replace(/^on /, '')}` : ''}.` : builtWay(s.change.lines)}</p><p class="muted">If it ${s.gone ? 'goes' : 'changes'}, the architect writes a plan first, and you say yes to that.</p>`;
+    buttons = `${button('change', s.gone ? 'Take it out of the product' : 'Change the product too', false)} ${button('keep', s.gone ? 'Keep it in the product' : 'Keep the product as it is')}`;
+  }
+  if (pick?.confirm === s.id) {
+    head = `<p><strong>Make a plan for this change?</strong> ${id} ${esc(s.title)}</p><p class="muted">The architect writes a plan with tickets. You read that plan and say yes to it first. Until then the product stays as it is.</p>`;
+    buttons = `${button('change-yes', 'Yes, make the plan', false)} ${button('change-no', 'Cancel')}`;
+  }
+  return `<div class="wide pt-choose">${head}${pick?.changes ? `<p>${buttons}</p>${failed}` : ''}</div>`;
 }
 
 /** "It was" and "It is now" of a story, above what it does. */
@@ -174,6 +223,7 @@ function epicHtml(d, epic, list, { folds, filtered, open, marked, pick, rows, le
   const busy = inState(epic.stories, 'board');
   const planned = inState(epic.stories, 'plan');
   let far = '<span class="muted">How far: not known</span>';
+  const differs = epic.stories.filter((s) => s.change).length;
   if (epic.built !== null) far = !epic.total && left.length ? '<span class="muted">All left out: nothing to count</span>' : `${barHtml(epic.stories)}<span class="muted">${epic.built} of ${epic.total} built${busy ? `, ${busy} on the board` : ''}${planned ? `, ${planned} in a plan` : ''}</span>`;
   // One tick for all that can go in a plan, of the stories that are shown.
   const free = pick ? list.filter((s) => s.state === 'todo').map((s) => s.id) : [];
@@ -181,12 +231,12 @@ function epicHtml(d, epic, list, { folds, filtered, open, marked, pick, rows, le
   const tick = free.length
     ? `<label class="pt-tick"><input type="checkbox" id="pt-tick-epic-${at}" data-pt-tick-epic="${esc(free.join(' '))}" aria-label="${esc(`All ${free.length === 1 ? '1 story' : `${free.length} stories`} of ${epic.name} that ${free.length === 1 ? 'is' : 'are'} not brought over`)}"${ticked === free.length ? ' checked' : ''}${ticked && ticked < free.length ? ' data-some class="some"' : ''}></label>`
     : '<span></span>';
-  return `<section class="pt-epic">${tick}<details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked, pick, leftHtml(epic, left, folds, rows), rows?.failed)}</section>`;
+  return `<section class="pt-epic">${tick}<details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}${differs ? markHtml('you', `${differs} built ${differs === 1 ? 'story' : 'stories'} changed`) : ''}</div>${storiesList(d, list, folds, false, marked, pick, leftHtml(epic, left, folds, rows), rows?.failed)}</section>`;
 }
 
 /** The strip under the stories, the question in its place, or what was said after it. */
 function chosenHtml(d, view, pick) {
-  const ticked = view.epics.flatMap((e) => e.stories.filter((s) => s.state === 'todo' && pick.ticks.has(s.id)).map((s) => ({ id: s.id, title: s.title, epic: e.name })));
+  const ticked = view.epics.flatMap((e) => e.stories.filter((s) => choosable(s, pick) && pick.ticks.has(s.id)).map((s) => ({ id: s.id, title: s.title, epic: e.name })));
   // A tick on a story that got a ticket or was left out meanwhile is not seen any more, and would keep the page from reloading.
   for (const id of pick.ticks) if (!ticked.some((s) => s.id === id)) pick.ticks.delete(id);
   if (pick.asked) return askedHtml(pick.asked, href({ project: d.id, view: 'board' }));
@@ -232,11 +282,11 @@ function mainHtml(d, view, { folds, part, show, pick }) {
   const none = filtered && !epics ? `<p class="muted">No story is like this. <button type="button" class="quiet" data-story-show="all" data-part-show="" data-then="${view.unread ? 'part-filter' : 'story-show-all'}">Show all stories</button></p>` : '';
 
   const gone = view.gone.filter(keeps);
-  const rest = gone.length ? `<details class="pt-rest" data-fold-id="prototype/gone"${folds['prototype/gone'] ? ' open' : ''}><summary><strong>No longer in the prototype</strong> <span class="count">${gone.length}</span> <span class="muted">· they don’t count</span></summary>${storiesList(d, gone, folds, true)}</details>` : '';
+  const rest = gone.length ? `<details class="pt-rest" data-fold-id="prototype/gone"${(folds['prototype/gone'] ?? gone.some((s) => s.change)) ? ' open' : ''}><summary><strong>No longer in the prototype</strong> <span class="count">${gone.length}</span> <span class="muted">· they don’t count</span></summary>${storiesList(d, gone, folds, true, [], can)}</details>` : '';
 
     // A filter, or the state the story has now, can keep it off the page: then the reason stands under the list.
   const f = pick?.failed;
-  const unseen = f && !`${epics}`.includes('id="pt-failed"') ? `<div class="not-read" id="pt-failed" tabindex="-1" role="alert"><p><strong>${esc(f.id)} was not ${f.back ? 'brought back' : 'left out'}.</strong> ${esc(f.text)}</p></div>` : '';
+  const unseen = f && !`${epics}`.includes('id="pt-failed"') ? `<div class="not-read" id="pt-failed" tabindex="-1" role="alert"><p><strong>${esc(f.id)} was not ${f.keep ? 'kept' : f.change ? 'chosen' : f.back ? 'brought back' : 'left out'}.</strong> ${esc(f.text)}</p></div>` : '';
 
   return `${backHtml(view.back)}${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}${unseen}${can ? chosenHtml(d, view, can) : ''}`;
 }

@@ -388,7 +388,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
   }) : null;
   // With what the user chose and left out (AB-116).
-  const prototype = stories && withChoices(stories, demo ? demo.prototypeChoices() : { asks: local.asks, leftOut: local.leftOut });
+  const prototype = stories && withChoices(stories, demo ? demo.prototypeChoices() : { asks: local.asks, leftOut: local.leftOut, kept: local.kept });
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   notices.push(...circles.map((circle) => circle.notice));
@@ -1429,7 +1429,7 @@ const server = createServer(async (req, res) => {
       const stopper = stop && projects.find((p) => p.id === stop[1]);
       const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
       const dropper = tp && projects.find((p) => p.id === tp[1]);
-      const pt = /^\/api\/projects\/([\w-]+)\/prototype-(plan|left-out|update)$/.exec(path);
+      const pt = /^\/api\/projects\/([\w-]+)\/prototype-(plan|keep|left-out|update)$/.exec(path);
       const chooser = pt && projects.find((p) => p.id === pt[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);

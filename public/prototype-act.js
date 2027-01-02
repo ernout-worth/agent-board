@@ -2,7 +2,7 @@
 // stay while the page is read again, per project, in the page only. The server looks at everything again before it saves.
 import { keeps, load, render, route, state } from './shared.js';
 
-const blank = () => ({ ticks: new Set(), asking: false, busy: false, asked: null, refused: null, failed: null, update: null });
+const blank = () => ({ ticks: new Set(), asking: false, busy: false, asked: null, refused: null, failed: null, update: null, changes: true, confirm: null });
 const chosen = new Map(); // project -> what was chosen there
 
 export function pickOf(project) {
@@ -39,7 +39,7 @@ async function post(env, project, what, body) {
   if (!res.ok) throw new Error(await res.text());
 }
 
-const todo = (view, ticks) => (view?.epics ?? []).flatMap((e) => e.stories).filter((s) => s.state === 'todo' && ticks.has(s.id)).map((s) => s.id);
+const todo = (view, ticks) => (view?.epics ?? []).flatMap((e) => e.stories).filter((s) => (s.state === 'todo' || s.change) && ticks.has(s.id)).map((s) => s.id);
 
 async function ask(env) {
   const project = env.project();
@@ -89,6 +89,36 @@ async function decide(env, story, out) {
   else env.settle(story, out);
 }
 
+/** "Yes, make the plan" (`keep` false) or "Keep the product as it is" for a built story whose prototype changed. */
+async function choose(env, story, keep) {
+  const project = env.project();
+  const pick = pickOf(project);
+  Object.assign(pick, { busy: true, failed: null, asked: null, refused: null });
+  env.render();
+  try {
+    const version = env.view()?.version;
+    await post(env, project, keep ? 'prototype-keep' : 'prototype-plan', keep ? { story, version } : { stories: [story], version });
+    pick.ticks.delete(story);
+  } catch (e) {
+    pick.failed = { id: story, [keep ? 'keep' : 'change']: true, text: e.message };
+  }
+  await env.load();
+  Object.assign(pick, { busy: false, confirm: null });
+  if (env.project() !== project) return;
+  env.render();
+  if (pick.failed) env.focus(`pt-${keep ? 'keep' : 'change'}-${story}`, 'pt-failed');
+  else env.settle(story, false);
+}
+
+/** The question before a plan for a change opens for `story`, or closes (null) with the keyboard back on its button. */
+function confirm(env, story) {
+  const pick = pickOf(env.project());
+  const was = pick.confirm;
+  Object.assign(pick, { confirm: story, failed: null });
+  env.render();
+  env.focus(story ? `pt-change-yes-${story}` : `pt-change-${was}`);
+}
+
 /** "Update the stories", or the same under another name: asks for it and shows what the board says then. */
 async function askForStories(env) {
   const project = env.project();
@@ -119,6 +149,15 @@ export function pickClick(e, env = page) {
   const back = e.target.closest('[data-pt-back]');
   if (back) return decide(env, back.dataset.ptBack, false);
   if (pick.busy) return;
+  const change = e.target.closest('[data-pt-change]');
+  if (change) return confirm(env, change.dataset.ptChange);
+  const keep = e.target.closest('[data-pt-keep]');
+  // Also not a double click: "Keep" comes where "Cancel" was, and it saves without a question.
+  if (keep && !(e.detail > 1)) return choose(env, keep.dataset.ptKeep, true);
+  if (e.target.closest('[data-pt-change-no]')) return confirm(env, null);
+  const yes = e.target.closest('[data-pt-change-yes]');
+  // As for "Make a plan": a double click may not answer the question that comes up under the pointer.
+  if (yes && !(e.detail > 1)) return choose(env, yes.dataset.ptChangeYes, false);
   if (e.target.closest('[data-pt-untick]')) {
     Object.assign(pick, { ticks: new Set(), asking: false, refused: null, failed: null });
     return env.render();
@@ -152,8 +191,10 @@ export function pickChange(e, env = page) {
 
 /** Escape in the open question is "Cancel". */
 export function pickKey(e, env = page) {
-  if (e.key !== 'Escape' || !e.target.closest('#pt-ask')) return;
+  if (e.key !== 'Escape') return;
   const pick = pickOf(env.project());
+  if (e.target.closest('.pt-choose')) return pick.confirm && !pick.busy ? confirm(env, null) : undefined;
+  if (!e.target.closest('#pt-ask')) return;
   if (!pick.asking || pick.busy) return;
   pick.asking = false;
   env.render();

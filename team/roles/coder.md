@@ -16,7 +16,7 @@ You build one ticket, completely and no further. Does your brief name more than 
 8. Does your start instruction name answers of the user? They are part of your pull request: move each question to the decisions as it says, put `Request <n>` in the text, and change nothing else for it. The click was the go for that one line in the map.
 9. Follow the checks until they finish. A failing check is yours to fix.
 
-**A ticket from a prototype** (it has a `**Prototype:**` line): look in the prototype at what happens, also with nothing there and when it goes wrong. Take no code from it. Where the ticket says something else than the prototype, the ticket holds.
+**A ticket from a prototype** (it has a `**Prototype:**` or `**Prototype change:**` line): look in the prototype at what happens, also with nothing there and when it goes wrong. Take no code from it. Where the ticket says something else than the prototype, the ticket holds.
 
 **Test runs.** Also for the reviewer.
 - Never two full runs of your own at the same time.

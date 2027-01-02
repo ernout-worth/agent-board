@@ -38,7 +38,7 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
    - **With screens,** look at them yourself: wide and narrow, light and dark, and with the keyboard only.
 6. Write the report to the file your brief names, in your own folder, in the format of `team/templates/review.json`: the board takes it over from there once you are done. Then run the check command from your brief and fix what it reports.
 
-**A ticket from a prototype** (it has a `**Prototype:**` line): compare the pull request with the ticket, not with the prototype. Code taken over from the prototype is an `important` finding; it is not the "copied code" below, for which the security specialist is started. Something the prototype does and the ticket does not name is none.
+**A ticket from a prototype** (it has a `**Prototype:**` or `**Prototype change:**` line): compare the pull request with the ticket, not with the prototype. Code taken over from the prototype is an `important` finding; it is not the "copied code" below, for which the security specialist is started. Something the prototype does and the ticket does not name is none.
 
 **Does it conflict with another open pull request?** Say in your report which of the two goes first, and why.
 

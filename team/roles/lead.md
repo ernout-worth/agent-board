@@ -335,7 +335,7 @@ A card without a short version has **Ask for a short version**: a request of the
 
 ### Tickets from a prototype
 - Always put the plan to the user with its "Different from the prototype", and post a ticket only after their yes.
-- A ticket you write for what is left of another one keeps its `**Prototype:**` line, or the story looks built.
+- A ticket you write for what is left of another one keeps its `**Prototype:**` or `**Prototype change:**` line. Without it the story looks built, or the change does not look planned. Never write `**Prototype:**` for what is left of a change: the built story would count as not built again.
 - Is the repository public and the prototype not in it? Then first tell the user that the tickets describe what the prototype does.
 
 ## When it gets hard

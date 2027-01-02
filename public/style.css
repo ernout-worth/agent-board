@@ -1224,6 +1224,8 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .pt-tix a { color: inherit; text-decoration: none; } .pt-tix .key { color: var(--link); }
 /* What changed in a story (AB-118): how it was and how it is now, side by side, under each other on a narrow screen. */
 .pt-more > .pt-changed { grid-column: 1 / -1; }
+.pt-more > .pt-choose { grid-column: 1 / -1; gap: .4rem; }
+.pt-choose button { margin: 0 .35rem .35rem 0; }
 .pt-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; width: 100%; }
 .pt-diff > div { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem .7rem; display: grid; gap: .25rem; align-content: start; overflow-wrap: anywhere; }
 .pt-diff > .now { border: 2px solid var(--edge); }

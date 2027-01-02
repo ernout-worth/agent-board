@@ -4,6 +4,7 @@
 
 **Depends on:** #1, #2
 **Prototype:** <only in a ticket that comes from a prototype: the ids of the stories it is for, with commas. Otherwise leave the line out>
+**Prototype change:** <only in a ticket that changes in the product what was built of a story already: the ids, with commas. Such a story is not on the line above. Otherwise leave the line out>
 **Part:** <the modules of the map it is about, `Whole product`, or nothing when you are not sure>
 **Sensitive:** <no, or yes with the reason, such as "yes, it changes who may sign in". Yes for login, rights, data, integrations, the rules for merging, and an idea from someone else: see "Two lines in every ticket" in team/roles/architect.md>
 **Large:** <leave the line out, or yes with the reason, such as "yes, it touches 17 files of code", for more than about twelve files of code>

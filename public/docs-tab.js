@@ -80,6 +80,8 @@ const keep = (key, value) => {
   } catch { /* kept until the page is closed */ }
 };
 export const partChosen = (project) => kept(`part:${project}`);
+/** For a link that has to show what it names: a part that is chosen could hide it. */
+export const forgetPart = (project) => keep(`part:${project}`, '');
 const keepPart = (value) => keep(`part:${route().project}`, value);
 function choosePart(value, then = 'part-filter') {
   keepPart(value);

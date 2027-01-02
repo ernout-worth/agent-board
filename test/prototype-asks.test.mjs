@@ -13,10 +13,11 @@ import './no-github.mjs';
 import { readBrief } from '../public/brief.js';
 import { markdown } from '../public/markdown.js';
 import { parseBrief } from '../src/board.mjs';
-import { askCommand, askDone, askInstructions, askLines, asksDir, askUpdate, briefsOf, dropAsk, makeAsk, newAsks, openStories, readAsks, takeAsk, writeBrief } from '../src/prototype-asks.mjs';
-import { updating } from '../src/prototype-decisions.mjs';
+import { askCommand, askDone, askInstructions, askLines, asksDir, askUpdate, bringBack, briefsOf, dropAsk, keepAsIs, leaveOut, makeAsk, newAsks, openStories, readAsks, takeAsk, writeBrief } from '../src/prototype-asks.mjs';
+import { prototypeClick } from '../src/prototype-clicks.mjs';
+import { decisionsFile, openChange, readDecisions, updating, withChoices } from '../src/prototype-decisions.mjs';
 import { readBriefs } from '../src/local.mjs';
-import { storiesDir } from '../src/prototype.mjs';
+import { prototypeView, storiesDir, storiesProblems, storyState } from '../src/prototype.mjs';
 import { Refused } from '../src/requests.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -587,4 +588,266 @@ test('a file of an update without a version of that form is said to be unread', 
   const unread = [];
   assert.deepEqual(await readAsks(root, 'demo', unread), []);
   assert.match(unread.join(), /The choice 1\.json from the prototype does not have the form of a choice/);
+});
+
+// A built story whose prototype changed (AB-119).
+
+const changed = (v, more = {}) => ({ in: v, kind: 'prototype', was: ['Old.'], now: ['New.'], ...more });
+const done = (number, body, more = {}) => ticket(number, body, { state: 'CLOSED', stateReason: 'COMPLETED', createdAt: '2026-01-01T00:00:00Z', ...more });
+const built = done(7, '**Prototype:** P1, P2');
+const versions = (...lines) => version([story('P1', { changes: lines }), story('P2'), story('P5', { gone: true, changes: [changed(2, { now: [] })] }), story('P6', { changes: [changed(2)] })]);
+
+/** A board folder whose newest stories are version `n`. */
+async function changedBoard(data, n = 2) {
+  const root = await board();
+  await writeFile(join(storiesDir(root, 'demo'), `${n}.json`), JSON.stringify(data));
+  return root;
+}
+const opts = (issues = [built], more = {}) => ({ tickets: tickets(issues), now: new Date('2026-02-01T00:00:00Z'), ...more });
+const decisions = async (root) => JSON.parse(await readFile(decisionsFile(root, 'demo'), 'utf8'));
+
+test('each of the three reasons closes a change; a later line opens it again; one about the description never does', () => {
+  const s = { id: 'P1', changes: [changed(2), changed(3, { kind: 'text' }), changed(4), changed(5, { inProduct: true })] };
+  const ins = (more) => openChange(s, more).map((c) => c.in);
+  const chose = (v, free = []) => ({ asks: [{ kind: 'build', stories: ['P1'], free, version: v }] });
+  assert.deepEqual(ins(), [2, 4], 'not the text line, and not what the product does already');
+  assert.deepEqual(ins(chose(1)), [2, 4]);
+  assert.deepEqual(ins(chose(2)), [4], 'a change after a choice');
+  assert.deepEqual(ins(chose(4)), []);
+  assert.deepEqual(ins(chose(4, ['P1'])), [2, 4], 'a story given free was not chosen');
+  assert.deepEqual(ins({ kept: { P1: { version: 2 } } }), [4]);
+  assert.deepEqual(ins({ kept: { P1: { version: 4 } } }), []);
+  assert.deepEqual(ins({ kept: { P2: { version: 4 } } }), [2, 4]);
+});
+
+test('a ticket for a change never changes how far a story is', () => {
+  const s = story('P1', { product: { state: 'all', tickets: [9], where: 'Seen.', note: '' } });
+  for (const t of [ticket(9, '**Prototype change:** P1'), done(9, '**Prototype change:** P1'), ticket(9, '**Prototype:** P1\n**Prototype change:** P1')]) {
+    assert.equal(storyState(s, [t]).state, 'built');
+    assert.deepEqual(storyState(s, [t]).tickets, []);
+  }
+  assert.equal(storyState(story('P1'), [ticket(9, '**Prototype change:** P1')]).state, 'todo');
+});
+
+test('a choice for a changed story gets a brief with what it was and is, and is done by a later change ticket', async () => {
+  const root = await changedBoard(versions(changed(2, { was: ['Pick a day.'], now: ['Pick a day and a time.'] })));
+  const ask = await makeAsk(root, project, ['P1', 'P5', 'P2'].slice(0, 2), opts([built, done(8, '**Prototype:** P5')]));
+  assert.deepEqual(ask.changed, { P1: 2, P5: 2 });
+  assert.deepEqual(await readAsks(root, 'demo'), [ask]);
+  await writeBrief(root, project, ask.n);
+  const text = await brief(root, ask.n);
+  assert.match(text, /- It was: `Pick a day\.`\n- It is now: `Pick a day and a time\.`/);
+  assert.match(text, /It is gone from the prototype: take it out of the product\./);
+  assert.match(text, /Change only what differs between "It was" and "It is now"\./);
+  assert.match(text, /- The product has this story built, and the prototype changed since\./);
+  assert.match(text, /^The user chose these stories of the prototype: to have them built, or, where a story is gone from it, taken out of the product\.$/m);
+  assert.match(text, /^Some are built already: the prototype changed, and the user chose that the product changes too\.$/m);
+  assert.match(text, /- Story P1: the product does what "It is now" says, no longer what "It was" says\./);
+  assert.match(text, /- Story P5: the product no longer does it\./);
+  assert.match(text, /A ticket that changes P1, P5 names it on a line `\*\*Prototype change:\*\*`/);
+
+  const older = ticket(10, '**Prototype change:** P1', { createdAt: '2026-01-15T00:00:00Z' });
+  const newer = ticket(11, '**Prototype change:** P1', { createdAt: '2026-02-02T00:00:00Z' });
+  assert.deepEqual(openStories(ask, [built, older]), ['P1', 'P5']);
+  assert.deepEqual(openStories(ask, [built, older, newer]), ['P5']);
+  await assert.rejects(makeAsk(root, project, ['P1'], opts([built, newer])), /Story P1 is built already, and there is no change to choose about\./);
+});
+
+test('keeping the product saves the version, and "change it after all" takes that back', async () => {
+  const root = await changedBoard(versions(changed(2)));
+  await keepAsIs(root, project, 'p1', opts([built], { version: 2 }));
+  assert.deepEqual((await decisions(root)).kept, { P1: { version: 2, at: '2026-02-01T00:00:00.000Z' } });
+  await assert.rejects(keepAsIs(root, project, 'P1', opts()), /Story P1 has no change to choose about\./);
+  await assert.rejects(keepAsIs(root, { ...project, prototype: undefined }, 'P1', opts([built])), /Demo has no prototype\./);
+  await leaveOut(root, project, 'P6', opts([built]));
+  await bringBack(root, project, 'P6');
+  assert.deepEqual(Object.keys((await decisions(root)).kept), ['P1'], 'leaving out and back keeps it');
+
+  const ask = await makeAsk(root, project, ['P1'], opts());
+  assert.deepEqual(ask.changed, { P1: 2 });
+  assert.deepEqual((await decisions(root)).kept, {});
+});
+
+test('keeping is refused for an old version and for a story without an open change', async () => {
+  const root = await changedBoard(versions(changed(2, { kind: 'text' })));
+  await assert.rejects(keepAsIs(root, project, 'P1', opts([built], { version: 1 })), /There is a newer version of the stories/);
+  for (const [id, issues] of [['P1', [built]], ['P2', [built]], ['P6', []], ['P6', [ticket(3, '**Prototype:** P6')]], ['P5', []]]) {
+    await assert.rejects(keepAsIs(root, project, id, opts(issues)), new RegExp(`Story ${id} has no change to choose about\\.`), id);
+  }
+  await assert.rejects(readFile(decisionsFile(root, 'demo')), /ENOENT/);
+});
+
+test('what stands of a change goes with the story: to choose, in a plan, kept, or older than its ticket', () => {
+  const s = { id: 'P1', state: 'built', changes: [changed(2)] };
+  const of = (story, more) => withChoices({ epics: [{ stories: [story] }], gone: [] }, more).epics[0].stories[0];
+  const ask = { n: 1, kind: 'build', stories: ['P1'], free: [], version: 2, at: '2026-02-01T00:00:00Z', changed: { P1: 2 } };
+  assert.deepEqual(of(s).change, { lines: [changed(2)], at: undefined });
+  assert.deepEqual(of(s, { asks: [ask] }).changing, { n: 1, at: ask.at });
+  const ticketed = of({ ...s, changeTickets: [{ createdAt: '2026-02-02T00:00:00Z' }] }, { asks: [ask] });
+  assert.deepEqual([ticketed.change, ticketed.changing], [undefined, undefined]);
+  assert.equal(of(s, { kept: { P1: { version: 2, at: 'then' } } }).keptAt, 'then');
+  assert.equal(of({ ...s, state: 'todo' }).change, undefined);
+  assert.equal(of({ ...s, state: 'board' }).outdated, undefined);
+  assert.equal(of({ ...s, state: 'board', changes: [changed(2, { afterTicket: [7] })] }).outdated.join(), '7');
+  assert.ok(withChoices({ epics: [], gone: [s] }, {}).gone[0].change);
+});
+
+test('the view says which lines came after the ticket, and lists the tickets for the change', () => {
+  const stories = version([story('P1', { changes: [changed(2)] })]);
+  const found = { there: true, read: { n: 2, stories }, days: { 2: '2026-03-01T00:00:00Z' } };
+  const of = (issues) => prototypeView(found, { issues }).epics[0].stories[0];
+  const open = (createdAt) => ticket(7, '**Prototype:** P1', { createdAt });
+  assert.deepEqual(of([open('2026-02-01T00:00:00Z')]).changes[0].afterTicket, [7]);
+  // Only an open ticket that is older: a finished one says nothing about a newer one that is open.
+  const older = done(6, '**Prototype:** P1');
+  assert.equal(of([older, open('2026-04-01T00:00:00Z')]).changes[0].afterTicket, undefined);
+  assert.deepEqual(of([older, open('2026-02-01T00:00:00Z'), ticket(8, '**Prototype:** P1', { createdAt: '2026-04-01T00:00:00Z' })]).changes[0].afterTicket, [7]);
+  assert.equal(of([open('2026-04-01T00:00:00Z')]).changes[0].afterTicket, undefined);
+  const s = of([built, ticket(11, '**Prototype change:** P1', { createdAt: '2026-03-02T00:00:00Z' })]);
+  assert.deepEqual([s.state, s.changeTickets.map((t) => [t.number, t.open])], ['built', [[11, true]]]);
+});
+
+test('"inProduct" is true or false in a line of "changes"', () => {
+  const said = (v) => storiesProblems(versions(changed(2, { inProduct: v }))).join();
+  assert.doesNotMatch(said(true), /inProduct/);
+  assert.match(said('yes'), /"inProduct" must be true or false/);
+});
+
+test('the clicks: keep saves it, and in the demo only a story with an open change is kept', async () => {
+  const root = await changedBoard(versions(changed(2)));
+  const said = await prototypeClick('keep', { story: 'P1', version: 2 }, { root, project, tickets: tickets([built]) });
+  assert.equal(said, 'Story P1 stays as it is.');
+  assert.ok((await decisions(root)).kept.P1);
+
+  const kept = [];
+  const demo = { prototype: () => ({ there: true, read: { n: 2, stories: versions(changed(2)) } }), prototypeChoices: () => ({ asks: [], leftOut: {} }), keepStory: (id) => kept.push(id), askStories: (ids) => kept.push(ids) };
+  const click = (what, body) => prototypeClick(what, { ...body, version: 2 }, { root, project, tickets: tickets([built]), demo });
+  await click('keep', { story: 'P1' });
+  await click('plan', { stories: ['P1'] });
+  await assert.rejects(click('keep', { story: 'P2' }), /Story P2 has no change to choose about\./);
+  assert.deepEqual(kept, ['P1', ['P1']]);
+});
+
+test('a changed story that is still on the board is not chosen again', async () => {
+  const root = await changedBoard(versions(changed(2)));
+  await assert.rejects(makeAsk(root, project, ['P1'], opts([ticket(7, '**Prototype:** P1')])), /Story P1 is on the board already\./);
+});
+
+test('times are compared as times, also with another offset', () => {
+  const stories = version([story('P1', { changes: [changed(2)] })]);
+  // 01:00 at +02:00 is before 23:30 of the day before in UTC.
+  const found = { there: true, read: { n: 2, stories }, days: { 2: '2026-03-01T01:00:00+02:00' } };
+  const of = prototypeView(found, { issues: [ticket(7, '**Prototype:** P1', { createdAt: '2026-02-28T23:30:00Z' })] }).epics[0].stories[0];
+  assert.equal(of.changes[0].afterTicket, undefined);
+  const ask = { stories: ['P1'], free: [], changed: { P1: 2 }, at: '2026-03-01T00:00:00.000Z' };
+  const at = (createdAt) => openStories(ask, [ticket(9, '**Prototype change:** P1', { createdAt })]);
+  assert.deepEqual([at('2026-03-01T01:00:00+02:00'), at('2026-02-28T23:30:00-02:00')], [['P1'], []]);
+  const s = { id: 'P1', state: 'built', changes: [changed(2)], changeTickets: [{ createdAt: '2026-02-28T23:30:00-02:00' }] };
+  const shown = withChoices({ epics: [{ stories: [s] }], gone: [] }, { asks: [{ ...ask, n: 1, kind: 'build', version: 2 }] }).epics[0].stories[0];
+  assert.equal(shown.changing, undefined);
+});
+
+test('a damaged decisions file says that nothing counts as kept either', async () => {
+  const root = await board();
+  await mkdir(join(root, 'data', 'demo', 'prototype'), { recursive: true });
+  await writeFile(decisionsFile(root, 'demo'), '[]');
+  const unread = [];
+  assert.equal(await readDecisions(root, 'demo', unread), null);
+  assert.match(unread[0], /no story counts as left out or as kept as it is\./);
+  // One wrong entry is enough.
+  const at = '2026-03-01T00:00:00.000Z';
+  const wrong = [{ leftOut: { X1: at } }, { leftOut: { P1: 3 } }, { leftOut: {}, kept: [] }, { leftOut: {}, kept: { X1: { version: 2, at } } },
+    { leftOut: {}, kept: { P1: { version: '2', at } } }, { leftOut: {}, kept: { P1: { version: 2 } } }];
+  for (const decisions of wrong) {
+    await writeFile(decisionsFile(root, 'demo'), JSON.stringify(decisions));
+    assert.equal(await readDecisions(root, 'demo'), null, JSON.stringify(decisions));
+  }
+  await writeFile(decisionsFile(root, 'demo'), JSON.stringify({ leftOut: { P1: at }, kept: { P2: { version: 2, at } } }));
+  assert.equal((await readDecisions(root, 'demo')).kept.P2.version, 2);
+});
+
+/** The brief of a choice of P1 that is on disk, with these stories. */
+async function briefOf(more, stories) {
+  const root = await board();
+  await mkdir(asksDir(root, 'demo'), { recursive: true });
+  await writeFile(join(asksDir(root, 'demo'), '1.json'), JSON.stringify({ n: 1, kind: 'build', stories: ['P1'], free: [], version: 2, status: 'new', at: '2026-02-01T00:00:00.000Z', ...more }));
+  await writeBrief(root, project, 1, { stories: async () => version(stories) });
+  return brief(root, 1);
+}
+
+test('what was kept stays kept when a later change is chosen', async () => {
+  const root = await changedBoard(versions(changed(2)));
+  await keepAsIs(root, project, 'P1', opts([built]));
+  const stories = version([story('P1', { does: ['You see the total.', 'And the days.'], changes: [changed(2), changed(3)] })]);
+  const ask = await makeAsk(root, project, ['P1'], { ...opts([built]), stories: async () => ({ n: 3, stories }), version: 3 });
+  assert.deepEqual(ask.changed, { P1: 3 });
+  assert.equal((await decisions(root)).kept.P1.version, 2);
+});
+
+test('one change of a built story is planned at a time, and a story that was left out before can be chosen about', async () => {
+  const root = await changedBoard(versions(changed(2)));
+  await makeAsk(root, project, ['P1'], opts([built]));
+  const stories = version([story('P1', { changes: [changed(2), changed(3)] })]);
+  const later = { ...opts([built]), stories: async () => ({ n: 3, stories }), version: 3 };
+  await assert.rejects(makeAsk(root, project, ['P1'], later), /Story P1 is in choice 1 already: wait until its ticket is there\./);
+
+  const other = await changedBoard(versions(changed(2)));
+  await mkdir(join(other, 'data', 'demo', 'prototype'), { recursive: true });
+  await writeFile(decisionsFile(other, 'demo'), JSON.stringify({ leftOut: { P1: '2026-01-01T00:00:00.000Z' } }));
+  assert.deepEqual((await makeAsk(other, project, ['P1'], opts([built]))).changed, { P1: 2 });
+});
+
+test('the choice is for the first line the user did not decide about, and the brief has the lines from there', async () => {
+  const lines = [changed(2, { was: ['first'], now: ['second'] }), changed(3, { was: ['second'], now: ['third'] })];
+  const root = await changedBoard(versions(...lines));
+  assert.deepEqual((await makeAsk(root, project, ['P1'], opts([built]))).changed, { P1: 2 });
+  const from = async (first) => (await briefOf({ changed: { P1: first } }, [story('P1', { changes: lines })]));
+  assert.match(await from(2), /It was: `first`/);
+  assert.doesNotMatch(await from(3), /It was: `first`/);
+});
+
+test('only a ticket for the change, written after the choice and not given up, finishes it', () => {
+  const s = { id: 'P1', state: 'built', changes: [changed(2)] };
+  const ask = { n: 1, kind: 'build', stories: ['P1'], free: [], version: 2, at: '2026-02-01T00:00:00Z', changed: { P1: 2 } };
+  const of = (story, asks) => withChoices({ epics: [{ stories: [story] }], gone: [] }, { asks }).epics[0].stories[0];
+  assert.ok(of({ ...s, changeTickets: [{ createdAt: '2026-01-15T00:00:00Z' }] }, [ask]).changing);
+  // Given free and then kept: nothing is being planned.
+  const kept = withChoices({ epics: [{ stories: [s] }], gone: [] }, { asks: [{ ...ask, free: ['P1'] }], kept: { P1: { version: 2, at: 'then' } } }).epics[0].stories[0];
+  assert.deepEqual([kept.changing, kept.keptAt], [undefined, 'then']);
+  const givenUp = ticket(9, '**Prototype change:** P1', { createdAt: '2026-02-02T00:00:00Z', state: 'CLOSED', stateReason: 'NOT_PLANNED' });
+  assert.deepEqual(openStories(ask, [givenUp]), ['P1']);
+});
+
+test('a plan that is still made is said, also with a later line kept', () => {
+  const s = { id: 'P1', state: 'built', changes: [changed(2), changed(3)] };
+  const ask = { n: 1, kind: 'build', stories: ['P1'], free: [], version: 2, at: '2026-02-01T00:00:00Z', changed: { P1: 2 } };
+  const shown = withChoices({ epics: [{ stories: [s] }], gone: [] }, { asks: [ask], kept: { P1: { version: 3, at: 'then' } } }).epics[0].stories[0];
+  assert.deepEqual([shown.changing?.n, shown.keptAt, shown.change], [1, undefined, undefined]);
+});
+
+test('a choice to take a gone story out is said as that, to the lead and in the brief', async () => {
+  const gone = story('P1', { gone: true, changes: [changed(2)] });
+  const ask = { n: 1, kind: 'build', stories: ['P1'], free: [], version: 2, changed: { P1: 2 }, at: '2026-02-01T00:00:00.000Z' };
+  const { message } = askInstructions({ project, ask, stories: version([gone]), boardDir: '/board' });
+  assert.match(message, /taken out of the product[^]*- P1: .*\(gone from the prototype: take it out of the product\)/);
+  const text = await briefOf({ changed: { P1: 2 } }, [gone]);
+  assert.match(text, /^These stories are gone from the prototype, and the user chose to take them out of the product\.$/m);
+  assert.doesNotMatch(text, /to have them built|the product changes too/);
+});
+
+test('a built story says by which tickets it was built, as far as their dates tell', () => {
+  const stories = version([story('P1', { changes: [changed(2)] })]);
+  const of = (issues, days = { 2: '2026-03-01T00:00:00Z' }) => prototypeView({ there: true, read: { n: 2, stories }, days }, { issues }).epics[0].stories[0].changes[0];
+  const made = (number, createdAt) => done(number, '**Prototype:** P1', { createdAt, title: `AB-${number} · Invented` });
+  assert.equal(of([made(7, '2026-02-01T00:00:00Z')]).oldWay, true);
+  const after = of([made(7, '2026-02-01T00:00:00Z'), made(12, '2026-04-01T00:00:00Z')]);
+  assert.deepEqual([after.laterTickets, after.oldWay], [['AB-12'], undefined]);
+  // A finished ticket for the change counts too.
+  assert.deepEqual(of([made(7, '2026-02-01T00:00:00Z'), done(13, '**Prototype change:** P1', { createdAt: '2026-04-01T00:00:00Z', title: 'AB-13 · Invented' })]).laterTickets, ['AB-13']);
+  // Seen in the product with no ticket for it, and one ticket of two without a date: not known either.
+  const seen = version([story('P1', { product: { state: 'all', tickets: [], where: 'Seen.', note: '' }, changes: [changed(2)] })]);
+  const noTicket = prototypeView({ there: true, read: { n: 2, stories: seen }, days: { 2: '2026-03-01T00:00:00Z' } }).epics[0].stories[0].changes[0];
+  for (const unknown of [noTicket, of([made(7, '2026-02-01T00:00:00Z'), made(12, undefined)]), of([made(7, undefined)]), of([made(7, '2026-02-01T00:00:00Z')], {})]) {
+    assert.deepEqual([unknown.laterTickets, unknown.oldWay], [undefined, undefined]);
+  }
 });
