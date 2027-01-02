@@ -32,6 +32,7 @@ import { liveOf } from './live.mjs';
 import { bodyNamesMergingRules, mainBlock } from './actions.mjs';
 import { readTestPoints, ticketsOfPoints } from './test-points.mjs';
 import { readTests } from './test-reports.mjs';
+import { readReady, readyRows, tryPlaceOf } from './try-ready.mjs';
 import { readWaits } from './waits.mjs';
 import { readOrders } from './merge-order.mjs';
 import { pageQueue } from './test-runs.mjs';
@@ -129,15 +130,17 @@ export async function readLocal(project, root, projects = [project]) {
   // A small change the lead let go without a review (D346), and what that takes: whose folder this is.
   const [noReview, own] = await Promise.all([readNoReview(root, project.id), isBoardsOwn(project, root)]);
   const mergeOrder = await readOrders(root, project.id);
+  // What the lead put ready for the user to try (AB-262).
+  const ready = await readReady(root, project.id);
   // `status` names a run that can't be read itself (`runsText`), so that line is only for the page.
   // The board uses the runs of this project.
   const testRuns = testQueue.runs.filter((r) => r.project === project.id);
   const runsUnread = testQueue.by.get(project.id) ?? [];
   // Every file of data/ that could not be read. The fix requests, own tickets and attempts are read, and named, by `autoFix`.
-  const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices, ...priority.notices, ...noReview.notices];
+  const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices, ...priority.notices, ...noReview.notices, ...ready.unread];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {}, priority: priority.choice, noReviewWords: noReview.words, noReviewMerged: noReview.merged, own };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, ready: ready.ready, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {}, priority: priority.choice, noReviewWords: noReview.words, noReviewMerged: noReview.merged, own };
 }
 
 /**
@@ -198,11 +201,13 @@ export async function readProject(project, root, { setup = false, projects } = {
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
   const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
+  // Only for `status`: the things the lead still has to put ready (AB-262).
+  const toReady = readyRows({ project: project.id, reports: local.tests.reports, problems: local.tests.problems, ready: local.ready, testing: gh.testing, unread: gh.docsUnread });
   // Only for `open` and `status`: what the lead asks the user now. `local` has the designs already, so nothing more is read from GitHub.
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
   // For `status`: an architect that is quiet is still there (AB-250).
   const architects = (local.sessions ?? []).filter((s) => !s.isArchived && roleOf(s).role === 'architect');
-  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, live: liveOf({ releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, notLive: auto.notLive }), pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, asks: local.asks, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, split(gh.issues, gh.prs, writersOf(project, gh)).prs, project.repo), ...board };
+  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, toReady, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, live: liveOf({ releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, notLive: auto.notLive }), pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, asks: local.asks, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, split(gh.issues, gh.prs, writersOf(project, gh)).prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
@@ -278,6 +283,7 @@ async function setupFrom({ project, root, gh, githubUnread, briefs, designs, boa
     roles: Object.keys(settings.roles).filter((r) => roleOn(project, r, settings)),
     // Whether docs/testing.md is on the default branch: true, false, or null when GitHub did not say.
     testingDoc: docsUnread ? null : Boolean(gh.testingDoc),
+    testing: docsUnread ? { unread: docsUnread } : gh.testing && gh.testing.text == null ? { unread: 'docs/testing.md is too large, or is not text, to read.' } : gh.testing?.text ?? null,
     hasRepo: Boolean(project.repo),
     isPrivate: gh?.isPrivate,
     prototype: project.prototype,

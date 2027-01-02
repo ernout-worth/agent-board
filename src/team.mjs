@@ -5,6 +5,8 @@ import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
 import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, inSequence, mergeOrderText, oneRowEach, securityWaitOf, sentence, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { bodyNamesMergingRules, namesMergingRules } from './actions.mjs';
+import { newestThings } from './try-ready.mjs';
+import { thingName } from './test-reports.mjs';
 import { cutTitle, isFor, roleOf, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX, splitTitle } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -193,7 +195,7 @@ function chosenBaselines(project, file) {
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. `isPrivate` is what GitHub said of the repository; null when that is not known.
  * `ready`: the reviewer stands by for a ticket without a pull request. `reviewer` is the session that reviews what this coder builds (`reviewerFor`). */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null, baselinesFile = null }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null, baselinesFile = null, tried = { reports: [], problems: [] } }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -432,7 +434,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is made: in the new commits, or in the text of the pull request when that is what it asks. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
     }
   } else if (role === 'tester') {
-    title = testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort });
+    title = testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort, tried });
   } else if (role === 'coder' || role === 'designer') {
     if (!card?.number && !(role === 'designer' && brief)) throw new Error(`The ${role} needs a ticket.`);
     const waits = role === 'coder' && !bundle ? openOutside(card) : [];
@@ -518,8 +520,28 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   };
 }
 
+/**
+ * The things to try of earlier reports, by full name, title and path: those of this brief (or the main routes) and the
+ * others. Titles are words a tester wrote, so each is kept to one line. `tried` is what `readTests` gives.
+ */
+function triedLines({ reports, problems }, slug) {
+  const oneLine = (x) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const all = [...newestThings(reports)].flatMap(([brief, things]) => things.map((t) => ({ brief, name: thingName(brief === 'main' ? null : brief, t.id), line: `- ${thingName(brief === 'main' ? null : brief, t.id)}: ${JSON.stringify(oneLine(t.title))}, ${typeof t.at === 'string' ? oneLine(t.at) : 'no path'}` })));
+  const own = all.filter((t) => t.brief === (slug ?? 'main'));
+  const others = all.filter((t) => t.brief !== (slug ?? 'main'));
+  return [
+    slug
+      ? 'Things the user can try ("What the user can try" in your role file): write them in `try` of the report.'
+      : 'Only when the user\'s words are about the main routes does the report have `try` ("What the user can try" in your role file). Otherwise leave `try` out.',
+    ...(own.length ? [`From earlier reports ${slug ? 'about this brief' : 'about the main routes'}. Is one still the same thing? Keep its \`id\`:`, ...own.map((t) => t.line)] : []),
+    ...(others.length ? [slug ? 'Of other briefs. Is one different now, since your tickets? Say so under `changed`:' : 'Of briefs:', ...others.map((t) => t.line)] : []),
+    ...(all.length ? [] : ['No earlier report has things to try.']),
+    ...(problems.length ? ['An earlier report can’t be read, so this list may miss things:', ...problems.map((p) => `- ${oneLine(p)}`)] : []),
+  ];
+}
+
 /** The instructions for the tester, added to `lines`. Returns the title of the session. */
-function testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort }) {
+function testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort, tried }) {
   if (!project.repo) throw new Error(`${project.name} has no repository yet. The tester tests what is on its default branch.`);
   if (card) throw new Error(`The tester starts with a brief, or with nothing when the user asked: node team.mjs start tester ${project.id} [<brief>]`);
   if (brief && brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
@@ -542,6 +564,7 @@ function testerLines({ lines, project, boardDir, card, brief, cards, commit, tes
   } else {
     lines.push('There is no brief: the user asked for this test, in the user\'s words: "<the user\'s words>"', 'In the report: "asked" holds those words and "brief" is null.');
   }
+  lines.push('', ...triedLines(tried, brief?.slug ?? null), '');
   lines.push(
     `Write the report to: \`${tests}/${testNumber}.json\``,
     `Put the screenshots in: \`${tests}/${testNumber}/\``,
@@ -923,7 +946,7 @@ function mainLine(main) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, live = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], others = [], priority = null, releaseRows = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, live = null, mapProblems = null, setup = null, toReady = [], main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], others = [], priority = null, releaseRows = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
@@ -1023,6 +1046,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   }));
   add('For the architect', architectRows(architect));
   add('For the tester', tester);
+  add('To put ready for the user', toReady);
   add('Documents without a short version or a part', documents);
   const free = active.filter((c) => c.column === 'ready' && !c.waitsOn.length);
   // Of the open tickets only: finished ones are no longer held up.

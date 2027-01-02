@@ -52,6 +52,7 @@ const FOLDERS = {
   requests: { good: { 'requests/1.json': { n: 1, tab: 'specs', kind: 'change', status: 'new', text: 'Invented.', requestedAt: later() } }, bad: 'requests/68.json' },
   'review-answers/*': { good: { 'review-answers/5/1.json': { n: 1, question: 'Which way?', status: 'new', headSha: SHA(5), at: later() } }, bad: 'review-answers/5/69.json' },
   reviews: { good: { 'reviews/5.json': report(5) }, bad: 'reviews/70.json' },
+  ready: { good: { 'ready/gifts.json': { brief: 'gifts', things: [] } }, bad: 'ready/shop.json' },
   'reviews/found': { bad: 'reviews/found/71.json' },
   'test-points': { good: { 'test-points/1.json': { report: 1, title: 'Invented', status: 'dropped' } }, bad: 'test-points/74.json' },
   tests: { good: { 'tests/1.json': { createdAt: later(), brief: null, findings: [] } }, bad: 'tests/72.json' },

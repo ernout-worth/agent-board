@@ -1,10 +1,11 @@
 // The report of the tester, data/<project>/tests/<n>.json, with its screenshots in data/<project>/tests/<n>/.
 // Reads the disk to see which reports there are, and that a screenshot is there.
 import { realpathSync, statSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, mkdir, readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { TEST_KINDS } from '../public/kinds.js';
-import { readJsonDir } from './store.mjs';
+import { looksSecret, secretWord } from './password-like.mjs';
+import { readJsonDir, saveJson } from './store.mjs';
 
 const WIDTHS = [1280, 390];
 const PROOF = ['error', 'test', 'screenshot'];
@@ -17,7 +18,7 @@ const CHANGED_FIELDS = ['name', 'tickets', 'what'];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const TICKET = /^[A-Z][A-Z0-9]*-\d+$/;
 // A web address in a text: with a scheme, "www.", this computer, a number with dots or a name that ends like a domain.
-const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\blocalhost\b|\b\d{1,3}(\.\d{1,3}){3}\b|\b[a-z0-9-]+\.(com|net|org|io|nl|dev|app|eu|co)\b/i;
+const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\blocalhost\b|\b\d{1,3}(\.\d{1,3}){3}\b|\b[a-z0-9-]+\.(com|net|org|io|nl|dev|app|eu|co|be|de|fr|uk|info|cloud|test)\b|\[[0-9a-f]*:[0-9a-f:]*\]/i;
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 
@@ -170,6 +171,9 @@ function tryProblems(report, needsTry) {
     if (!Array.isArray(steps) || !steps.length || steps.length > 8 || !steps.every(filled)) p.push(`${where}"steps" must be a list of one to eight texts`);
     const texts = [thing.title, thing.line, thing.see, thing.account, thing.data, ...(Array.isArray(steps) ? steps : [])];
     if (texts.some((t) => typeof t === 'string' && ADDRESS.test(t))) p.push(`${where}a text has a web address: write the path in "at", and never a full address`);
+    // A step may well speak of "the password: ...", so only what is to be ready is held to the names too.
+    const secret = [thing.account, thing.data].some((t) => typeof t === 'string' && looksSecret(t)) || texts.some((t) => typeof t === 'string' && secretWord(t));
+    if (secret) p.push(`${where}a text looks like it has a password in it: say what has to be ready in general words, and never a password`);
   });
   return p;
 }
@@ -192,6 +196,24 @@ function changedProblems(report, earlier) {
     else if (ADDRESS.test(change.what)) p.push(`${where}a text has a web address: never a full address`);
   });
   return p;
+}
+
+const startOf = (folder) => join(folder, 'started.json');
+
+/**
+ * Notes that the tester of this report was told to write `try` (AB-262). `folder` is the report's own, which also keeps
+ * its number taken. Without the note nothing asks for the list: a tester from before works by the old form.
+ */
+export async function saveStart(folder, { commit }) {
+  await mkdir(folder, { recursive: true });
+  await saveJson(startOf(folder), { commit, at: new Date().toISOString() });
+}
+
+/** Whether this report is of a tester that was told to write `try`: the note is there, for the commit it tested. */
+export async function asksForTry(folder, report) {
+  // A note that can't be read asks for nothing: a report is never refused on what the board does not know.
+  const note = await readFile(startOf(folder), 'utf8').then(JSON.parse).catch(() => null);
+  return Boolean(note) && note.commit === report?.commit;
 }
 
 /**

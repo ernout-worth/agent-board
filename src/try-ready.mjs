@@ -3,9 +3,11 @@
 // has no field for a password; one typed in a text field can't be recognised for sure. Nothing here prints what it was given: every message names a thing by its place in the list.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { looksSecret } from './password-like.mjs';
 import { thingName, triesOf } from './test-reports.mjs';
 import { readJsonDir, saveJson } from './store.mjs';
 
+export { looksSecret };
 export const HERE = 'this computer';
 /** A password typed in a text field can't be told apart for sure, so "keptIn" is kept short and the command says this. */
 export const KEPT_IN = '"keptIn" is the name of the place where the password is kept, never the password itself';
@@ -13,7 +15,10 @@ export const KEPT_MAX = 120;
 export const NO_FILL = 'There is no command yet that fills this environment ("- fill:" in docs/testing.md): propose a ticket for it in this project.';
 const HEADING = 'Try it yourself';
 const PLACE_FIELDS = ['where', 'fill', 'start', 'address'];
-const BRIEF = /^[^\\/.][^\\/]*$/;
+// The name of a brief is what a tester wrote, and it ends up in a command the lead may paste: letters, digits, - _ . only.
+// A Mac may give an accent apart from its letter (\p{M}).
+const BRIEF = /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_.-]*$/u;
+const plain = (brief) => typeof brief === 'string' && BRIEF.test(brief);
 const TICKET = /^[A-Z][A-Z0-9]*-\d+$/;
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
@@ -74,13 +79,14 @@ export function tryPlaceOf(text) {
 
 /**
  * The newest things to try about each brief, `main` for the main routes. `reports` are those of `readTests`, newest first.
- * For a brief that is its newest report; for the main routes the newest report without a brief that has the list.
+ * For a brief that is its newest report that has the list; for the main routes the newest report without a brief that has things in the list.
  */
 export function newestThings(reports) {
   const out = new Map();
   for (const r of reports) {
     const brief = r.brief ?? 'main';
-    if (!out.has(brief) && (r.brief != null || Array.isArray(r.try))) out.set(brief, triesOf(r));
+    // Without a brief only a test of the main routes has things: an empty list of another test replaces nothing.
+    if (plain(brief) && !out.has(brief) && (r.brief != null ? Array.isArray(r.try) : triesOf(r).length)) out.set(brief, triesOf(r));
   }
   return out;
 }
@@ -94,7 +100,10 @@ function thingOf(given, where, known, problems) {
   if (Object.keys(given).some((k) => !fields.includes(k))) problems.push(`${where}has a field the command doesn't know. With "ready": ${given.ready} it has only ${fields.join(', ')}`);
   if (!known.has(given.id)) problems.push(`${where}"id" is not a thing in the newest report about this brief`);
   const texts = given.ready ? ['account', 'keptIn', 'data'] : ['waitsFor'];
-  for (const k of texts) if (given[k] != null && !filled(given[k])) problems.push(`${where}"${k}" must be a text or null`);
+  for (const k of texts) {
+    if (given[k] != null && !filled(given[k])) problems.push(`${where}"${k}" must be a text or null`);
+    else if (given[k] != null && looksSecret(given[k])) problems.push(`${where}"${k}" looks like it has a password in it. ${KEPT_IN}`);
+  }
   if (given.ready && typeof given.keptIn === 'string' && given.keptIn.length > KEPT_MAX) problems.push(`${where}"keptIn" is longer than ${KEPT_MAX} characters. ${KEPT_IN}`);
   if (given.ready && (given.account == null) !== (given.keptIn == null)) problems.push(`${where}an account needs "keptIn" and "keptIn" needs an account. ${KEPT_IN}`);
   if (!given.ready && !filled(given.waitsFor)) problems.push(`${where}"waitsFor" is missing`);
@@ -112,7 +121,7 @@ export function readyFrom(text, { brief, reports, place, now = new Date() }) {
   if (!place) throw new Error(`docs/testing.md does not say where the user tries: "## ${HEADING}".`);
   if (place.where === HERE) throw new Error(`docs/testing.md says "${HERE}": nothing has to be put ready there.`);
   const newest = newestThings(reports).get(brief);
-  if (!newest || !BRIEF.test(brief)) throw new Error('There is no test report with things to try about this brief.');
+  if (!newest) throw new Error('There is no test report with things to try about this brief.');
   let list;
   try {
     list = JSON.parse(text);
@@ -158,13 +167,31 @@ export async function readReady(root, id) {
 }
 
 /**
+ * The rows of `status` under "To put ready for the user". `testing` is docs/testing.md as GitHub gave it (null when there
+ * is none) and `unread` why the documents could not be read.
+ */
+export function readyRows({ project, reports, problems = [], ready, testing, unread }) {
+  const odd = reports.some((r) => r.brief != null && !plain(r.brief) && triesOf(r).length);
+  if (!odd && ![...newestThings(reports).values()].some((t) => t.length)) return [];
+  if (unread) return ['Not known: docs/testing.md could not be read.'];
+  if (testing && testing.text == null) return ['Not known: docs/testing.md is too large, or is not text, to read.'];
+  const place = tryPlaceOf(testing?.text);
+  if (place?.wrong) return [place.wrong];
+  if (!place || place.where === HERE) return [];
+  const rows = toPutReady({ reports, ready, place }).map(({ brief, names }) => `${brief === 'main' ? 'The main routes' : `Brief ${brief}`}: ${names.length} ${names.length === 1 ? 'thing has' : 'things have'} nothing noted yet. node team.mjs try-ready ${project} ${brief}`);
+  if (problems.length) rows.push('Not every test report can be read, so the newest things to try may not be counted here.');
+  return odd ? [...rows, 'A test report is about a brief whose name can’t stand in a command (only letters, digits, - _ .), so what it has to try is not counted.'] : rows;
+}
+
+/**
  * The things the lead has not noted anything about yet, per brief: [{ brief, names }]. Only an environment has something
  * to put ready. `ready` is what `readReady` gave.
  */
 export function toPutReady({ reports, ready, place }) {
   if (!place || place.wrong || place.where === HERE) return [];
   return [...newestThings(reports)].flatMap(([brief, things]) => {
-    const noted = new Set((Object.hasOwn(ready, brief) ? ready[brief].things : []).map((t) => t.id));
+    const here = Object.hasOwn(ready, brief) && String(ready[brief].where).toLowerCase() === place.where.toLowerCase();
+    const noted = new Set((here ? ready[brief].things : []).map((t) => t.id));
     const names = things.filter((t) => !noted.has(t.id)).map((t) => thingName(brief === 'main' ? null : brief, t.id));
     return names.length ? [{ brief, names }] : [];
   });

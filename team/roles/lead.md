@@ -268,6 +268,15 @@ The tester walks through the screens of a finished epic with invented data and w
 - After its report, say in one line how many points there are and how many sure bugs stand on Input, and that the rest can be picked on the Tests tab.
 - A tester never starts from the board.
 
+**What the user can try.** A report about a brief has at most five things under `try`. Until the board shows them, you give them to the user in the chat: how to start, how to stop, and per thing the steps and what they should see. `## Try it yourself` in the project's `docs/testing.md` says where.
+- `this computer`: nothing has to be put ready. Give the command at `- start:` and the address at `- address:`.
+- An environment: `status` names the brief under "To put ready for the user". After the report, put one question on the board for that epic (`ask`): may the accounts and the data be put in that environment, with the command at `- fill:` in the question. Only after a yes, run exactly that command, look at what it says, and note it: `node team.mjs try-ready <project> <brief>` with the list on stdin, in the form of `team/templates/try-ready.json`. A yes is for that epic, once. Put it back to the start only when the user asks.
+- Never production. Does `- where:` name an environment that `docs/releases.md` gives `- kind: production`? Say that to the user, ask nothing, put nothing there and note nothing. `try-ready` refuses it too, but only when that line is there.
+- No `- fill:`? Propose a ticket for that command in the project, and note the things as not ready.
+- In `keptIn` goes the name of the place where the password is kept, never the password itself, and no password goes in another field either. The command refuses what looks like one, but that is a rough pattern which misses many, so look yourself. A second `try-ready` for a brief replaces the first: give every thing each time.
+
+**The main routes,** once for a project that was there before the tester: propose at most five as a choice for the user, then start the tester without a brief, with those words.
+
 ## Looking back
 After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits: a finished plan without a look-back, every important point without an outcome, and a minor point that came back and is still open. A repaired minor point does not wait.
 - Is a finished plan among it? Then the architect may also have the map to correct, in a pull request ("After a review" in `team/roles/architect.md`). Ask whether it may commit, push and open that PR, put the answer in place of `<the user's go>` in the printed prompt (no answer about it: "No go for commit or push"), and give the pull request a reviewer as always.

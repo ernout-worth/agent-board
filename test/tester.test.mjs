@@ -47,6 +47,26 @@ test('with a brief the tester gets the tickets and their lines, the commit and t
   assert.match(start({ target: { brief }, cards, boardPort: 4400 }).prompt, /your own: 4401[\s\S]+port 4400 or 4317/);
 });
 
+test('the tester is told what earlier reports had to try, by full name, title and path', () => {
+  const report = (brief, n, things) => ({ brief, n, createdAt: '2027-01-01T10:00:00Z', try: things });
+  const reports = [
+    report('gifts', 3, [{ id: 'wrap', title: 'Wrap a gift', at: '/cart' }]),
+    report('checkout', 2, [{ id: 'pay', title: 'Pay\nan order', at: null }]),
+    report(null, 4, [{ id: 'search', title: 'Search', at: '/' }]),
+    // An older report of the same brief no longer counts.
+    report('gifts', 1, [{ id: 'gone', title: 'Gone', at: null }]),
+  ];
+  const told = (over, problems = []) => start({ target: { brief }, cards: [], tried: { reports, problems }, ...over }).prompt;
+  const text = told();
+  assert.match(text, /about this brief\. Is one still the same thing\? Keep its `id`:\n- gifts\/wrap: "Wrap a gift", \/cart\nOf other briefs\..*`changed`:\n- checkout\/pay: "Pay an order", no path\n- main\/search: "Search", \/\n/);
+  assert.doesNotMatch(text, /gifts\/gone|No earlier report|can’t be read/);
+  assert.match(start({ cards: [], tried: { reports, problems: [] } }).prompt, /Only when the user's words are about the main routes does the report have `try`[^\n]*Otherwise leave `try` out\./);
+  assert.doesNotMatch(start({ cards: [], tried: { reports, problems: [] } }).prompt, /write them in `try`/);
+  assert.match(start({ cards: [], tried: { reports, problems: [] } }).prompt, /about the main routes\. Is one[^\n]*\n- main\/search[^\n]*\nOf briefs:\n- gifts\/wrap[^\n]*\n- checkout\/pay/);
+  assert.match(told({ tried: { reports: [], problems: [] } }), /write them in `try` of the report\.\nNo earlier report has things to try\./);
+  assert.match(told({}, ['Test report 5.json is not readable: it holds nothing']), /can’t be read, so this list may miss things:\n- Test report 5\.json/);
+});
+
 test('without a brief the lead puts the words of the user in, and no tickets are named', () => {
   const made = start({ cards: cardsOf([closed(1, 'S-1 · Buy a card')]) });
   assert.equal(made.title, 'Test 3: Shop');
@@ -117,7 +137,7 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     for (const d of ['briefs', 'plans/gifts', 'tests', 'none']) await mkdir(join(data, d), { recursive: true });
     await writeFile(join(data, 'briefs', 'gifts.md'), '# Gift cards\n\nStatus: approved\nEpic: #9\n');
     await writeFile(join(data, 'plans', 'gifts', 'plan.md'), '# Plan\n');
-    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2026-12-28T10:00:00Z' }));
+    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2026-12-28T10:00:00Z', try: [{ id: 'buy', title: 'Buy a card', at: '/cart' }] }));
     const env = { ...process.env, PATH: gh.path, AGENT_BOARD_SESSIONS: join(data, 'none') };
     const run = (...args) => new Promise((resolve, reject) => execFile(process.execPath, ['team.mjs', ...args], { cwd: dir, env, timeout: 30_000 }, (e, out, err) => (e ? reject(new Error(err)) : resolve(out))));
     assert.match(await run('status', 'shop'), /## For the tester\n- Plan Gift cards \(gifts\)/);
@@ -126,6 +146,9 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     assert.match(prompt, /S-1 · One: \S+\n  - Open the cart\./);
     assert.match(prompt, /tests\/2\.json/);
     assert.match(prompt, /port 4999 or 4317/);
+    assert.match(prompt, /\n- gifts\/buy: "Buy a card", \/cart\n/);
+    // The start leaves the note that holds this report to `try`.
+    assert.equal(JSON.parse(await readFile(join(data, 'tests', '2', 'started.json'), 'utf8')).commit, commit);
     // Off means off: no start, and nothing waits for him. On again, it is as before.
     const before = await readFile(join(dir, 'config.json'), 'utf8');
     assert.match(await run('role', 'shop', 'tester', 'off'), /The tester is off for Shop\./);
