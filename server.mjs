@@ -455,7 +455,6 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     code: project.code ?? null,
     repo: project.repo ?? null,
     readAt: project.repo ? gh.readAt : null,
-    readFrom: project.repo ? (gh.readFrom ?? gh.readAt) : null,
     // What the page shows was saved before this start, and the first new reading runs.
     ...(gh.old && gh.pending && { reading: true }),
     // The lead can add a project or connect a repository too, so the page hears about it here.
@@ -704,8 +703,10 @@ async function setSwitch(project, which, { on, position, accepted, saidLive, not
     return 'Done.';
   }
   if (which === 'merge' && notYet === true) {
-    const { live, readFrom } = await now();
-    return switches.notYet(project.id, live, readFrom);
+    // The answer is made of this one reading, and counts from when it started. That time stays in the server.
+    const read = demo ? null : { ...(await fromGitHub(project, false, true)) };
+    const { live } = await projectData(project, false, false, read);
+    return switches.notYet(project.id, live, project.repo ? (read?.readFrom ?? read?.readAt) : null);
   }
   if (which !== 'merge' || position === undefined) return switches.set(project.id, which, on);
   return switches.setPosition(project.id, position, position === 'all' ? { live: await liveNow(), accepted, saidLive } : undefined);
