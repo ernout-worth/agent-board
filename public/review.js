@@ -55,6 +55,8 @@ export const reviewedAt = (card) => Date.parse(card.report?.createdAt || '') || 
  * `why` says in words what security does to it, and is empty when the verdict is the reviewer's own.
  */
 export function verdictOf(card) {
+  // Nobody reviewed this one: there is no verdict, whatever an older report says (D346).
+  if (card.noReview) return null;
   if (card.securityUnreadable) return { merge: false, why: 'The security report can’t be read, so the board can’t tell what security found.' };
   // All findings not marked as fixed, whatever commit the report is about.
   const n = openSecurityOf(card.securityReport, true).filter((f) => f.severity === 'important').length;

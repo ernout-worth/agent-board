@@ -1,4 +1,6 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
+import { isBoardsOwn } from './merge-facts.mjs';
+import { readNoReview } from './no-review.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs, rememberChecks, ticketSays } from './board.mjs';
@@ -124,16 +126,18 @@ export async function readLocal(project, root, projects = [project]) {
     readIdeaRequests(root, project.id, unread.ideas)]);
   const [tests, found, testPointsSaved] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs), readTestPoints(join(data, 'test-points'))]);
   const outcomes = outcomeProblems(plans);
+  // A small change the lead let go without a review (D346), and what that takes: whose folder this is.
+  const [noReview, own] = await Promise.all([readNoReview(root, project.id), isBoardsOwn(project, root)]);
   const mergeOrder = await readOrders(root, project.id);
   // `status` names a run that can't be read itself (`runsText`), so that line is only for the page.
   // The board uses the runs of this project.
   const testRuns = testQueue.runs.filter((r) => r.project === project.id);
   const runsUnread = testQueue.by.get(project.id) ?? [];
   // Every file of data/ that could not be read. The fix requests, own tickets and attempts are read, and named, by `autoFix`.
-  const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices, ...priority.notices];
+  const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices, ...priority.notices, ...noReview.notices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {}, priority: priority.choice };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, testPointsUnread: testPointsSaved.problems.length > 0, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks, leftOut: decisions?.leftOut ?? {}, priority: priority.choice, noReviewWords: noReview.words, noReviewMerged: noReview.merged, own };
 }
 
 /**
@@ -174,6 +178,8 @@ export async function readProject(project, root, { setup = false, projects } = {
   // The page knows from its last reading which pull requests had checks on an earlier commit.
   gh.prs = rememberChecks(gh.prs, (await createMemory({ root }).last(project))?.data.prs);
   const remembered = await readRemembered(root, project.id, gh.issues);
+  // What was once sensitive is not known: then nothing goes without a review.
+  local.noReviewUnread = Boolean(remembered.unread);
   const board = await buildWithReports({ project, root, gh, local, memory: remembered.tickets });
   // For the job of the baselines: the file as the default branch has it.
   Object.assign(board, { baselinesFile: { text: gh.baselines?.text ?? null, there: Boolean(gh.baselines), unread: gh.docsUnread ?? null } });

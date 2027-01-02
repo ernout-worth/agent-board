@@ -130,7 +130,8 @@ export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, cod
     if (shown.length && pr.state !== 'MERGED') card.autoFix = { n: shown.at(-1).n, of: OF, attempts: shown.map(attemptView) };
     const since = Math.max(Date.parse(fix?.requestedAt), Date.parse(pause.changedAt ?? fix?.requestedAt));
     if (!pause.paused && fix?.by === 'board' && fix.status === 'new' && now - since >= NO_LEAD_AFTER) card.noLead = noLeadText(code);
-    if (!on || card.column !== 'review' || broken.has(pr.number)) continue;
+    // A card without a review (D346) has no report to ask a fix from: its conflict stays on it as the reason.
+    if (!on || card.column !== 'review' || card.noReview || broken.has(pr.number)) continue;
     const what = decide(card, mine, request);
     if (what?.held) card.autoHeld = what.held;
     else if (what && pause.paused) card.autoHeld = HELD.paused;

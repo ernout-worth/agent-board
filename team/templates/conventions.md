@@ -6,6 +6,7 @@
 
 - Language: <the language of code, comments, tests, documents, tickets and pull requests. More than one? Say which is for what.>
 - Modules: <what counts as a module, in one sentence, and where the list of them is. No modules? Write only: None.>
+- No review for: <the files and folders, each between backticks, of which a small change may go to the user without a review. No such files? Leave this line out.>
 
 ## Uit reviews
 

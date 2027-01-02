@@ -3,7 +3,9 @@ import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
 import { feedbackColumn, isFeedback } from './feedback.mjs';
 import { ideaBlocks, isIdea, isLoneIdea } from './ideas.mjs';
 import { isMergingFile } from './merging-files.mjs';
+import { mergeWithoutReviewBlocks } from './no-review.mjs';
 import { privateOnly } from './private-only.mjs';
+import { unreadItem } from './releases.mjs';
 import { saysBuild } from './releases.mjs';
 import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
@@ -16,13 +18,14 @@ import { reportProblems } from './team.mjs';
  * What holds the button, each with a short fixed name: `mergeBlocks` gives the sentences, `autoMergeBlocks` starts with them.
  * `wait` is `card.checksWait`: it only gives the words for checks that are not there yet, and never opens the button.
  */
-function buttonBlocks(pr, report, fix, wait) {
+function buttonBlocks(pr, report, fix, wait, unreviewed = false) {
   if (pr.state !== 'OPEN') return [pr.state === 'MERGED' ? { id: 'merged', text: 'The PR is already merged.' } : { id: 'closed', text: 'The PR is closed.' }];
   const why = [];
   const add = (id, text) => why.push({ id, text });
   if (pr.isDraft) add('draft', 'The PR is still a draft.');
-  if (!report) add('no-report', 'There is no review report yet.');
-  else if (!reportIsCurrent(report, pr)) add('old-report', 'The report is about an older commit. The newest one needs a review first.');
+  // Without a review (D346) the word of the lead stands in the place of the report; everything else holds as it did.
+  if (!unreviewed && !report) add('no-report', 'There is no review report yet.');
+  else if (!unreviewed && !reportIsCurrent(report, pr)) add('old-report', 'The report is about an older commit. The newest one needs a review first.');
   const checks = checksState(pr.checks);
   if (checks === 'fail') add('checks-fail', 'A check fails.');
   if (checks === 'running') add('checks-running', wait?.text ?? 'The checks are still running.');
@@ -100,6 +103,32 @@ export const mayMerge = ({ autoMerge }) => Boolean(autoMerge?.on) && autoMerge.b
 /** Why a PR can't be merged from the board. Empty means it can. `fix` is the request on this commit and `wait` what its checks wait for, as the card has them. */
 export const mergeBlocks = (pr, report, fix = null, wait = null) => buttonBlocks(pr, report, fix, wait).map((b) => b.text);
 
+/**
+ * Why a pull request without a review can't be merged from the board at this moment: [{ id, text }], empty when it can.
+ * `facts` are those of `noReviewBlocks`, with `change` as `readChange` gave it; without a change the answer is no.
+ */
+export function unreviewedBlocks(card, facts) {
+  const why = buttonBlocks(card.pr, null, card.fix, card.checksWait, true);
+  // A line about the checks says already that none passed.
+  const checks = why.some((b) => b.id.startsWith('checks') || b.id === 'no-checks');
+  return [...why, ...mergeWithoutReviewBlocks(card, facts).filter((b) => !(checks && b.id === 'no-check'))];
+}
+
+/**
+ * What the card of a pull request without a review says about releases (D346), a line each: which environment a merge of
+ * these files releases. `rel` is what `releasesOf` gave, null without docs/releases.md; `unread` that it could not be read.
+ */
+export function releaseWords(files, rel, unread) {
+  const unknown = 'The board doesn’t know whether merging this releases something.';
+  if (unread || (rel && rel.doc?.text == null)) return [unknown];
+  const changed = (files ?? []).map(plainPath);
+  const under = (env) => env.path != null && (plainPath(env.path) === '' ? changed.length > 0 : changed.some((f) => isUnder(f, plainPath(env.path))));
+  const lines = (rel?.environments ?? []).filter((e) => !e.odd && under(e)).map((e) => (e.kind === 'production' ? `Merging this puts it live on ${e.name}.` : `Merging this releases ${e.name}.`));
+  // A path the board can't read as one folder may be anything, and so may what is no environment but has a path.
+  const doubt = (rel?.environments ?? []).some((e) => e.odd) || Boolean(unreadItem(rel?.doc?.text)) || (rel?.unreadable ?? []).some((e) => e.odd || under(e));
+  return doubt ? [...lines, unknown] : lines;
+}
+
 const openOf = (report, severity) => (Array.isArray(report?.findings) ? report.findings : []).filter((f) => f?.severity === severity && f.status !== 'resolved');
 /** A path as GitHub gives it, or as docs/releases.md has it: without "./" in front and a slash at the end. */
 export const plainPath = (path) => String(path).replace(/^(?:\.?\/)+|\/+$/g, '').replace(/^\.$/, '');
@@ -141,9 +170,11 @@ export const bodyNamesMergingRules = (body) => {
 export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], largeSeen = [], tried = null, again = null, main = null, now = Date.now(), position, rulesSeen, own, specialist } = {}) {
   const { pr, report, securityReport } = card;
   const wide = position === 'all';
-  const why = buttonBlocks(pr, report, card.fix, card.checksWait);
+  const why = buttonBlocks(pr, report, card.fix, card.checksWait, Boolean(card.noReview));
   if (pr.state !== 'OPEN') return why;
   const add = (id, text) => why.push({ id, text });
+  // On every position: a pull request nobody reviewed waits for the user's own click (D346).
+  if (card.noReview) add('no-review', 'Nobody reviewed this, so it waits for your own click.');
 
   // GitHub takes such a merge on its own time, so also after a click on Pause.
   if (pr.mergeQueue !== false) add('queue', 'GitHub merges into this branch from a queue. Merge it yourself.');

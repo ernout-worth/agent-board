@@ -44,7 +44,7 @@ const at = (day) => `2026-05-${String(day).padStart(2, '0')}T10:00:00Z`;
 
 /** An invented issue and pull request, as GitHub's answer holds them. */
 export const issue = (number, more = {}) => ({ number, title: `T-${number} · Invented ticket ${number}`, url: `https://example.test/o/r/issues/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: at(1), updatedAt: at(2), closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, author: OWNER, ...more });
-export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', isMergeQueueEnabled: false, headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [] }, commits: { nodes: [] }, author: OWNER, isCrossRepository: false, headRepositoryOwner: OWNER, ...more });
+export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', isMergeQueueEnabled: false, headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED', additions: 1, deletions: 0 }] }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [] }, commits: { nodes: [] }, author: OWNER, isCrossRepository: false, headRepositoryOwner: OWNER, ...more });
 export const checks = (conclusion) => ({ nodes: [{ commit: { committedDate: at(1), statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ name: 'test', conclusion, status: 'COMPLETED', detailsUrl: 'https://example.test/check', startedAt: null, completedAt: null, checkSuite: null }] } } } }] });
 
 /**
@@ -213,6 +213,8 @@ export async function answer(stateFile, logFile) {
   if (s.thenMain && line.includes('/pulls/')) Object.assign(s, { main: s.thenMain, thenMain: null }), save();
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
   if (a[0] === 'api' && a.includes('.merge_base_commit.sha')) return out(`${'c'.repeat(40)}\n`);
+  // The same compare as a diff, with the modes: `diff` in the state, or an ordinary one made of the files of `compare`.
+  if (a[0] === 'api' && a[1]?.includes('/compare/') && a.includes('Accept: application/vnd.github.diff')) return out(s.diff ?? (Array.isArray(s.compare) ? s.compare : []).map((f) => `diff --git a/${f.path} b/${f.path}\nindex 1111111..2222222 100644\n${f.patch}\n`).join(''));
   if (a[0] === 'api' && a[1]?.includes('/compare/')) return out(s.compare ?? { status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
   // What `gh` says when it can't make the issue; an empty text is a failure without a word.

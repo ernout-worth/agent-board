@@ -1255,3 +1255,11 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
   .pt-tools .seg button:nth-child(even) { border-left: 1px solid var(--line); }
   .pt-tools .seg button:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
+
+/* The change of a pull request nobody reviewed, line by line. The sign in front says it too, not only the colour. */
+.change-file { margin: .75rem 0 .25rem; overflow-wrap: anywhere; }
+.change { margin: 0; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+.change span { display: inline-block; width: 100%; }
+.change .added { background: var(--green-bg); color: var(--green); }
+.change .removed { background: var(--red-bg); color: var(--red); }
+.change .at { opacity: .65; }

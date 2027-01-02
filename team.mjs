@@ -1,5 +1,6 @@
 // The lead's tool. Reads GitHub and local files; writes only in data/ and, for new,
 // connect and prototype, the list of projects in config.json.
+import { factsFor, noReviewBlocks, saveNoReview } from './src/no-review.mjs';
 import { mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -101,6 +102,7 @@ node team.mjs release-taken <project> <environment> <n>   the lead has that rele
 node team.mjs release-note <project> <environment> <n> "<why>"   why it hasn't begun, or what went wrong: the card shows it
 node team.mjs release-warn <project> <environment> "<what changes>" | off   the next release may change or remove test data
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
+node team.mjs no-review <project> <PR number> "<why>"   a small change of text goes to "Your review" without a review; newest commit only
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
 node team.mjs wait <project> <PR number> step "<what has to happen first>"   the same, for a step of the user, until "off"
 node team.mjs wait <project> <PR number> off
@@ -717,6 +719,19 @@ async function main() {
     if (!fix) throw new Error(`There is no fix request for PR #${rest[1]}.`);
     await writeFix(here, project.id, { ...fix, status: 'sent', sentAt: new Date().toISOString() });
     console.log('Noted on the board.');
+  } else if (command === 'no-review') {
+    const project = projectOf(rest[0]);
+    if (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[1])) throw new Error('Use: node team.mjs no-review <project> <PR number> "<why>". Put the reason between quotes.');
+    const pr = Number(rest[1]);
+    const { cards, noReviewFacts, problems } = await readProject(project, here);
+    // What could not be read may be exactly what says no.
+    if (problems.length) throw new Error(['The board can’t read everything of this project, so nothing goes without a review now.', ...problems].join('\n'));
+    const card = cards.find((c) => c.pr?.number === pr);
+    if (!card) throw new Error(`PR #${pr} is not on the board of ${project.name}.`);
+    const why = noReviewBlocks(card, factsFor(noReviewFacts, card.pr, cards));
+    if (why.length) throw new Error([`PR #${pr} needs a review:`, ...why.map((b) => `- ${b.text}`)].join('\n'));
+    await saveNoReview(here, project.id, { pr, headSha: card.pr.headSha, why: rest[2].trim() });
+    console.log(`Noted for commit ${card.pr.headSha.slice(0, 7)} of PR #${pr}. A new commit takes it away.${card.pr.isDraft ? ' It is still a draft, so it waits.' : card.column === 'building' ? ' Its card is in Building, so it waits there.' : ''}`);
   } else if (command === 'own-ticket') {
     const project = projectOf(rest[0]);
     if (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[1])) throw new Error('Use: node team.mjs own-ticket <project> <PR number> <ticket>');

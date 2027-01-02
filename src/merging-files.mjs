@@ -5,6 +5,8 @@
 export const MERGING_REASONS = {
   'src/merging-files.mjs': 'this list',
   'src/actions.mjs': 'what holds a pull request',
+  'src/no-review.mjs': 'what may go without a review',
+  'public/no-review.js': 'what the user sees of such a change before the click',
   'src/merge-facts.mjs': 'what the board knows for that',
   'src/merge-by-itself.mjs': 'the merge without a click',
   'src/auto.mjs': 'the switches and what was tried',
@@ -41,6 +43,7 @@ export const MERGING_REASONS = {
 
   'test/merging-files': 'tests this list',
   'test/actions': 'tests the holds',
+  'test/no-review': 'tests what may go without a review',
   'test/merge-by-itself': 'tests the merge without a click',
   'test/project-rules': 'tests the facts',
   'test/auto.test.mjs': 'tests the switches',
@@ -70,12 +73,13 @@ export const MERGING_FILES = Object.keys(MERGING_REASONS);
 export const NOT_ON_THE_LIST = {
   'src/project.mjs': 'changes too often: there the ticket says it',
   'src/team.mjs': 'changes too often: there the ticket says it',
-  'public/decision.js': 'only words are taken from it, and it changes with Home',
+  'public/decision.js': 'only words and the line with the reason of a grey button are taken from it, and it changes with Home',
   'public/brief.js': 'only for the button that approves a brief',
   'src/feedback.mjs': 'only for the buttons of feedback',
   'src/ideas.mjs': 'only for the buttons of ideas',
   'src/stars.mjs': 'only for stars',
-  'public/shared.js': 'only words for how long ago',
+  'public/shared.js': 'words for how long ago, links and drawing the page again; it decides no merge',
+  'public/markdown.js': 'only makes text safe to show; changes with every screen that shows text',
   'public/parts.js': 'only which part a ticket is about',
   'public/map.js': 'only the folder of the map',
   'src/map-files.mjs': 'only puts the files of the map together',
@@ -99,7 +103,7 @@ export const NOT_ON_THE_LIST = {
 };
 
 /** Of these files on the second list only these names may be taken: something else from them could decide about merging. */
-export const ONLY_THESE_NAMES = { 'public/decision.js': ['keysText', 'ticketsText'] };
+export const ONLY_THESE_NAMES = { 'public/decision.js': ['keysText', 'ticketsText', 'MERGED_HERE', 'reasonHtml', 'sentence'] };
 
 /** Whether a path of a pull request, in small letters, is on the list. */
 export const isMergingFile = (path) => MERGING_FILES.some((name) => (/\.[a-z]+$/.test(name) ? path === name : path.startsWith(name)));

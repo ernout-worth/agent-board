@@ -226,6 +226,7 @@ export const NEVER_ASKED = {
     'test-points': 'made by your clicks',
     'test-runs': 'made by the work',
     'own-tickets': 'made by the work',
+    'no-review': 'the lead notes it',
     briefs: 'made by the work',
     'choice-answers': 'made by your clicks',
     choices: 'made by the work',

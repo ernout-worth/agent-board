@@ -161,6 +161,9 @@ const PARTS = {
 
 /** Every part of a card, as CARD_PARTS[name] = what shows it for a ticket of the demo shop. `null`: the page does not draw it, the board only works with it. */
 const CARD_PARTS = {
+  // A small change of text that nobody reviewed (AB-346): waiting for the user, and merged that way.
+  noReview: someCard('noReview', (c, panel) => has(panel, '<strong>Nobody reviewed this.</strong>')),
+  mergedUnreviewed: someCard('mergedUnreviewed', (c, panel) => has(panel, 'Merged without a review.')),
   place: null,
   priority: someCard('priority', (c, panel, p) => has(p.board, `<span class="tag priority">${c.priority}</span>`)),
   mergeOrder: someCard('mergeOrder', (c, panel, p) => has(p.board, 'merge-order">Best ')),

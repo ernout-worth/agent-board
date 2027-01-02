@@ -27,7 +27,7 @@ const newest = (sessions = []) => sessions.filter((s) => !s.isArchived).sort((a,
 /** `card.turn` of a ticket, or of a pull request without one. `read` is false when the sessions could not be read. */
 export function ticketTurn(card, { read = true } = {}) {
   const who = turnOf(card);
-  if (card.column === 'review') return turn(who, who ? 'the review report is in' : checksLater(card) ? 'its checks are not done' : `better merged after ${card.advisedWait.ref}`, card.report?.createdAt);
+  if (card.column === 'review') return turn(who, who ? (card.noReview ? 'nobody reviewed this' : 'the review report is in') : checksLater(card) ? 'its checks are not done' : `better merged after ${card.advisedWait.ref}`, card.noReview?.at ?? card.report?.createdAt);
   if (card.column === 'prereview') {
     if (who === 'coder') return turn(who, 'a check fails');
     if (who === 'security') {

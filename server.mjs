@@ -16,7 +16,8 @@ import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
+import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, releaseWords, reviewedSignal, squashMessage, starArgs, unreviewedBlocks } from './src/actions.mjs';
+import { changePrint, factsFor, noReviewListOf, saveUnreviewedMerge, shownChange } from './src/no-review.mjs';
 import { buildBoard, rememberChecks } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks, isFeedback } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
@@ -29,7 +30,7 @@ import { checkPriority, noteEnd, removePriority, setPriority } from './src/prior
 import { parseBaselines } from './public/baselines.js';
 import { keyOf } from './public/baseline-questions-tab.js';
 import { askAbout, readRequests, Refused, requestsOnPage, requestState, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readCompare, readIssue, readPrivate, readPull, sortIdea } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readBeforeAsk, readBaselineTexts, readBaselineVersions, readChange, readCompare, readDocsAndFolder, readIssue, readPrivate, readPull, readPullAndTickets, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
@@ -296,13 +297,13 @@ const readWhen = (time) => (new Date(time).toDateString() === new Date().toDateS
  * `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. `send` gets the pull requests auto-fix has to ask a fix for,
  * and `unreadReports`, by pull request, the line about a review report that can't be read: for a click, not for the page.
  */
-async function projectData(project, force, wait, asked = null, send = new Map(), unreadReports = new Map()) {
+async function projectData(project, force, wait, asked = null, send = new Map(), unreadReports = new Map(), facts = {}) {
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id), priority: demo.priority(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [], priority: demo.priority(project.id) } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id), priority: demo.priority(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [], priority: demo.priority(project.id), noReviewWords: demo.noReviewWords(), noReviewMerged: demo.noReviewMerged(), conventions: demo.conventions(), own: false } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -348,6 +349,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // auto-merge agree. A list from before is only taken over once GitHub has been read, and a kept
   // reading (AB-249) adds nothing: what it says may no longer be so.
   const remembered = await everSensitive(project.id, gh.data && !gh.old ? saidByTickets(issues) : null);
+  // What was once sensitive is not known: then nothing goes without a review (D346).
+  local.noReviewUnread = Boolean(remembered.unread);
   // Whose work each one is (src/writers.mjs): what is not the user's goes into no number, list or record below.
   const writers = writersOf(project, { viewer: gh.data?.viewer, isPrivate });
   const yours = split(issues, prs, writers);
@@ -356,8 +359,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, writers, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
-    : await buildWithReports({ project, root: here, gh: { issues, prs, isPrivate, viewer: gh.data?.viewer, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
+    : await buildWithReports({ project, root: here, gh: { issues, prs, isPrivate, viewer: gh.data?.viewer, external, map, mapUnread, conventions: gh.data?.conventions ?? null }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
   demo?.prove(board.cards);
+  Object.assign(facts, board.noReviewFacts);
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   if (board.writersProblem) notices.push(board.writersProblem);
@@ -401,7 +405,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     for (const list of ['sessions', 'reviewers', 'securitySessions']) if (card[list]) card[list] = card[list].map(({ work, ...s }) => s);
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
-    if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report, null, card.checksWait);
+    // Without a review (D346) the button also waits for the change, which the page asks when the card is opened.
+    if (card.noReview) card.noReview.releases = releaseWords(card.pr.files, releases, releasesUnread);
+    if (card.column === 'review') card.mergeBlocks = card.noReview ? unreviewedBlocks(card, factsFor(board.noReviewFacts, card.pr, board.cards)).filter((b) => b.id !== 'unshown').map((b) => b.text) : mergeBlocks(card.pr, card.report, null, card.checksWait);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
@@ -448,7 +454,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);
   // The page gets each brief with its epic; what was found is for `status`.
-  const { forgotten: _, closed: __, accounts: ___, writersProblem: ____, onInput: _____, ...shown } = board;
+  const { forgotten: _, closed: __, accounts: ___, writersProblem: ____, onInput: _____, noReviewFacts: ______, ...shown } = board;
   return {
     id: project.id,
     name: project.name,
@@ -771,15 +777,26 @@ async function act(project, number, action, body) {
     else asked = await askFresh(project, (repo, account) => readPull(repo, account, number));
   }
   const unreadReports = new Map();
-  const data = await projectData(project, false, false, asked, new Map(), unreadReports);
+  const facts = {};
+  let data = await projectData(project, false, false, asked, new Map(), unreadReports, facts);
   const local = action === 'withdraw' || action === 'answer';
   // Nor does a used up limit stop what stays on this computer.
   const stops = data.problems.find((p) => !(local && p.startsWith(LIMIT)));
   if (stops && !demo) throw new Refused(stops);
   // A file that can't be read stops only what needs it: the review report of this pull request.
   if (unreadReports.has(number)) throw new Refused(unreadReports.get(number));
-  const card = data.cards.find((x) => x.pr?.number === number);
+  let card = data.cards.find((x) => x.pr?.number === number);
   if (!card) throw new Refused(`PR #${number} is not on this board.`);
+  // Nobody reviewed this one: its tickets are read again too, so the limit is checked on what holds now (D346).
+  // The page sends what it showed of a change: such a click is judged by this limit, also when the card has left it since.
+  const unreviewed = action === 'merge' && (Boolean(card.noReview) || typeof body.change === 'string');
+  if (unreviewed && !demo) {
+    const tickets = data.cards.filter((c) => c.pr?.number === number && c.number != null).map((c) => c.number);
+    asked = await askFresh(project, (repo, account) => readPullAndTickets(repo, account, number, tickets));
+    data = await projectData(project, false, false, asked, new Map(), unreadReports, facts);
+    card = data.cards.find((x) => x.pr?.number === number);
+    if (!card) throw new Refused(`PR #${number} is not on this board.`);
+  }
   const { pr, report } = card;
 
   if (action === 'withdraw') {
@@ -839,7 +856,9 @@ async function act(project, number, action, body) {
     else await writeFix(here, project.id, fix);
     return { message: 'Asked for.' };
   }
-  const why = mergeBlocks(pr, report, card.fix, card.checksWait);
+  // By what is read now the card may have stopped waiting without a review: then the limit says why.
+  const why = unreviewed ? await holdsNow(project, card, data.cards, facts, body.change) : mergeBlocks(pr, report, card.fix, card.checksWait);
+  if (unreviewed && !card.noReview && !why.length) why.push('This pull request no longer waits without a review. Look at it again.');
   if (why.length) throw new Refused(why.join(' '));
   try {
     if (demo) demo.merge(number);
@@ -847,8 +866,48 @@ async function act(project, number, action, body) {
   } catch (e) {
     throw new Refused(e.message);
   }
+  if (card.noReview) {
+    const record = { pr: number, headSha: pr.headSha, why: card.noReview.why };
+    // The merge has happened: a record that can't be written is said, and changes nothing of that.
+    if (demo) demo.unreviewedMerged(record);
+    else await saveUnreviewedMerge(here, project.id, record).catch((e) => console.error(`The board could not write down that PR #${number} of ${project.id} was merged without a review:`, e.message));
+  }
   if (!demo) await showWritten(project, (repo, account) => readPull(repo, account, number));
-  return { message: 'Merged.' };
+  return { message: card.noReview ? 'Merged without a review.' : 'Merged.' };
+}
+
+/**
+ * Why a pull request without a review can't be merged now. Right before the merge the board reads the change and the list of
+ * the project itself: nothing the page sent, and nothing kept from when the card was opened, says yes.
+ */
+async function holdsNow(project, card, cards, facts, seen) {
+  let change = demo ? demo.change(card.pr.number) : null;
+  let list = facts.list;
+  if (!demo) {
+    try {
+      const [files, documents] = await Promise.all([readChange(project.repo, card.pr, project.account, { fresh: true }), readDocsAndFolder(project.repo, project.account)]);
+      change = files;
+      list = noReviewListOf(documents.conventions);
+    } catch (e) {
+      throw new Refused(`GitHub did not give the change of this pull request or the list of the project: ${e.message.split('\n')[0]}`);
+    }
+  }
+  const why = unreviewedBlocks(card, { ...factsFor(facts, card.pr, cards), list, change }).map((b) => b.text);
+  // The same commit can have another change, such as with another branch to go into: only the one the user saw is merged.
+  if (!why.length && seen !== changePrint(change, card.pr)) why.push('The change is not the one you were looking at. Look at it again.');
+  return why;
+}
+
+/** The change of a pull request nobody reviewed, as its card shows it: asked when the card is opened, once per commit (D346). */
+async function changeOf(project, number) {
+  const facts = {};
+  const data = await projectData(project, false, false, null, new Map(), new Map(), facts);
+  const card = data.cards.find((c) => c.pr?.number === number && c.noReview);
+  if (!card) return null;
+  // Not given is not shown: the page then links to GitHub and has no button.
+  const change = demo ? demo.change(number) : await readChange(project.repo, card.pr, project.account).catch(() => null);
+  const files = shownChange(change, card.pr);
+  return { headSha: card.pr.headSha, print: files && changePrint(files, card.pr), files: files && files.map(({ path, patch }) => ({ path, patch })) };
 }
 
 const dropping = new Set();
@@ -1418,6 +1477,12 @@ const server = createServer(async (req, res) => {
       const project = projects.find((p) => p.id === release[1]);
       const environment = url.searchParams.get('environment');
       return project && environment ? send(res, 200, await asking.answer(project, environment)) : send(res, 404, 'Unknown project or environment');
+    }
+    const diff = /^\/api\/projects\/([\w-]+)\/prs\/(\d+)\/change$/.exec(path);
+    if (diff) {
+      const project = projects.find((p) => p.id === diff[1]);
+      const found = project && (await changeOf(project, Number(diff[2])));
+      return found ? send(res, 200, found) : send(res, 404, 'There is no change to show for this pull request.');
     }
     const api = /^\/api\/projects\/([\w-]+)$/.exec(path);
     if (api) {
