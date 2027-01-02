@@ -127,6 +127,51 @@ const ALONE = /^<!--(?:(?!<!--|-->).)*-->$/;
 const NOT_ALONE = 'A question or an answer stands alone on its line: never <!-- or --> in its words, and nothing behind the comment. An older board loses the outcome of the item otherwise.';
 const NOTE_FORM = 'This question or answer is not understood. Write it on one line, as "<!-- Question: <the question> Why: <why the code and the documents don’t say it> -->", "<!-- Answered by the user, <YYYY-MM-DD>: “<the words>” -->" or "<!-- Answered by the user, <YYYY-MM-DD>. The answer is not in this file. -->".';
 
+/**
+ * The line of an answer as it stands in the file (AB-349), next to the reader so both keep one form. Without `words` it says
+ * only that it was answered, and on what day.
+ */
+export const answerLine = (day, words = null) => `<!-- Answered by the user, ${day}${words === null ? '. The answer is not in this file.' : `: “${words}”`} -->`;
+
+/**
+ * The file with each answer line (`lines`, as `linesToSend` gives them) under its question, in the place of an older answer
+ * (AB-349). Nothing else changes, sign for sign. `written` are the codes whose line was not there word for word. Nothing is
+ * written for `gone`, whose question is not there any more or changed, and `other`, whose question has another answer than
+ * the one it had when the line was sent (`under`).
+ */
+export function withAnswers(text, lines) {
+  let out = String(text);
+  const written = [];
+  const gone = [];
+  const other = [];
+  for (const wanted of lines) {
+    const list = inUse(parseBaselines(out)).find((l) => l.name === wanted.baseline && (l.edition ?? null) === (wanted.edition ?? null));
+    const item = list?.items.find((x) => x.code === wanted.code);
+    if (!item?.question || item.question.text !== wanted.question) {
+      gone.push(wanted.code);
+      continue;
+    }
+    // Pieces and their line ends in turn, so an ending is never changed. The reader counts lines from 1.
+    const parts = out.split(/(\r?\n)/);
+    const asked = (item.question.line - 1) * 2;
+    if (item.answer && item.answer.line === item.question.line + 1 && parts[asked + 2]?.trim() === wanted.line) continue;
+    const there = item.answer && answerLine(item.answer.day, item.answer.words);
+    if (there && there !== wanted.under && there !== wanted.line) {
+      other.push(wanted.code);
+      continue;
+    }
+    const indent = /^\s*/.exec(parts[asked])[0];
+    parts.splice(asked + 1, 0, parts[asked + 1] ?? '\n', `${indent}${wanted.line}`);
+    if (item.answer) {
+      const old = (item.answer.line - 1) * 2 + (item.answer.line > item.question.line ? 2 : 0);
+      parts.splice(old, 2);
+    }
+    out = parts.join('');
+    written.push(wanted.code);
+  }
+  return { text: out, written, gone, other };
+}
+
 /** Takes one such line to the item it stands under (`entry`, or null). A line that is wrong is reported and changes no outcome. */
 function noted(entry, n, note, wrong) {
   const question = QUESTION.exec(note);

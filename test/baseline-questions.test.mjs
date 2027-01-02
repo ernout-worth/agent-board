@@ -276,15 +276,15 @@ test('Home counts what waits: after an answer, "I don’t know", "Not now", and 
   assert.match(homeRow(answered(record(1, { kind: 'unknown', words: undefined }))), />Security: 4 questions about the baselines</);
   assert.match(homeRow(answered(record(1, { kind: 'aside', words: undefined, compared: '2099-01-01' }))), />Security: 3 questions about the baselines</);
   const all = answered(record(1), record(2), record(3), record(4));
-  assert.match(homeRow(all), />Security: 4 answers about the baselines not sent yet</);
+  assert.match(homeRow(all), />Security: 4 answers not sent yet, say “I’m done” on Security, or they stay on this computer only</);
   assert.doesNotMatch(draw(all), /questions? for you<\/b>/);
-  assert.match(waitListHtml(all, [{ baselineQuestions: 0, baselineUnsent: 1 }], {}), />Security: 1 answer about the baselines not sent yet</);
+  assert.match(waitListHtml(all, [{ baselineQuestions: 0, baselineUnsent: 1 }], {}), />Security: 1 answer not sent yet, say “I’m done” on Security, or it stays on this computer only</);
   // The overview gets the two numbers and no words, and says the same.
   const part = waitingPart({ ...answered(record(1)), briefs: [] });
   assert.deepEqual([part.baselineQuestions, part.baselineUnsent], [3, 1]);
   assert.doesNotMatch(JSON.stringify(part), /Words of|Question number/);
   assert.match(waitListHtml(part, waitingOf(part), {}), />Security: 3 questions about the baselines, 1 answered, not sent yet</);
-  assert.match(waitListHtml(waitingPart({ ...all, briefs: [] }), waitingOf(waitingPart({ ...all, briefs: [] })), {}), />Security: 4 answers about the baselines not sent yet</);
+  assert.match(waitListHtml(waitingPart({ ...all, briefs: [] }), waitingOf(waitingPart({ ...all, briefs: [] })), {}), />Security: 4 answers not sent yet, say “I’m done” on Security, or they stay on this computer only</);
 });
 
 test('a saved answer counts as "answered, no outcome" in its row, and one put aside as "not looked at"', () => {
@@ -305,7 +305,7 @@ test('an answered question keeps its place, folded, with "Change"; "Change" open
   assert.match(first, /<span class="bq-said">You answered: “Words of 1\.”<\/span>[\s\S]*Not sent yet[\s\S]*For the project’s file[\s\S]*data-bq="change">Change</);
   assert.match(second, / open data-bq-waits>/);
   assert.match(html, /<h3>Questions for you <span class="count">3<\/span>/);
-  assert.match(html, /1 of 4 answered\. It is on this computer, and can’t be sent from here yet\./);
+  assert.match(html, /1 of 4 answered\. Nothing has left this computer yet\.[\s\S]*>I’m done<\/button>/);
   const key = /data-bq-q="([^"]+)"/.exec(first)[1].replaceAll('&quot;', '"');
   const d = answered(record(1));
   const page = securityHtml(d, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, now: Date.parse('2026-03-20T12:00:00'), href: () => '#', bq: { editing: new Set([key]), drafts: new Map(), errors: new Map() } });
@@ -316,7 +316,49 @@ test('at the item, an answer kept here shows on this computer, with when it is a
   const text = file(ITEM('A1', 'covered. Check again: every 12 months, people change.'), q('Kept?'), kept());
   const own = { n: 1, kind: 'answer', baseline: 'Invented List', edition: '2025', code: 'A1', question: 'Kept?', words: 'Kept <b>here</b>.', day: '2026-03-12', keep: 'here' };
   const html = block(data(text, { baselineAnswers: [own] }));
-  assert.match(html, /The answer is not in the file\. It is kept on this computer: “Kept &lt;b&gt;here&lt;\/b&gt;\.”<\/span><span>Asked again after 12 Mar 2027\.<\/span>/);
+  assert.match(html, /The answer is not in the file\. It is kept on this computer: “Kept &lt;b&gt;here&lt;\/b&gt;\.”[\s\S]*data-bq=\"put\">Put in the file<[\s\S]*<span>Asked again after 12 Mar 2027\.<\/span>/);
   // One of another day is not the one the file speaks of.
   assert.match(block(data(text, { baselineAnswers: [{ ...own, day: '2026-03-11' }] })), /It is on the computer it was given on\./);
+});
+
+test('“Answers without a question” says that somebody else may have answered', () => {
+  const d = data(file(ITEM('A1', 'not looked at'), q('Who may join?'), a('A colleague.', '2026-03-18')), { baselineAnswers: [record(1, { question: 'Who may join?' })] });
+  assert.match(asks(d), /Their question changed, went away, or was answered by somebody else, so they are not sent\./);
+});
+
+test('the preview holds the whole line of a very long answer, sign for sign', () => {
+  const words = `${'long '.repeat(390)}end.`;
+  const line = `<!-- Answered by the user, 2026-03-20: “${words}” -->`;
+  const d = { ...answered(record(1, { words })), baselineSend: [{ baseline: 'Invented List', edition: '2025', code: 'A1', question: 'Question number 1?', line }] };
+  const html = securityHtml(d, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, now: Date.parse('2026-03-20T12:00:00'), href: () => '#', bq: { preview: true } });
+  assert.ok(html.includes(`<p class="bq-line">Answered by the user, 2026-03-20: “${words}”</p>`));
+});
+
+test('an answer on its way counts as answered in its row, and Home does not ask to send it, also just after the merge', () => {
+  const sent = { baseline: 'Invented List', edition: '2025', code: 'A1', question: 'Question number 1?', line: '<!-- Answered by the user, 2026-03-20: “Words of 1.” -->' };
+  const d = { ...answered(record(1)), baselineOut: [sent] };
+  assert.deepEqual(countsIn(block(d)), countsIn(block(answered(record(1)))));
+  // Merged, and the file was not read again yet: the page has no request any more, only what is on its way.
+  assert.doesNotMatch(homeRow(d), /answered, not sent yet/);
+  assert.match(homeRow(answered(record(1))), /1 answered, not sent yet/);
+});
+
+test('“This is what goes out” shows the server’s lines, and the keyboard is never on the button that sends by itself', () => {
+  const records = [record(1, { words: 'Quibble <b>x</b>.' }), record(2, { keep: 'here', words: 'Zanzibar.' })];
+  const line = (n, words) => ({ baseline: 'Invented List', edition: '2025', code: `A${n}`, question: `Question number ${n}?`, line: `<!-- Answered by the user, 2026-03-20${words ? `: “${words}”` : '. The answer is not in this file.'} -->` });
+  const d = { ...answered(...records), baselineSend: [line(1, 'Quibble <b>x</b>.'), line(2)] };
+  const page = (data2, bq) => securityHtml(data2, { project: 'shop', view: 'security' }, { folds: {}, part: '', show: 'all', req: null, now: Date.parse('2026-03-20T12:00:00'), href: () => '#', bq });
+  const shown = page(d, { preview: true });
+  assert.match(shown, /<h3 id="baseline-send" tabindex="-1">This is what goes out<\/h3>/);
+  assert.match(shown, /With your answer <span class="count">1<\/span>[^]*“Quibble &lt;b&gt;x&lt;\/b&gt;\.”[^]*>Keep on this computer<[^]*Without your answer <span class="count">1<\/span>[^]*The answer is not in this file\.<[^]*Stays here:<\/p><p class="bq-here">“Zanzibar\.”[^]*>Put in the file<[^]*can’t really be taken back[^]*2 questions are not answered[^]*id="bq-send"[^>]*>Send these 2<[^]*>Not yet</);
+  assert.doesNotMatch(shown, /autofocus|<textarea/);
+  assert.match(page({ ...d, baselineSend: [line(2)] }, { preview: true, error: 'Nothing was sent: invented.' }), /role="alert">Nothing was sent: invented\.<[^]*>Send this one</);
+  for (const [state, said] of [['new', /Asked<[^]*You sent 2 answers/], ['taken', /Being written<[^]*puts your 2 answers/], ['pr', /Waits for you<[^]*PR #9/], ['closed', /closed without a merge/]]) {
+    const after = page({ ...d, requests: [{ n: 1, kind: 'baseline-answers', tab: 'security', state, count: 2, at: '2026-03-20T09:00:00Z', pr: { number: 9, url: null } }] }, {});
+    assert.match(after, /class="bq-sent"/, state);
+    assert.match(after, said, state);
+  }
+  // With nothing left to send a closed pull request is no news any more.
+  const closed = { n: 1, kind: 'baseline-answers', tab: 'security', state: 'closed', count: 2, at: '2026-03-20T09:00:00Z', pr: { number: 9, url: null } };
+  assert.doesNotMatch(page({ ...answered(), requests: [closed] }, {}), /bq-sent/);
 });

@@ -5,12 +5,16 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { answeredLineHtml, answerFormHtml, answersOf, answerStandHtml, asideHtml, keepOf, strayAnswersHtml, tallyOf } from '../public/baseline-questions-tab.js';
-import { parseBaselines } from '../public/baselines.js';
+import { answeredLineHtml, answerFormHtml, answersOf, answerStandHtml, asideHtml, keepOf, keyOf, markKept, strayAnswersHtml, tallyOf } from '../public/baseline-questions-tab.js';
+import { parseBaselines, withAnswers } from '../public/baselines.js';
+import { baselineQuestionsHtml } from '../public/baseline-questions.js';
+import { baselinesOf } from '../public/baselines-view.js';
+import { baselineUnsentOf } from '../public/decision.js';
 import { MAX_REQUEST } from '../public/request.js';
-import { answerClick, cleanAnswer, readBaselineAnswers } from '../src/baseline-answers.mjs';
+import { answerClick, cleanAnswer, linesOut, linesToSend, readBaselineAnswers, sendClick } from '../src/baseline-answers.mjs';
 import { looksSecret } from '../src/post-check.mjs';
-import { Refused } from '../src/requests.mjs';
+import { Refused, requestsOnPage } from '../src/requests.mjs';
+import { startInstructions } from '../src/team.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const ITEM = (code, said = 'not looked at') => `- ${code} [Name of ${code}](https://example.test/${code}): ${said}`;
@@ -211,12 +215,17 @@ test('where an answer is: not sent, in the file, and with one of another day in 
   const merged = (day) => file([ITEM('A1'), q('Who may join?'), a(day, 'The owner.'), ITEM('A2'), q('Who may leave?')]);
   assert.deepEqual(states(merged('2026-03-20'), [rec()]), [['A2', 'waits']]);
   assert.deepEqual(states(merged('2026-03-20'), [rec({ keep: 'here' })]), [['A2', 'waits']]);
-  assert.deepEqual(states(merged('2026-03-19'), [rec()]), [['A1', 'answered'], ['A2', 'waits']]);
+  // One of another day is not yours: still to send when you saved yours with it in front of you.
+  assert.deepEqual(states(merged('2026-03-19'), [rec({ saw: '2026-03-19 The owner.' })]), [['A1', 'answered'], ['A2', 'waits']]);
 });
 
-test('a question answered in the file by somebody else stays with its own answer, not sent', () => {
+test('a question answered in the file by somebody else since yours was saved stands apart, and is not sent over theirs', () => {
   const text = file([ITEM('A1'), q('Who may join?'), a('2026-03-25', 'A colleague.')]);
-  assert.deepEqual(states(text, [rec()]), [['A1', 'answered']]);
+  assert.deepEqual(states(text, [rec()]), []);
+  assert.deepEqual(answersOf(model(text), [rec()]).stray.map((r) => r.words), ['The owner.']);
+  assert.deepEqual(linesToSend(model(text), [rec()]), []);
+  // One saved with theirs in front of you is a change of theirs that you chose.
+  assert.deepEqual(states(text, [rec({ saw: '2026-03-25 A colleague.', day: '2026-03-25' })]), [['A1', 'answered']]);
   assert.deepEqual(states(text, []), []);
 });
 
@@ -286,11 +295,13 @@ test('an unsent answer is not lost when the file has another one of the same day
 test('asked again on the day it was answered, a saved answer counts and one saved before stays', async () => {
   for (const words of [null, 'The owner.']) {
     const b = await board();
-    await b.click();
+    // Without words in the file it was one that stays here.
+    const keep = words === null ? 'here' : 'file';
+    await b.click({ keep });
     // Sent, merged and asked again, all on one day.
     b.gh.text = file([ITEM('A1'), a('2026-03-20', words), q('Who may join?')]);
-    await b.click({ words: words ?? 'Once more.' });
-    await b.click({ words: words ?? 'Once more.' });
+    await b.click({ words: words ?? 'Once more.', keep });
+    await b.click({ words: words ?? 'Once more.', keep });
     assert.equal((await b.names()).length, 2, String(words));
     const [entry] = answersOf(model(b.gh.text), await b.kept()).entries;
     // With the same words in the file there is nothing to tell them apart but the day it was saved after.
@@ -344,7 +355,7 @@ test('the count: what waits and what was answered and not sent', () => {
   assert.deepEqual(tally([rec({ kind: 'unknown' })]), { waiting: 2, unsent: 0, all: 2 });
   assert.deepEqual(tally([rec({ kind: 'aside', compared: '2026-03-10' })]), { waiting: 1, unsent: 0, all: 1 });
   assert.deepEqual(tally([rec(), rec({ n: 2, code: 'A2', question: 'Who may leave?' })]), { waiting: 0, unsent: 2, all: 2 });
-  assert.match(answeredLineHtml(answersOf(model(TWO), [rec()])), /id="baseline-answered" tabindex="-1">1 of 2 answered\. It is on this computer, and can’t be sent from here yet\./);
+  assert.match(answeredLineHtml(answersOf(model(TWO), [rec()])), /id="baseline-answered" tabindex="-1">1 of 2 answered\. Nothing has left this computer yet\.[\s\S]*data-bq=\"done\"/);
   assert.equal(answeredLineHtml(answersOf(model(TWO), [])), '');
 });
 
@@ -413,4 +424,322 @@ test('only the board’s server may use the answers, and no other code names the
     if (!['src/store.mjs', 'src/setup-points.mjs'].includes(name)) assert.doesNotMatch(text, /baseline-answers\/|join\([^)]*['"`]baseline-answers['"`]|\/baseline-answers['"`]/, name);
   }
   assert.deepEqual(using.filter((n) => n !== 'server.mjs'), []);
+});
+
+test('what may leave holds the words of an answer for the file, and of any other only its day', () => {
+  const m = model(file([ITEM('A1'), q('Who may join?'), ITEM('A2'), q('Who may stay?')]));
+  const two = (one, other) => linesToSend(m, [rec({ n: 1, ...one }), rec({ n: 2, code: 'A2', question: 'Who may stay?', ...other })]);
+  const [forFile, here] = two({ words: 'Quibblefish “one” #1.' }, { keep: 'here', words: 'Zanzibar.' });
+  assert.deepEqual(Object.keys(forFile), ['baseline', 'edition', 'code', 'question', 'line', 'under']);
+  assert.equal(forFile.under, null);
+  assert.equal(forFile.line, '<!-- Answered by the user, 2026-03-20: “Quibblefish “one” #1.” -->');
+  assert.equal(here.line, '<!-- Answered by the user, 2026-03-20. The answer is not in this file. -->');
+  assert.doesNotMatch(JSON.stringify(here), /Zanzibar/);
+  // Two that stay, with other words and lengths, give the same line.
+  assert.equal(two({ keep: 'here', words: 'A' }, {})[0].line, two({ keep: 'here', words: 'Zanzibar '.repeat(50) }, {})[0].line);
+  // Missing, misspelled, a number: all stay here. So do words a save would not take, written in the file by hand.
+  for (const more of [{ keep: undefined }, { keep: 'File' }, { keep: 'files' }, { keep: 1 }, { words: 'Zanzibar --> x' }, { words: `Zanzibar ghp_${'a1b2'.repeat(6)}` }]) {
+    assert.equal(two(more, {})[0].line, here.line, JSON.stringify(more));
+  }
+  // What the board reads back is what was sent.
+  const back = model(file([ITEM('A1'), q('Who may join?'), forFile.line])).lists[0].items[0].answer;
+  assert.deepEqual([back.day, back.words], ['2026-03-20', 'Quibblefish “one” #1.']);
+});
+
+const LONG = `Quotes “here”, "there", a #1, \`backticks\`, é and ${'long '.repeat(300)}end.`;
+const send = async (b, over = {}) => {
+  const asked = [];
+  const saved = [];
+  const m = model(b.gh.text);
+  const done = sendClick({
+    root: b.root, project, securityRole: b.gh.securityRole,
+    load: async () => ({ data: { isPrivate: true, prs: over.prs ?? [], baselines: { text: b.gh.text, version: b.gh.version } } }),
+    askPrivate: async () => { asked.push('private'); if (over.fails) throw new Error('no answer'); return 'isPrivate' in over ? over.isPrivate : true; },
+    list: async () => over.requests ?? [],
+    create: async () => { asked.push('issue'); return over.issue ?? { number: 7 }; },
+    save: async (request) => saved.push(request),
+    body: { version: 'b1', lines: linesToSend(m, await b.kept()), ...over.body },
+  });
+  const said = await done.then((r) => r.message, (e) => { assert.ok(e instanceof Refused, e.message); return e.message; });
+  return { said, asked, saved };
+};
+const answeredBoth = async () => {
+  const b = await board();
+  await b.click({ words: LONG.slice(0, MAX_REQUEST) });
+  await b.click({ code: 'A2', keep: 'here', words: 'Zanzibar.' });
+  return b;
+};
+
+test('what is saved in the request is what was shown, sign for sign', async () => {
+  const b = await answeredBoth();
+  const shown = linesToSend(model(b.gh.text), await b.kept());
+  const { saved, asked } = await send(b);
+  assert.deepEqual(saved[0].lines, shown);
+  assert.deepEqual(asked, ['private', 'issue']);
+  assert.deepEqual([saved[0].kind, saved[0].issue, saved[0].status, saved[0].title], ['baseline-answers', 7, 'new', 'A1, A2']);
+  assert.doesNotMatch(JSON.stringify(saved), /Zanzibar/);
+});
+
+test('another version, a changed line, an answer changed elsewhere or an earlier request refuse, and ask GitHub nothing', async () => {
+  const b = await answeredBoth();
+  const shown = linesToSend(model(b.gh.text), await b.kept());
+  const cases = [
+    { body: { version: 'b0' } },
+    { body: { lines: [{ ...shown[0], line: `${shown[0].line} ` }, shown[1]] } },
+    { body: { lines: shown.slice(0, 1) } },
+    { requests: [{ n: 1, kind: 'baseline-answers', status: 'taken', lines: [] }] },
+  ];
+  for (const over of cases) {
+    const { said, asked, saved } = await send(b, over);
+    assert.match(said, /^Nothing was sent: /, JSON.stringify(over).slice(0, 80));
+    assert.deepEqual([asked, saved], [[], []]);
+  }
+  // Changed in another window after it was shown.
+  await b.click({ words: 'Other words.' });
+  assert.match((await send(b, { body: { lines: shown } })).said, /changed since you saw them/);
+});
+
+test('only a clear yes sends; a clear "public" alone sets every answer to stay here', async () => {
+  for (const over of [{ isPrivate: undefined }, { isPrivate: null }, { fails: true }]) {
+    const b = await answeredBoth();
+    const { said, asked, saved } = await send(b, over);
+    assert.match(said, /did not say whether the repository is private/);
+    assert.deepEqual([asked, saved], [['private'], []]);
+    assert.deepEqual((await b.kept()).map((r) => r.keep), ['file', 'here']);
+  }
+  const b = await answeredBoth();
+  const { said, asked, saved } = await send(b, { isPrivate: false });
+  assert.match(said, /^Nothing was sent: the repository of Shop is public now/);
+  assert.deepEqual([asked, saved], [['private'], []]);
+  assert.deepEqual((await b.kept()).map((r) => r.keep), ['here', 'here']);
+});
+
+test('what was sent is on its way until the file holds it, and comes back when its pull request is closed', async () => {
+  const b = await answeredBoth();
+  const { saved: [request] } = await send(b);
+  const records = await b.kept();
+  const at = (r, prs, version = 'b1') => answersOf(model(b.gh.text), records, linesOut([r], prs, version)).entries.map((e) => e.state);
+  const pr = (state) => [{ number: 9, state }];
+  for (const r of [request, { ...request, status: 'taken' }, { ...request, status: 'pr', pr: 9 }]) assert.deepEqual(at(r, pr('OPEN')), ['sent', 'sent']);
+  assert.deepEqual(at({ ...request, status: 'pr', pr: 9 }, pr('CLOSED')), ['answered', 'answered']);
+  assert.deepEqual(at({ ...request, status: 'dropped' }, []), ['answered', 'answered']);
+  // Merged, and the file was not read again yet.
+  assert.deepEqual(at({ ...request, status: 'pr', pr: 9 }, pr('MERGED')), ['sent', 'sent']);
+  assert.deepEqual(at({ ...request, status: 'pr', pr: 9 }, pr('MERGED'), 'b2'), ['answered', 'answered']);
+  const merged = model(withAnswers(b.gh.text, request.lines).text);
+  assert.deepEqual(answersOf(merged, records).entries, []);
+});
+
+test('"Put in the file" at an answer that stayed makes it one to send, and sends nothing', async () => {
+  const b = await board();
+  await b.click({ keep: 'here', words: 'Zanzibar.' });
+  b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept())).text;
+  await b.click({ action: 'put' });
+  assert.deepEqual(linesToSend(model(b.gh.text), await b.kept()).map((l) => l.line), ['<!-- Answered by the user, 2026-03-20: “Zanzibar.” -->']);
+});
+
+test('"Put in the file" is refused for an answer the file holds, and for words the file may not take', async () => {
+  const held = await board();
+  await held.click({});
+  held.gh.text = withAnswers(held.gh.text, linesToSend(model(held.gh.text), await held.kept())).text;
+  await assert.rejects(held.click({ action: 'put' }), /Read the page again/);
+  assert.equal((await held.kept()).length, 1);
+  const b = await board();
+  await b.click({ keep: 'here', words: `Zanzibar ghp_${'a1b2'.repeat(6)}` });
+  b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept())).text;
+  await assert.rejects(b.click({ action: 'put' }), /looks like a key or a password/);
+  assert.deepEqual((await b.kept()).map((r) => r.keep), ['here']);
+});
+
+test('no sending without the specialist, twice at once, or without the number of the issue', async () => {
+  const b = await answeredBoth();
+  b.gh.securityRole = false;
+  assert.match((await send(b)).said, /the security specialist is not on/);
+  b.gh.securityRole = true;
+  const both = await Promise.all([send(b), send(b)]);
+  assert.deepEqual(both.map((x) => x.saved.length).sort(), [0, 1]);
+  assert.ok(both.some((x) => /your other click is still being handled/.test(x.said)));
+  const { said, saved } = await send(b, { issue: {} });
+  assert.match(said, /did not say its number, so nothing was saved here/);
+  assert.deepEqual(saved, []);
+});
+
+test('the page says how many answers are on their way, and the item knows which were sent from here', async () => {
+  const b = await answeredBoth();
+  const { saved: [request] } = await send(b);
+  assert.equal(requestsOnPage([request], [])[0].count, 2);
+  const held = model(withAnswers(b.gh.text, request.lines).text);
+  const here = () => held.lists[0].items.find((x) => x.code === 'A2').bq;
+  const answers = answersOf(held, []);
+  markKept(answers, { model: held, version: 'b2' });
+  assert.equal(here().sentFromHere, false);
+  markKept(answers, { model: held, version: 'b2', sentBefore: request.lines.map(keyOf) });
+  assert.equal(here().sentFromHere, true);
+});
+
+test('a request with answers starts the security specialist only, and only while it is open', async () => {
+  const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
+  const go = (role, status) => () => startInstructions({ role, project: { id: 'shop', name: 'Shop', roles: ['security'] }, target: {}, settings, boardDir: '/board', request: { n: 1, kind: 'baseline-answers', status, path: 'docs/security-baselines.md', lines: [], title: 'A1' } });
+  assert.throws(go('architect', 'new'), /goes to the security specialist/);
+  assert.throws(go('security', 'done'), /nobody starts on it/);
+});
+
+test('under "Answer again" only an answer can be saved', async () => {
+  const b = await board(file([ITEM('A1'), q('Who may join?'), a('2026-03-01')]));
+  for (const action of ['unknown', 'aside']) await assert.rejects(b.click({ action }), /does not wait for you/);
+  assert.deepEqual(await b.kept(), []);
+  await b.click({ words: 'Again.' });
+  assert.equal((await b.kept()).length, 1);
+});
+
+test('a refused click is said when no question is left to show it at', () => {
+  const doc = { text: file([ITEM('A1'), q('Who may join?'), a('2026-03-01')]), version: 'b1' };
+  const b = baselinesOf({ securityRole: true, privateRepo: true, baselines: doc, baselineAnswers: [], releases: null, requests: [] }, []);
+  assert.equal(baselineQuestionsHtml(b, { bq: {} }, 'Shop'), '');
+  assert.match(baselineQuestionsHtml(b, { bq: { error: 'Nothing was saved: invented reason.' } }, 'Shop'), /role="alert">Nothing was saved: invented reason\./);
+});
+
+test('while earlier answers are on their way, Home asks for no "I’m done"', () => {
+  const d = (requests) => ({ securityRole: true, privateRepo: true, baselines: { text: TWO, version: 'b1' }, baselineAnswers: [rec({})], requests });
+  assert.equal(baselineUnsentOf(d([])), 1);
+  assert.equal(baselineUnsentOf(d([{ kind: 'baseline-answers', state: 'pr' }])), 0);
+  assert.equal(baselineUnsentOf(d([{ kind: 'baseline-answers', state: 'closed' }])), 1);
+});
+
+test('an answer given again on the day of the one in the file counts as yours, and is not also set apart', async () => {
+  const b = await board(file([ITEM('A1'), q('Who may join?'), a('2026-03-20')]));
+  await b.click({ words: 'Again.' });
+  const { entries, stray } = answersOf(model(b.gh.text), await b.kept());
+  assert.deepEqual([entries.map((e) => e.state), stray], [['answered'], []]);
+});
+
+test('an issue that can’t be made and a request that can’t be saved are said, and each leaves nothing half done', async () => {
+  const b = await answeredBoth();
+  const go = (create, save) => sendClick({
+    root: b.root, project, securityRole: true, askPrivate: async () => true, list: async () => [], create, save,
+    load: async () => ({ data: { isPrivate: true, baselines: { text: b.gh.text, version: 'b1' } } }),
+    body: { version: 'b1', lines: linesToSend(model(b.gh.text), records) },
+  });
+  const records = await b.kept();
+  await assert.rejects(go(async () => { throw new Error('GitHub said no.'); }, () => assert.fail('nothing to save')), /^Error: Nothing was sent: GitHub said no\./);
+  await assert.rejects(go(async () => ({ number: 7 }), async () => { throw new Error('disk'); }), /issue #7 was made on GitHub, but the request could not be saved/);
+});
+
+test('while earlier answers are on their way, the line under the questions has no "I’m done"', () => {
+  const state = answersOf(model(TWO), [rec({})]);
+  assert.match(answeredLineHtml(state), /id="bq-done"/);
+  assert.match(answeredLineHtml(state, { running: true }), /still on their way/);
+  assert.doesNotMatch(answeredLineHtml(state, { running: true }), /bq-done/);
+});
+
+test('the lines land under their own questions, and nothing else in the file changes', () => {
+  const head = (name) => [`## [${name}](https://example.test/x), edition 2025`, ITEM('A1'), q('Who may join?'), ''];
+  const text = ['# Security baselines', '', 'Compared: 2026-03-10, by the security specialist.', '', ...head('One'), ...head('Two'), ''].join('\r\n').replace(/(Two\][^]*?join\?[^\r]*)/, `$1\r\n  ${a('2026-01-01', 'Old.')}`);
+  const line = (baseline, words) => ({ baseline, edition: '2025', code: 'A1', question: 'Who may join?', line: `<!-- Answered by the user, 2026-03-20: “${words}” -->` });
+  const lines = [line('One', 'First.'), { ...line('Two', 'Second.'), under: '<!-- Answered by the user, 2026-01-01: “Old.” -->' }];
+  const done = withAnswers(text, lines);
+  assert.deepEqual([done.written, done.gone], [['A1', 'A1'], []]);
+  assert.match(done.text, /One\][^]*?join\?[^\r]*\r\n  <!-- Answered by the user, 2026-03-20: “First\.” -->\r\n[^]*Two\][^]*?join\?[^\r]*\r\n  <!-- Answered[^\r]*“Second\.” -->/);
+  assert.ok(!done.text.includes('Old.'));
+  const without = (s) => s.split('\r\n').filter((l) => !l.includes('Answered by'));
+  assert.deepEqual(without(done.text), without(text));
+  assert.deepEqual(withAnswers(done.text, lines), { text: done.text, written: [], gone: [], other: [] });
+  // Another answer than at the click, also one changed by hand: named, and nothing written. A question that changed gets nothing.
+  for (const changed of [done.text.replace('First.', 'Frist.'), text.replace('Old.', 'A colleague, later.')]) {
+    const left = withAnswers(changed, lines);
+    assert.deepEqual([left.other, left.written.length], [['A1'], changed.includes('Frist') ? 0 : 1]);
+    assert.ok(left.text.includes(changed.includes('Frist') ? 'Frist.' : 'A colleague, later.'));
+  }
+  // A line that went away is written again.
+  assert.deepEqual(withAnswers(done.text.replace(/\r\n  <!-- Answered by the user, 2026-03-20: “First\.” -->/, ''), lines).written, ['A1']);
+  const other = withAnswers(text.replaceAll('Who may join?', 'Who may stay?'), lines);
+  assert.deepEqual([other.gone, other.written], [['A1', 'A1'], []]);
+  assert.equal(other.text, text.replaceAll('Who may join?', 'Who may stay?'));
+});
+
+test('the request, the issue and the start text are made of what `linesToSend` gives, and of no record', async () => {
+  const read = (name) => readFile(new URL(`../${name}`, import.meta.url), 'utf8');
+  for (const name of ['src/requests.mjs', 'src/request-issue.mjs', 'src/team.mjs']) assert.doesNotMatch(await read(name), /readBaselineAnswers|baseline-answers\.mjs|answersOf\(model/, name);
+  const sending = /export async function sendClick[^]*?\n}\n/.exec(await read('src/baseline-answers.mjs'))[0];
+  assert.deepEqual(sending.match(/(?:const )?\blines = [^\n]+/g), ['const lines = linesToSend(model, records, out);']);
+  // The records are read for the lines, and written when the repository is public. Nothing of them goes into the request.
+  const request = /let request = \{[^\n]+/.exec(sending)[0];
+  assert.doesNotMatch(request, /records|record\b|\.words|body/);
+});
+
+test('the sign that also ends a comment is refused', () => {
+  assert.throws(() => cleanAnswer('Zanzibar --!> x', 'here'), /Take “--!>” out/);
+});
+
+test('a move changes the place only, and takes no words of the window', async () => {
+  const b = await board();
+  await b.click({ words: 'Newer words.' });
+  await b.click({ action: 'move', keep: 'here', words: 'Old words.' });
+  assert.deepEqual((await b.kept()).map((r) => [r.words, r.keep]), [['Newer words.', 'here']]);
+  await b.click({ action: 'move', keep: 'file', words: 'Old words.' });
+  assert.deepEqual((await b.kept()).map((r) => [r.words, r.keep]), [['Newer words.', 'file']]);
+  await assert.rejects(b.click({ action: 'move', code: 'A2' }), /can’t be moved/);
+  await b.click({ keep: 'here', words: `ghp_${'a1b2'.repeat(6)}` });
+  await assert.rejects(b.click({ action: 'move', keep: 'file' }), /looks like a key or a password/);
+});
+
+test('a public repository sets to stay here what was not sent, and leaves what was sent', async () => {
+  const b = await answeredBoth();
+  await b.click({ code: 'A2', keep: 'file', words: 'Sent before.' });
+  // A2 is in the file now: it was sent.
+  b.gh.text = withAnswers(b.gh.text, linesToSend(model(b.gh.text), await b.kept()).filter((l) => l.code === 'A2')).text;
+  await assert.rejects(sendClick({
+    root: b.root, project, securityRole: true, list: async () => [], create: () => assert.fail('no issue'), save: () => assert.fail('nothing to save'),
+    load: async () => ({ data: { isPrivate: true, baselines: { text: b.gh.text, version: 'b1' } } }),
+    askPrivate: async () => false,
+    body: { version: 'b1', lines: linesToSend(model(b.gh.text), await b.kept()) },
+  }), /is public now/);
+  assert.deepEqual((await b.kept()).map((r) => [r.code, r.keep]).sort(), [['A1', 'here'], ['A2', 'file']]);
+});
+
+test('while answers are being sent none is changed or moved, and afterwards they are again', async () => {
+  const b = await answeredBoth();
+  const refused = [];
+  await sendClick({
+    root: b.root, project, securityRole: true, list: async () => [], create: async () => ({ number: 7 }), save: async () => {},
+    load: async () => ({ data: { isPrivate: true, baselines: { text: b.gh.text, version: 'b1' } } }),
+    askPrivate: async () => {
+      for (const more of [{ words: 'Other.' }, { action: 'move', keep: 'here' }]) refused.push(await b.click(more).catch((e) => e.message));
+      return true;
+    },
+    body: { version: 'b1', lines: linesToSend(model(b.gh.text), await b.kept()) },
+  });
+  assert.equal(refused.length, 2);
+  for (const said of refused) assert.match(said, /^Nothing was saved: your answers are being sent/);
+  await b.click({ words: 'Other.' });
+});
+
+test('each line carries the answer the file has under its question, so the command may replace that one', async () => {
+  const b = await board(file([ITEM('A1'), q('Who may join?'), a('2026-01-01')]));
+  await b.click({ words: 'Again.' });
+  const lines = linesToSend(model(b.gh.text), await b.kept());
+  assert.deepEqual(lines.map((l) => l.under), [a('2026-01-01').trim()]);
+  assert.deepEqual(withAnswers(b.gh.text, lines).written, ['A1']);
+});
+
+test('a reading that failed refuses "Send" with its reason', async () => {
+  const b = await answeredBoth();
+  await assert.rejects(sendClick({ root: b.root, project, securityRole: true, load: async () => ({ error: 'GitHub gave no answer.' }), body: {} }), /^Error: Nothing was sent: GitHub gave no answer\./);
+});
+
+test('an answer somebody else gave with an earlier day, with words or without, is not replaced by yours', () => {
+  for (const words of ['A colleague.', null]) {
+    const text = file([ITEM('A1'), q('Who may join?'), a('2026-03-18', words)]);
+    assert.deepEqual(linesToSend(model(text), [rec()]), [], String(words));
+    assert.deepEqual(answersOf(model(text), [rec()]).stray.map((r) => r.words), ['The owner.']);
+  }
+});
+
+test('with the same code and question in two editions the command writes under the right one', () => {
+  const head = (edition, ...more) => [`## [One](https://example.test/x), edition ${edition}`, ...more, ITEM('A1'), q('Who may join?'), ''];
+  const text = ['# Security baselines', '', 'Compared: 2026-03-10, by the security specialist.', '', ...head('2021'), ...head('2025', 'Replaces: edition 2021.', 'Not compared yet.'), ''].join('\n');
+  const line = '<!-- Answered by the user, 2026-03-20: “Second.” -->';
+  const { written, gone, text: after } = withAnswers(text, [{ baseline: 'One', edition: '2025', code: 'A1', question: 'Who may join?', line, under: null }]);
+  assert.deepEqual([written, gone], [['A1'], []]);
+  assert.ok(after.indexOf(line) > after.indexOf('edition 2025'), after);
 });

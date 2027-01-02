@@ -10,7 +10,7 @@ import { ownTicketLineHtml, ownTicketOf } from './own-tickets.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
-import { requestsOnQuestion } from './request.js';
+import { requestsOnQuestion, RUNNING } from './request.js';
 import { adviceOf, adviceText, kindTagHtml, outcomeHtml, severityTagHtml } from './report-view.js';
 import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf, reviewedAt, verdictOf } from './review.js';
 
@@ -441,7 +441,10 @@ export function baselineUnsentOf(d) {
 
 function baselineTally(d) {
   if (!(d.securityRole && d.privateRepo && d.baselines?.text)) return { waiting: 0, unsent: 0 };
-  return tallyOf(answersOf(parseBaselines(d.baselines.text), d.baselineAnswers));
+  const tally = tallyOf(answersOf(parseBaselines(d.baselines.text), d.baselineAnswers, d.baselineOut));
+  // While earlier answers are on their way nothing can be sent, so no answer waits for your "I'm done" (AB-349).
+  const running = d.requests?.some((r) => r.kind === 'baseline-answers' && RUNNING.includes(r.state));
+  return running ? { ...tally, unsent: 0 } : tally;
 }
 
 /** The brief of a card in the column Brief when someone of the team is next, not the user (`card.turn`). A card for which the page has no brief is not one. */

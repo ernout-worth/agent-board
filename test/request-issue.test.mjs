@@ -232,3 +232,14 @@ test('in the demo the request gets an invented issue number and the project is p
   assert.equal(d.github().isPrivate, true);
   assert.equal(typeof d.requestIssue({}).number, 'number');
 });
+
+test('of answers about a baseline the issue and the lead get baselines and codes only, with names made safe', () => {
+  const request = { n: 3, kind: 'baseline-answers', path: 'docs/security-baselines.md', issue: 7, title: 'A1', lines: [{ baseline: 'List <b> #4 @someone', edition: '2025', code: 'A1', question: 'Who may join?', line: '<!-- Answered by the user, 2026-03-20: “Quibblefish.” -->' }] };
+  const said = [requestBody({ repo: 'o/r', request }), requestInstructions({ project: { id: 'p', repo: 'o/r' }, request, boardDir: '/board' }).message].join('\n');
+  assert.doesNotMatch(said, /Quibblefish|Who may join|<b>|@someone/);
+  assert.match(said, /A1/);
+  assert.match(said, /start security p request 3/);
+  const { kind, project, n, after } = requestInstructions({ project: { id: 'p', repo: 'o/r' }, request, boardDir: '/board' });
+  assert.deepEqual([kind, project, n, after], ['request', 'p', 3, 'node team.mjs request-taken p 3']);
+  assert.match(requestBody({ repo: 'o/r', request }), /put answers to questions about a baseline[^]*\n- List b #\u200b4 [^\n]*someone, 2025: A1\n[^]*blob\/HEAD\/docs\/security-baselines\.md/);
+});

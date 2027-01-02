@@ -18,6 +18,9 @@ export const plain = (s) => String(s).replace(/[<>`]/g, '').replace(/@(?=\w)/g, 
 
 const blob = (repo, path) => `https://github.com/${repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}`;
 
+/** The codes of a request with answers, per baseline: names and codes are all that is said of it outside the file. */
+export const byBaseline = ({ lines }) => [...Map.groupBy(lines, (l) => (l.edition ? `${l.baseline}, ${l.edition}` : l.baseline))].map(([name, of]) => [name, of.map((l) => l.code)]);
+
 /**
  * The body: the tab, what they asked in their words, and the document with a link to it on the default branch.
  * A request on a decision in the specs (`tab: 'specs'`) names the decision and links to docs/map.md, and to the ADR it links to.
@@ -33,6 +36,14 @@ export function requestBody({ repo, request }) {
       `Baseline: ${safe(request.baseline)}${request.edition ? `, ${safe(request.edition)}` : ''}`,
       request.items.map((x) => `- ${safe(x.code)} ${safe(x.name)}`).join('\n'),
       file,
+    ].join('\n\n');
+  }
+  // Baselines and codes only: the words of an answer are nowhere in an issue (AB-349).
+  if (request.kind === 'baseline-answers') {
+    return [
+      'A request from the agent board: put answers to questions about a baseline in the comparison.',
+      byBaseline(request).map(([name, codes]) => `- ${plain(name).replace(/#(?=\d)/g, '#\u200b').replace(/[[\]]/g, '')}: ${codes.map((c) => plain(c)).join(', ')}`).join('\n'),
+      `Comparison: [\`${request.path}\`](${blob(repo, request.path)})`,
     ].join('\n\n');
   }
   if (request.kind === 'answer') {

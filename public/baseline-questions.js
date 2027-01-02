@@ -2,8 +2,10 @@
 // (AB-347), with the form to answer in the user's own words (AB-348, public/baseline-questions-tab.js). A question, its reason
 // and an answer are somebody's words: plain text, no markdown, no links. Text in, text out.
 import { editionOf, many, out } from './baseline-row.js';
-import { answeredLineHtml, answerFormHtml, answerStandHtml, asideHtml, strayAnswersHtml } from './baseline-questions-tab.js';
+import { answeredLineHtml, answerFormHtml, answerStandHtml, asideHtml, sendPreviewHtml, sentLineHtml, strayAnswersHtml, tallyOf } from './baseline-questions-tab.js';
+import { inUse } from './baselines.js';
 import { esc } from './markdown.js';
+import { RUNNING } from './request.js';
 
 export const QUESTIONS_ID = 'baseline-questions';
 
@@ -14,9 +16,19 @@ export const QUESTIONS_ID = 'baseline-questions';
  */
 export function baselineQuestionsHtml(b, ui, project) {
   const { entries, stray } = b.answers;
-  if (!entries.length && !stray.length) return '';
+  // A closed pull request is only news while something is left to send.
+  const sent = b.sent?.state === 'closed' && !tallyOf(b.answers).unsent ? null : (b.sent ?? null);
   const bq = ui.bq ?? {};
-  const shown = entries.filter((e) => e.state !== 'aside');
+  // "Answer again": an answered item whose words are gone gets its form back.
+  const again = inUse(b.model).flatMap((list) => list.items.filter((item) => item.bq && bq.again?.has(item.bq.key)).map((item) => ({ list, item, key: item.bq.key, state: 'waits', again: true })))
+    .filter((e) => !entries.some((x) => x.key === e.key));
+  // A click that was refused is said here, so the part stands then too.
+  if (!entries.length && !again.length && !stray.length && !sentLineHtml(sent) && !bq.error) return '';
+  const running = RUNNING.includes(sent?.state);
+  if (bq.preview && b.send?.length && !running && !bq.publicNow) {
+    return sendPreviewHtml({ lines: b.send, entries, open: b.questions.length }, { name: project, version: b.doc.version, error: bq.error, busy: bq.busy });
+  }
+  const shown = [...entries.filter((e) => e.state !== 'aside' && e.state !== 'sent'), ...again];
   const first = shown.find((e) => e.state === 'waits');
   const rows = shown.map((e) => {
     const { list, item, key } = e;
@@ -32,10 +44,10 @@ export function baselineQuestionsHtml(b, ui, project) {
       <p class="bq-of">About ${out(item.url, name)} in ${esc(within)}</p>
       <div class="bq-why"><strong>Why the specialist can’t see it</strong><p>${esc(item.question.why)}</p></div>${form}</div></details></li>`;
   }).join('');
-  const waiting = b.questions.length;
+  const waiting = b.questions.length + again.length;
   return `<section class="bq m-open tone" id="${QUESTIONS_ID}" tabindex="-1" data-bq-version="${esc(b.doc.version)}"><h3>Questions for you${waiting ? ` <span class="count">${waiting}</span>` : ''}</h3>
-    <p>The code and the documents don’t say this, and you may know. Your answer is kept with the item. It is no proof, so it never makes an item “Covered”.</p>
-    ${rows ? `<ul class="bq-list">${rows}</ul>` : ''}${asideHtml(entries, { open: ui.folds?.['security:questions-aside'], busy: bq.busy })}${strayAnswersHtml(stray, { open: ui.folds?.['security:answers-apart'] })}${answeredLineHtml(b.answers)}</section>`;
+    ${sentLineHtml(sent)}${bq.error ? `<p class="notice" role="alert">${esc(bq.error)}</p>` : ''}<p>The code and the documents don’t say this, and you may know. Your answer is kept with the item. It is no proof, so it never makes an item “Covered”.</p>
+    ${rows ? `<ul class="bq-list">${rows}</ul>` : ''}${asideHtml(entries, { open: ui.folds?.['security:questions-aside'], busy: bq.busy })}${strayAnswersHtml(stray, { open: ui.folds?.['security:answers-apart'] })}${answeredLineHtml(b.answers, { running, busy: bq.busy, publicNow: bq.publicNow })}</section>`;
 }
 
 /** The words of the box in the row of counts: [head, text before the link]. Null without a question that waits. */

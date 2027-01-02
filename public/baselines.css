@@ -174,3 +174,13 @@
   .baselines .bq-keep-opts { grid-template-columns: minmax(0, 1fr); }
   .baselines .bq-state { justify-items: start; text-align: left; }
 }
+
+/* "This is what goes out" and the line after sending (AB-349). */
+.baselines .bq-send h3:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.baselines .bq-send h4 { margin: 14px 0 0; }
+.baselines .bq-send .bq-item { margin: 10px 0 2px; }
+.baselines .bq-send .bq-line { margin: 2px 0; padding: 8px 10px; border-left: 4px solid var(--ink); border-radius: 0 6px 6px 0; background: var(--paper); overflow-wrap: anywhere; }
+.baselines .bq-send .bq-here { margin: 2px 0; padding: 8px 10px; border: 1.5px dashed var(--edge); border-radius: 6px; overflow-wrap: anywhere; }
+.baselines .bq-send .bq-mini { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
+.baselines .bq-send .bq-warn { font-weight: 600; }
+.baselines .bq-sent { overflow-wrap: anywhere; }
