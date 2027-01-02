@@ -14,3 +14,6 @@
 .env-cell.by-itself .rs-time { width: 6.5ch; }
 /* The two buttons of the advice to compare with the baselines again, on the card of production (AB-311). */
 .env-cell .advice-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* The cards need the first screen (AB-362): the words above them take the width of the three cards, not more lines. */
+.releases .screen-head p { max-width: none; }
