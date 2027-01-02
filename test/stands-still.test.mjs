@@ -15,6 +15,8 @@ test('the lead sends one message only when nothing can go on, and says what happ
   assert.ok(good.length < 200 && /\? .*\(advised\) or /.test(good), good);
   assert.match(part, /Too little: "[^"]*"/);
   assert.match(part, /without the board and without what was said before/);
+  // An answer in the chat merges nothing: agents don't merge.
+  assert.match(part, /A merge is the one thing an answer can't do:.*on GitHub/);
   assert.match(part, /Once per subject\. Does the same thing still wait later\? Then no second one\./);
   assert.match(part, /\*\*Not\*\* while the project is on pause, and not while the user is talking with you\./);
   assert.match(part, /only with Remote Control on.*turn it on only when they say so\..*does it say that nothing was sent\?/);
@@ -23,5 +25,6 @@ test('the lead sends one message only when nothing can go on, and says what happ
 test('the guide and the map say the same as the lead\'s rules', async () => {
   const [guide, map] = await Promise.all([read('GUIDE.md'), read('docs/map.md')]);
   assert.match(guide, /nothing can go on until you answer or merge.*the question and its choices.*once for each thing, never for progress.*on pause.*Remote Control.*only when you say so/);
+  assert.match(guide, /only a merge stays your own click, on GitHub/);
   assert.match(map, /\n- D361 Team: [^\n]*de vraag, de keuzes[^\n]*één keer[^\n]*pauze[^\n]*Remote Control/);
 });
