@@ -509,10 +509,33 @@ test('Home: when the reports could not be read, the line says what was last know
 });
 
 test('the `live` lines of the whole list together, whatever they stand under (AB-259)', () => {
-  const said = (...lines) => liveSaid(`## Environments\n${lines.join('\n')}\n\n## Other\n- live: yes\n`);
+  const said = (...lines) => liveSaid(`## Environments\n${lines.join('\n')}\n\n## Other\n- real users\n`);
   for (const lines of [['- The shop of today', '  - live: yes'], ['- `a`: x', '- live: yes'], ['1. `a`: x', '   - live: yes'], ['- `a`: x', '  - **live:** yes'], ['- `a`: x', 'live: yes'], ['  - live: maybe', '  - live: yes']]) assert.equal(said(...lines), 'yes', lines.join('|'));
   for (const value of ['true', 'ja', 'soon', '', 'nope', '<yes, once real users work with it>']) assert.equal(said(`  - live: ${value}`), 'unclear', value);
   for (const lines of [['  - live: no'], ['  - live: Not yet.'], ['- `a`: x'], ['```', '- live: yes', '```'], ['<!--', '- live: yes', '-->'], ['<!-- - live: yes -->'], ['- `a`: real users, live: yes']]) assert.equal(said(...lines), null, lines.join('|'));
+});
+
+test('a `live` line outside the section makes it not sure, also under a heading written differently (AB-259)', () => {
+  const env = '- `a`: x\n  - path: `p`\n  - live: yes\n';
+  for (const heading of ['## Environment', '## Environments:', '## **Environments**', '### Environments', ' ## Environments', '# Environments']) assert.equal(liveSaid(`${heading}\n${env}`), 'unclear', heading);
+  for (const line of ['- live: yes', 'live: no', '  - live: maybe']) {
+    assert.equal(liveSaid(`${line}\n## Environments\n- \`a\`: x\n`), 'unclear', line);
+    assert.equal(liveSaid(`## Environments\n- \`a\`: x\n\n## Other\n${line}\n`), 'unclear', line);
+  }
+  for (const hidden of ['```\n- live: yes\n```', '<!--\n- live: yes\n-->', '<!-- - live: yes -->', 'Is it live: yes, it is.']) assert.equal(liveSaid(`## Other\n${hidden}\n## Environments\n- \`a\`: x\n`), null, hidden);
+  // A yes inside the section still counts.
+  assert.equal(liveSaid(`## Other\n- live: no\n## Environments\n- \`a\`: x\n  - live: yes\n`), 'yes');
+});
+
+test('an environment that is itself called live is no `live` line (AB-259)', () => {
+  const said = (...lines) => liveSaid(`## Environments\n${lines.join('\n')}\n`);
+  for (const first of ['- live: the shop', '- live: yes, our shop', '- `live`: the shop', '- Live: the shop']) {
+    for (const under of ['  - path: `p`', '  - kind: production']) assert.equal(said(first, under), null, `${first} ${under}`);
+    assert.equal(said(first, '  - path: `p`', '  - live: yes'), 'yes', first);
+  }
+  // Without a path or kind under it, it is the line itself.
+  assert.equal(said('- `a`: x', '- live: yes'), 'yes');
+  assert.equal(said('- live: yes', '- `a`: x', '  - path: `p`'), 'yes');
 });
 
 test('a `kind` line that gives no kind is told apart from no line (AB-259)', () => {

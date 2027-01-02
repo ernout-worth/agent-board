@@ -47,7 +47,7 @@ test('not sure for everything else, also without the document or an environment'
 
 test('a build counts for `kind: production` with any name, and without `kind` for the four names', () => {
   const built = (name, ...lines) => of(releases(env(name, ...lines), [merged(AFTER, true)])).is;
-  for (const name of ['production', 'prod', 'productie', 'live', 'Production', 'PROD', 'Productie', 'LIVE']) assert.equal(built(name), 'unsure', name);
+  for (const name of ['production', 'prod', 'productie', 'live', 'Production', 'PROD', 'Productie', 'LIVE']) assert.deepEqual(of(releases(env(name), [merged(AFTER, true)])), BUILD, name);
   assert.equal(built('shop', 'kind: production'), 'unsure');
   assert.equal(built('production', 'kind: test'), 'not-live');
   assert.equal(built('production', 'kind: sandbox'), 'not-live');

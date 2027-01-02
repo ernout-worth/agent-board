@@ -692,6 +692,11 @@ test('the commands: "start architect <project> context" and "status" with the do
     const run = async (...args) => (await promisify(execFile)('node', ['team.mjs', ...args], { cwd: root, env })).stdout;
     assert.match(await run('status', 'demo'), /1 of 1 ADRs and design rules has no short version\n- 1 of 1 ADRs and design rules says no part/);
     assert.equal(JSON.parse(await run('start', 'architect', 'demo', 'context')).title, 'Context: Demo');
+    // A line under “Environments” that isn’t read as an environment is named by the command too (AB-259).
+    const releases = { oid: 'b', byteSize: 60, isBinary: false, isTruncated: false, text: '## Environments\n1. `production`: invented\n' };
+    const odd = JSON.stringify({ data: { repository: { isPrivate: true, issues: page, pullRequests: page, defaultBranchRef: { name: 'main' }, releases } } });
+    await writeFile(join(bin, 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2).join(' ');\nif (a.startsWith('api graphql')) console.log(${JSON.stringify(odd)});\nelse { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\n`);
+    assert.match(await run('status', 'demo'), /the line “1\. `production`: invented” under “Environments”/);
   } finally {
     await removeTempDir(root);
   }

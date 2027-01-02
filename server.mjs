@@ -250,11 +250,13 @@ function startReading(entry, project) {
   const { refresh } = entry;
   entry.refresh = false;
   entry.pending = (async () => {
+    // What is merged while GitHub is being read may be missing from it (AB-259).
+    const started = Date.now();
     try {
       const data = await memory.read(project, { refresh });
       // What a click asked while this reading ran is newer than what it holds.
       entry.asked = entry.asked.filter((a) => a.seq > from);
-      Object.assign(entry, { data: entry.asked.reduce(withAsked, data), readAt: Date.now(), error: null, old: false });
+      Object.assign(entry, { data: entry.asked.reduce(withAsked, data), readAt: Date.now(), readFrom: started, error: null, old: false });
     } catch (e) {
       entry.error = e.message;
     } finally {
@@ -453,6 +455,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     code: project.code ?? null,
     repo: project.repo ?? null,
     readAt: project.repo ? gh.readAt : null,
+    readFrom: project.repo ? (gh.readFrom ?? gh.readAt) : null,
     // What the page shows was saved before this start, and the first new reading runs.
     ...(gh.old && gh.pending && { reading: true }),
     // The lead can add a project or connect a repository too, so the page hears about it here.
@@ -701,8 +704,8 @@ async function setSwitch(project, which, { on, position, accepted, saidLive, not
     return 'Done.';
   }
   if (which === 'merge' && notYet === true) {
-    const { live, readAt } = await now();
-    return switches.notYet(project.id, live, readAt);
+    const { live, readFrom } = await now();
+    return switches.notYet(project.id, live, readFrom);
   }
   if (which !== 'merge' || position === undefined) return switches.set(project.id, which, on);
   return switches.setPosition(project.id, position, position === 'all' ? { live: await liveNow(), accepted, saidLive } : undefined);

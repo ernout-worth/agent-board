@@ -323,10 +323,10 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       if (!live) throw new Refused('The board can’t tell whether this project is in production.');
       if (live.is === 'live') throw new Refused('The releases document says this project is in production.');
       if (live.why === 'item') throw new Refused(`The board isn’t sure: the line “${live.line}” under “Environments” in docs/releases.md isn’t read as an environment.`);
-      if (live.why === 'line') throw new Refused('A “live” line in docs/releases.md can’t be read. Write “- live: yes” or “- live: no” there.');
+      if (live.why === 'line') throw new Refused('A “live” line in docs/releases.md can’t be read. Write “- live: yes” or “- live: no” under an environment, under the heading “## Environments”.');
       const { entry, changed } = await check(id);
       const { asks, ...before } = entry.state;
-      // From the reading the board went by: what was merged since counts, also before the click.
+      // From when the reading the board went by started: what was merged since then counts, also during it and before the click.
       const at = Math.min(now().getTime(), readAt ? new Date(readAt).getTime() : Infinity);
       const next = { ...before, notLive: new Date(at).toISOString() };
       try {

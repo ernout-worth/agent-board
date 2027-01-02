@@ -92,19 +92,33 @@ const liveValue = (value) => {
 };
 
 /**
- * What the `live` lines of the list say together (AB-259): 'yes', 'unclear' or null. Every one under `## Environments`
- * counts, whatever it stands under and however its list is written: a line that is missed would let more be merged.
+ * What the `live` lines of the document say together (AB-259): 'yes', 'unclear' or null. Every one under `## Environments`
+ * counts, whatever it stands under and however its list is written: a line that is missed would let more be merged. One
+ * anywhere else, as under a heading written a little differently, is 'unclear'. An environment that is itself called
+ * live is no such line.
  */
 export function liveSaid(text) {
   let found = null;
-  for (const { line, hidden } of sectionLines(text, true)) {
+  const lines = [...sectionLines(text, true, true)];
+  for (const [i, { line, hidden, outside }] of lines.entries()) {
     const value = !hidden && bare(line).match(/^\s*(?:(?:[-+]|\d+[.)])\s*)?live\s*:(.*)$/i)?.[1];
-    if (typeof value !== 'string') continue;
-    const says = liveValue(value);
+    if (typeof value !== 'string' || namesLive(lines, i)) continue;
+    const says = outside ? 'unclear' : liveValue(value);
     if (says === 'yes') return 'yes';
     if (says === 'unclear') found = 'unclear';
   }
   return found;
+}
+
+/** Whether line `i` starts an environment that is called live: a top item of that name with a `path` or `kind` under it. */
+function namesLive(lines, i) {
+  const top = lines[i].line.match(/^[-*+] +(.+)$/);
+  if (!top || bare(namedItem(top[1])?.[1] ?? '').trim().toLowerCase() !== 'live') return false;
+  for (const { line, hidden } of lines.slice(i + 1)) {
+    if (/^\S/.test(line)) return false;
+    if (!hidden && /^(path|kind)$/i.test(bare(line).match(SUB_LINE)?.[1] ?? '')) return true;
+  }
+  return false;
 }
 
 /** A top item of the list as an environment reads it, `[, name, what]`, or null. */
@@ -150,9 +164,10 @@ export function unreadItem(text) {
 
 /**
  * The lines under `## Environments` that are no code, each with whether it stands in a comment. With `all` also those under
- * a smaller heading inside it, with `deeper`: no environment is read there.
+ * a smaller heading inside it, with `deeper`: no environment is read there. With `elsewhere` also all other lines, with
+ * `outside`.
  */
-function* sectionLines(text, all = false) {
+function* sectionLines(text, all = false, elsewhere = false) {
   let inside = false;
   let deeper = false;
   let fence = false;
@@ -170,6 +185,7 @@ function* sectionLines(text, all = false) {
       continue;
     }
     if (inside && (all || !deeper)) yield { line, hidden, deeper };
+    else if (elsewhere) yield { line, hidden, outside: true };
   }
 }
 
