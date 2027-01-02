@@ -26,7 +26,9 @@ before(async () => {
 });
 after(() => removeTempDir(base));
 
-const problems = (report, over = {}) => testReportProblems(report, { boardPort: 4317, folder, ...over });
+// The earlier report the template says something changed in.
+const EARLIER = [{ brief: 'checkout', createdAt: '2026-12-01T10:00:00Z', try: [{ id: 'pay-an-order' }] }, { brief: null, createdAt: '2026-12-02T10:00:00Z', try: [{ id: 'search' }] }];
+const problems = (report, over = {}) => testReportProblems(report, { boardPort: 4317, folder, earlier: EARLIER, ...over });
 const changed = (change) => {
   const report = structuredClone(template);
   change(report, report.findings);
@@ -248,6 +250,68 @@ test('a sure bug with a field in the wrong form gets one line for it', () => {
   for (const [key, value] of [['source', ['x']], ['steps', 'Open it'], ['expected', {}], ['seen', ' '], ['evidence', 'a.png']]) {
     one((r, f) => { f[0][key] = value; }, new RegExp(`Finding 1: "${key}" must be`));
   }
+});
+
+const try0 = (change) => (r) => change(r.try[0], r);
+const copies = (r, n) => Array.from({ length: n }, (_, i) => ({ ...r.try[0], id: `thing-${i}` }));
+
+test('a report about a brief has the things to try, none to five; without a brief they may be left out', () => {
+  for (const drop of [(r) => delete r.try, (r) => { r.try = null; }]) assert.match(problems(changed(drop), { needsTry: true }).join(), /"try" is missing/);
+  one((r) => { r.try = {}; }, /"try" must be a list/);
+  one((r) => { r.try = ['x']; }, /Thing 1 of "try" is not an object/);
+  one((r) => { r.try = copies(r, 6); }, /has 6 things; give at most five/);
+  for (const n of [0, 1, 5]) assert.deepEqual(problems(changed((r) => { r.try = copies(r, n); })), [], String(n));
+  assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'Test the cart.'; delete r.try; delete r.changed; }), { needsTry: true }), []);
+  assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'The main routes.'; })), []);
+  one((r) => { r.brief = null; r.asked = 'The main routes.'; r.try = copies(r, 6); }, /give at most five/);
+});
+
+test('a report of the old form is refused nowhere; only a caller that asks for "try" misses it', () => {
+  const old = changed((r) => { delete r.try; delete r.changed; });
+  for (const over of [{}, { needsTry: false }]) assert.deepEqual(problems(old, over), []);
+  assert.match(problems(old, { needsTry: true }).join(), /^"try" is missing/);
+  // A list that is there is checked all the same.
+  assert.match(problems(changed(try0((t) => { t.password = 'x'; }))).join(), /has no field "password"/);
+});
+
+test('each thing to try has its fields and no other', () => {
+  one(try0((t) => { t.password = 'x'; }), /Thing 1 of "try": it has no field "password"/);
+  for (const id of [undefined, '', 'Order', 'a--b', '-a', 'a b', 'main/a', 'a'.repeat(61)]) one(try0((t) => { t.id = id; }), /"id" must be a short name/);
+  one((r) => { r.try = [r.try[0], { ...r.try[0] }]; }, /Thing 2 of "try": the "id" "order-as-a-gift" is there twice/);
+  for (const k of ['title', 'line', 'see']) one(try0((t) => delete t[k]), new RegExp(`Thing 1 of "try": "${k}" is missing`));
+  for (const k of ['account', 'data']) {
+    for (const value of [' ', 5, {}]) one(try0((t) => { t[k] = value; }), new RegExp(`"${k}" must be a text or null`));
+    for (const value of [null, undefined]) assert.deepEqual(problems(changed(try0((t) => { t[k] = value; }))), []);
+  }
+  for (const steps of [undefined, [], ['a', ''], 'a', Array(9).fill('Click')]) one(try0((t) => { t.steps = steps; }), /one to eight texts/);
+  assert.deepEqual(problems(changed(try0((t) => { t.steps = Array(8).fill('Click'); }))), []);
+  for (const at of [null, undefined, '/', '/cart?gift=1#card']) assert.deepEqual(problems(changed(try0((t) => { t.at = at; }))), [], String(at));
+  for (const at of ['cart', '//example.test/cart', '/\\example.test', '/a b', '/go?to=https://x', '', 5]) one(try0((t) => { t.at = at; }), /"at" must be a path/);
+});
+
+test('no text of a thing or of a change holds a web address', () => {
+  const addresses = ['Open https://shop.invented.test', 'Open www.invented', 'Go to localhost:4400', 'Go to 127.0.0.1', 'Open shop.example.com/cart', 'Mail help@invented.nl'];
+  for (const address of addresses) {
+    for (const k of ['title', 'line', 'see', 'account', 'data']) one(try0((t) => { t[k] = address; }), /Thing 1 of "try": a text has a web address/);
+    one(try0((t) => { t.steps = ['Open the cart', address]; }), /a text has a web address/);
+    one((r) => { r.changed[0].what = address; }, /Change 1 of "changed": a text has a web address/);
+  }
+  assert.deepEqual(problems(changed(try0((t) => { t.line = 'You see the cart, e.g. with 2.5 kilos in cart.js.'; }))), []);
+});
+
+test('a change names a thing of an earlier report, its tickets and what is different', () => {
+  for (const name of [undefined, 'pay-an-order', 'checkout/search', 'other/pay-an-order']) one((r) => { r.changed[0].name = name; }, /"name" must be the full name of a thing in an earlier report/);
+  assert.deepEqual(problems(changed((r) => { r.changed[0].name = 'main/search'; })), []);
+  assert.match(problems(template, { earlier: [] })[0], /earlier report/);
+  for (const tickets of [undefined, [], 'D2XY-12', ['12'], ['D2XY-12', 'the gift ticket']]) one((r) => { r.changed[0].tickets = tickets; }, /"tickets" must list the keys/);
+  one((r) => delete r.changed[0].what, /"what" is missing/);
+  one((r) => { r.changed[0].where = 'x'; }, /it has no field "where"/);
+  one((r) => { r.changed = 'x'; }, /"changed" must be a list/);
+  one((r) => { r.changed = [null]; }, /Change 1 of "changed" is not an object/);
+  for (const none of [[], null, undefined]) assert.deepEqual(problems(changed((r) => { r.changed = none; })), []);
+  // A caller that did not read the earlier reports checks only the form of a name.
+  assert.deepEqual(problems(changed((r) => { r.changed[0].name = 'other/anything'; }), { earlier: null }), []);
+  for (const name of [undefined, 'anything', '/x', 'a/b/c', 'a/Not Ok']) assert.match(problems(changed((r) => { r.changed[0].name = name; }), { earlier: null }).join(), /full name/, String(name));
 });
 
 test('every mistake has its own line', () => {

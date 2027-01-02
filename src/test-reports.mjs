@@ -12,6 +12,12 @@ const PROOF = ['error', 'test', 'screenshot'];
 const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/;
 const CLOCK_SLACK = 5 * 60_000;
 const PICTURE = /\.(png|jpe?g|webp)$/i;
+const TRY_FIELDS = ['id', 'title', 'line', 'at', 'steps', 'see', 'account', 'data'];
+const CHANGED_FIELDS = ['name', 'tickets', 'what'];
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const TICKET = /^[A-Z][A-Z0-9]*-\d+$/;
+// A web address in a text: with a scheme, "www.", this computer, a number with dots or a name that ends like a domain.
+const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\blocalhost\b|\b\d{1,3}(\.\d{1,3}){3}\b|\b[a-z0-9-]+\.(com|net|org|io|nl|dev|app|eu|co)\b/i;
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 
@@ -137,8 +143,63 @@ function formProblems(f) {
   return bad;
 }
 
-/** What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots. */
-export function testReportProblems(report, { boardPort = 4317, folder }) {
+/** The things to try of a report that have a name, whatever else is wrong with them. */
+export const triesOf = (report) => (Array.isArray(report?.try) ? report.try.filter((t) => isObject(t) && typeof t.id === 'string' && ID.test(t.id)) : []);
+
+/** The full name of a thing to try: <brief>/<id>, or main/<id> for the main routes. */
+export const thingName = (brief, id) => `${brief ?? 'main'}/${id}`;
+
+/** What is wrong with `try`: what the user can try after this report. */
+function tryProblems(report, needsTry) {
+  if (report.try == null) return needsTry && report.brief != null ? ['"try" is missing: a report about a brief has the list, empty if there is nothing on a screen ("note" says why)'] : [];
+  if (!Array.isArray(report.try)) return ['"try" must be a list'];
+  const p = report.try.length > 5 ? [`"try" has ${report.try.length} things; give at most five`] : [];
+  const ids = new Set();
+  report.try.forEach((thing, i) => {
+    const where = `Thing ${i + 1} of "try": `;
+    if (!isObject(thing)) return p.push(`Thing ${i + 1} of "try" is not an object`);
+    for (const k of Object.keys(thing)) if (!TRY_FIELDS.includes(k)) p.push(`${where}it has no field "${k}": only ${TRY_FIELDS.join(', ')}`);
+    if (typeof thing.id !== 'string' || !ID.test(thing.id) || thing.id.length > 60) p.push(`${where}"id" must be a short name in lower case with dashes`);
+    else if (ids.has(thing.id)) p.push(`${where}the "id" "${thing.id}" is there twice`);
+    else ids.add(thing.id);
+    for (const k of ['title', 'line', 'see']) if (!filled(thing[k])) p.push(`${where}"${k}" is missing`);
+    for (const k of ['account', 'data']) if (thing[k] != null && !filled(thing[k])) p.push(`${where}"${k}" must be a text or null`);
+    // Only a path: the user opens it on the address of the place where they try.
+    if (thing.at != null && !(typeof thing.at === 'string' && /^\/(?![\/\\])[^\s\\]*$/.test(thing.at) && !thing.at.includes('://'))) p.push(`${where}"at" must be a path such as /cart, or null`);
+    const { steps } = thing;
+    if (!Array.isArray(steps) || !steps.length || steps.length > 8 || !steps.every(filled)) p.push(`${where}"steps" must be a list of one to eight texts`);
+    const texts = [thing.title, thing.line, thing.see, thing.account, thing.data, ...(Array.isArray(steps) ? steps : [])];
+    if (texts.some((t) => typeof t === 'string' && ADDRESS.test(t))) p.push(`${where}a text has a web address: write the path in "at", and never a full address`);
+  });
+  return p;
+}
+
+/** What is wrong with `changed`: things of earlier reports that look or work differently now. `earlier` are those reports;
+    null when the caller did not read them, and then only the form of a name is checked. */
+function changedProblems(report, earlier) {
+  if (report.changed == null) return [];
+  if (!Array.isArray(report.changed)) return ['"changed" must be a list'];
+  const known = earlier && new Set(earlier.flatMap((r) => triesOf(r).map((t) => thingName(r.brief, t.id))));
+  const named = (name) => (known ? known.has(name) : typeof name === 'string' && name.split('/').length === 2 && ID.test(name.split('/')[1]) && name.split('/')[0] !== '');
+  const p = [];
+  report.changed.forEach((change, i) => {
+    const where = `Change ${i + 1} of "changed": `;
+    if (!isObject(change)) return p.push(`Change ${i + 1} of "changed" is not an object`);
+    for (const k of Object.keys(change)) if (!CHANGED_FIELDS.includes(k)) p.push(`${where}it has no field "${k}": only ${CHANGED_FIELDS.join(', ')}`);
+    if (!named(change.name)) p.push(`${where}"name" must be the full name of a thing in an earlier report, such as <brief>/<id>`);
+    if (!Array.isArray(change.tickets) || !change.tickets.length || !change.tickets.every((t) => typeof t === 'string' && TICKET.test(t))) p.push(`${where}"tickets" must list the keys of the tickets, such as D2XY-12`);
+    if (!filled(change.what)) p.push(`${where}"what" is missing`);
+    else if (ADDRESS.test(change.what)) p.push(`${where}a text has a web address: never a full address`);
+  });
+  return p;
+}
+
+/**
+ * What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots, `earlier` the other reports, if read.
+ * `needsTry` asks for the list `try` in a report about a brief. Off unless the caller asks: a report that lies there can be
+ * from before the list, and so can the one of a tester that is at work by the old form.
+ */
+export function testReportProblems(report, { boardPort = 4317, folder, earlier = null, needsTry = false }) {
   if (!isObject(report)) return ['The report is not a JSON object'];
   const p = [];
   const text = (o, k, where = '') => {
@@ -159,6 +220,8 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
   for (const k of ['brief', 'asked']) if (report[k] != null && !filled(report[k])) p.push(`"${k}" must be a text or null`);
   if (report.brief != null && report.asked != null) p.push('The report has both "brief" and "asked": fill in one and set the other to null');
   if (report.brief == null && report.asked == null) p.push('The report needs "brief" or "asked": what was tested');
+
+  p.push(...tryProblems(report, needsTry), ...changedProblems(report, earlier));
 
   if (!Array.isArray(report.runs)) p.push('"runs" must be a list, empty if no command was run');
   else {
