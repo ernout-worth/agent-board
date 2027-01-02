@@ -1,8 +1,10 @@
 // When a release may be asked (AB-314): what holds it, the daily moment, and how far an ask is. Pure functions: what
 // they read they get from outside, and nothing here asks, merges or writes anything. In doubt it holds.
-import { mainBlock } from './actions.mjs';
+import { isUnder, mainBlock, plainPath } from './actions.mjs';
 import { countedCommit, newestFirst, releaseOf } from './release-reports.mjs';
 import { builtFrom, TAKES } from './releases.mjs';
+import { checksState } from './board.mjs';
+import { mayRelease } from './release-switches.mjs';
 
 /** Asked and no word of a beginning for this long: not begun. */
 export const BEGIN_WAIT = 10 * 60_000;
@@ -75,6 +77,8 @@ export function progressOf(ask, { deployments, rows, now }) {
     : builds(rows).filter((r) => r.commit !== ask.build && (!ask.buildAt || Date.parse(r.at) > Date.parse(ask.buildAt)));
   // A withdrawn ask says nothing any more once something came after it.
   if (ask.withdrawn) return { stage: newer.length ? null : 'withdrawn' };
+  // The board can’t tell that it made this one (AB-315): nobody acts on it, and it holds no new one.
+  if (ask.unproven) return { stage: newer.length ? null : 'unproven' };
   // The first one after the ask is the one that was asked for.
   if (newer.length) return reported ? { stage: 'begun', release: newer.at(-1) } : { stage: 'merged', row: newer.at(-1) };
   const paused = (ask.pausedMs ?? 0) + (ask.pausedFrom ? now - Date.parse(ask.pausedFrom) : 0);
@@ -83,7 +87,7 @@ export function progressOf(ask, { deployments, rows, now }) {
 }
 
 /**
- * Where an environment stands: { progress, going, open, again, stands }. `going`: a release waits or goes on, also one
+ * Where an environment stands: { progress, going, open, again, noted, stands }. `noted`: asked, not begun, and the lead wrote down why. `going`: a release waits or goes on, also one
  * from outside the board, also an older one next to a newer one. `open`: asked and not begun. `again`: not begun and no reason of the lead, so your click may
  * ask anew. `stands`: 'failed', 'quiet' or 'unknown' when the last one did not get there, else null. `readAt` is when
  * the deployments were read: quiet is judged at that moment.
@@ -98,7 +102,7 @@ export function standingOf({ ask, reports, takes = TAKES, deployments, readAt, r
   });
   const open = progress.stage === 'asked' || progress.stage === 'not-begun';
   const stands = !release ? null : release.quiet ? 'quiet' : release.state === 'failed' || release.state === 'unknown' ? release.state : null;
-  return { progress, going, open, again: progress.stage === 'not-begun' && !ask.note, stands };
+  return { progress, going, open, again: progress.stage === 'not-begun' && !ask.note, noted: open && Boolean(ask.note), stands };
 }
 
 /**
@@ -167,7 +171,7 @@ export function outcomeOf(due, hold, now) {
 }
 
 /** The ask to write down. `deployments` and `rows` are those just read: what comes after them belongs to this ask. */
-export function makeAsk({ n, by, now, commit = null, tickets = null, reports, deployments, rows, moment = null, late = false, reason = null }) {
+export function makeAsk({ n, by, now, commit = null, tickets = null, reports, deployments, rows, top, moment = null, late = false, reason = null }) {
   return {
     n,
     by,
@@ -178,6 +182,8 @@ export function makeAsk({ n, by, now, commit = null, tickets = null, reports, de
       ? { after: Math.max(0, ...(deployments ?? []).map((d) => d.databaseId)) || null }
       // The time is GitHub's own, so it is only compared with that of other builds.
       : { build: builds(rows)[0]?.commit ?? null, buildAt: builds(rows)[0]?.at ?? null }),
+    // The newest commit under the path at the ask (AB-315): another one on top of it may be this release already.
+    ...(top !== undefined && { top }),
     ...(moment && { moment, ...(late && { late }) }),
     ...(reason && { reason }),
   };
@@ -197,4 +203,101 @@ export function tendedAsk(ask, { sw, pause, progress, now }) {
     return { ...rest, pausedMs: (ask.pausedMs ?? 0) + Math.max(0, (Date.parse(pause.changedAt ?? '') || now) - Date.parse(pausedFrom)) };
   }
   return ask;
+}
+
+/**
+ * The lead’s own moment (AB-315) as `outcomeOf` takes it, or null when there is none to look at. `want` is { reason, at },
+ * `kept` what came of the want before. It counts once, is waited for as a daily moment is, and is over after Play. One
+ * from before the switch went on is not looked at: turning it on asks for nothing that was said earlier.
+ */
+export function dueWant({ want, kept, sw, pause, now }) {
+  if (!want || pause.paused) return null;
+  const moment = want.at;
+  if (sw.on && Date.parse(moment) < Date.parse(sw.since)) return null;
+  if (kept && Date.parse(moment) <= Date.parse(kept.moment) && (kept.moment !== moment || kept.result !== 'waiting')) return null;
+  const same = kept?.moment === moment;
+  const played = Date.parse(pause.changedAt ?? '') >= Date.parse(moment);
+  const first = same ? kept.first : new Date(now).toISOString();
+  const late = same ? kept.late : now - Date.parse(moment) > LATE;
+  // As for the daily moment: a board that was not running then starts the two hours at its first look.
+  const until = new Date((late ? Date.parse(first) : Date.parse(moment)) + PATIENCE).toISOString();
+  return { moment, first, late, until, expired: played || (same && now >= Date.parse(until)), ...(played ? { why: 'paused' } : same && { why: kept.why }) };
+}
+
+/** Why a release may not begin, in the words `may-release` prints. */
+export const NOT_NOW = {
+  paused: 'the project is on pause',
+  off: 'Release by itself is off',
+  unknown: 'the board can’t say how far it is',
+  none: 'nothing is asked here',
+  number: 'it is not the last one that was asked',
+  unproven: 'the board can’t tell that it asked this one itself',
+  withdrawn: 'it was withdrawn',
+  begun: 'it has begun or ended',
+  busy: 'another release is going on',
+};
+
+/**
+ * May release `n` begin right now: null, or the key of why not in `NOT_NOW`. `sw` is { on, since }, `facts` what was read
+ * just before: { reports, deployments, rows, takes, readAt }. What is not known is no.
+ */
+export function notNow({ sw, paused, ask, n, facts, now = Date.now() }) {
+  if (paused) return 'paused';
+  if (!sw.on) return 'off';
+  if (!(facts.reports ? facts.deployments : facts.rows)) return 'unknown';
+  // Asked when the project reported: without its deployments there is no telling whether it began.
+  if (ask?.after !== undefined && !facts.deployments) return 'unknown';
+  if (!ask) return 'none';
+  if (ask.n !== n) return 'number';
+  const { progress, going } = standingOf({ ...facts, ask, now });
+  if (progress.stage === 'unproven') return 'unproven';
+  // The look may not have withdrawn it yet.
+  if (progress.stage === 'withdrawn' || Date.parse(ask.at) < Date.parse(sw.since)) return 'withdrawn';
+  if (progress.stage !== 'asked' && progress.stage !== 'not-begun') return 'begun';
+  return going ? 'busy' : null;
+}
+
+/** Whether anything was merged under this path since the ask, or may have been: also what GitHub shows as no build. */
+export const mergedSince = (ask, top) => ask.top === undefined || top === undefined || ask.top !== top;
+
+/**
+ * May the lead merge this pull request as the release to `environment` (AB-315): { no: <why> }, or { commit, checks }:
+ * the commit it looked at, and whether any check ran. `pr` is as `readPull` gives it, `environments` those of the releases
+ * document. Every condition stands by itself, and what can’t be seen is no. The merge is at exactly `commit`.
+ */
+export function prMayGo(pr, environment, environments) {
+  const no = (why) => ({ no: why });
+  const may = mayRelease(environment, environments);
+  if (!may.can) return no('this environment can’t release by itself');
+  const named = environments.filter((e) => e.name === environment);
+  if (named.length !== 1 || named[0].path == null || named[0].odd) return no('this environment names no one folder');
+  const folder = plainPath(named[0].path);
+  const shared = environments.find((e) => {
+    if (e === named[0] || e.path == null) return false;
+    const [mine, theirs] = [folder.toLowerCase(), plainPath(e.path).toLowerCase()];
+    return isUnder(mine, theirs) || isUnder(theirs, mine);
+  });
+  if (shared) return no(`its folder also belongs to “${shared.name}”`);
+  const vague = environments.find((e) => e !== named[0] && e.odd);
+  if (vague) return no(`the folder of “${vague.name}” can’t be read as one, so it may be this one`);
+  if (folder === '') return no('the folder of this environment is the whole repository');
+  if (pr.state !== 'OPEN') return no('the pull request is not open');
+  if (pr.intoMain !== true) return no('it does not go into the default branch');
+  if (pr.fromFork !== false) return no('it comes from a fork, or GitHub did not say');
+  if (pr.isDraft !== false) return no('it is a draft');
+  if (pr.mergeQueue !== false) return no('GitHub merges there from a queue, on its own time, or did not say');
+  if (pr.mergeable !== 'MERGEABLE') return no(pr.mergeable === 'CONFLICTING' ? 'it has a conflict' : 'GitHub has not said yet whether it has a conflict');
+  if (!builtFrom(pr.body)) return no('its text has no line “Built from:”');
+  if (!pr.restComplete) return no('not all its checks can be seen');
+  const state = checksState(pr.checks);
+  if (state === 'fail') return no('a check fails');
+  if (state === 'running') return no('a check still runs');
+  if (!pr.filesComplete || !pr.files.length) return no('not all its files can be seen');
+  if (pr.filesMoved) return no('it moves a file, and where from is not known');
+  const outside = pr.files.find((file) => !isUnder(plainPath(file), folder));
+  if (outside !== undefined) return no(`it changes “${outside}”, which is not under the folder of this environment`);
+  const rules = pr.files.find((file) => /^(docs\/releases\.md$|\.github\/)/i.test(file));
+  if (rules !== undefined) return no(`it changes “${rules}”, which says how releases go`);
+  if (!pr.headSha) return no('GitHub did not say its commit');
+  return { commit: pr.headSha, checks: pr.checks.some((c) => c.result !== 'SKIPPED') };
 }

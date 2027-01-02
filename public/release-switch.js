@@ -29,6 +29,7 @@ const TURNED_OFF = {
   around: 'Release by itself was turned off: its path now touches that of production.',
   unclear: 'Release by itself was turned off: the board can no longer read a path in docs/releases.md, so it can’t tell whether this environment touches production.',
   unfollowable: 'Release by itself was turned off: docs/releases.md no longer says how the board can follow a release here.',
+  nopath: 'Release by itself was turned off: docs/releases.md does not say in which folder production is.',
   gone: 'Release by itself was turned off: docs/releases.md did not name this environment for a while.',
 };
 export const goneText = (name) => `Release by itself of “${name}” was turned off: docs/releases.md no longer names it.`;
@@ -38,6 +39,7 @@ const NO_SWITCH = {
   unknown: () => '<p><strong>Kind not known.</strong> <code>docs/releases.md</code> does not say what kind of environment this is, so it counts as production: no switch. Is it only for testing? Ask the lead to write that down there.</p>',
   around: (env, auto) => `<p><strong>No switch.</strong> The path of this environment is the same as, inside or around that of <code>${esc(auto.with)}</code>, which counts as production.</p>`,
   unclear: (env, auto) => `<p><strong>No switch.</strong> The board can’t read the path of <code>${esc(auto.with)}</code> in <code>docs/releases.md</code>, so it can’t tell whether this environment shares a folder with production. Ask the lead to write one <code>path:</code> line with one folder.</p>`,
+  nopath: (env, auto) => `<p><strong>No switch.</strong> <code>docs/releases.md</code> names no <code>path</code> for <code>${esc(auto.with)}</code>, which counts as production, so the board can’t tell whether this environment shares its folder. Ask the lead to add that line.</p>`,
   unfollowable: () => '<p><strong>No switch.</strong> The board could never follow a release here: <code>docs/releases.md</code> names no <code>path</code> and no <code>reports</code> for it. Ask the lead to add one of those lines.</p>',
 };
 
@@ -50,7 +52,7 @@ function questionHtml(env, auto, ui, now, off) {
   return `<div class="confirm" id="${esc(idOf(env, 'ask'))}" data-rs-ask data-env="${esc(env)}" tabindex="-1" role="group" aria-labelledby="${esc(idOf(env, 'asks'))}">
     <p id="${esc(idOf(env, 'asks'))}"><strong>Let <code>${esc(env)}</code> release by itself?</strong></p>
     <p><strong>When:</strong> once a day, at a moment the lead finds good, and when you click “Release now”. Only when there is something new, the tests pass and the project is not on pause.</p>
-    <p><strong>Who does it:</strong> the lead, in the project’s own way and with its own checks. The board only says when.</p>
+    <p><strong>Who does it:</strong> the lead, in the project’s own way and with its own checks. Where releasing is done with a pull request, the lead may merge that one without your click. The board only says when.</p>
     <p><strong>What you may notice:</strong> it can change while you are testing, and a new version can change or remove test data. The lead says so here first when that is known.</p>
     <p><strong>What it costs:</strong> some tokens for each release.</p>
     <p><label>Every day at ${timeInput(env, typed, off)}</label> <span class="muted" id="${esc(idOf(env, 'hint'))}">${esc(timeHint(typed, now))}</span></p>

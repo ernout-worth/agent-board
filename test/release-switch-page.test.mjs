@@ -20,7 +20,7 @@ test('picture 1: off, with a button that is not pressed', () => {
 test('picture 2: the question, with the words of the sketch, and the keyboard goes to it and not to "Turn on"', () => {
   const h = html({ waits: 8 }, { asking: 'test' });
   for (const words of ['Let test release by itself?', 'When: once a day, at a moment the lead finds good, and when you click “Release now”. Only when there is something new, the tests pass and the project is not on pause.',
-    'Who does it: the lead, in the project’s own way and with its own checks. The board only says when.', 'What you may notice: it can change while you are testing, and a new version can change or remove test data. The lead says so here first when that is known.',
+    'Who does it: the lead, in the project’s own way and with its own checks. Where releasing is done with a pull request, the lead may merge that one without your click. The board only says when.', 'What you may notice: it can change while you are testing, and a new version can change or remove test data. The lead says so here first when that is known.',
     'What it costs: some tokens for each release.', '8 tickets wait now. They go at the first moment, not at once.',
     'This is a brake against mistakes, not a lock: only your click here moves the switch, but the board can’t stop a release that someone starts outside it.', 'Turn on', 'Cancel']) assert.ok(text(h).includes(words), words);
   assert.match(h, /class="confirm" id="rs-test-ask"[^>]*tabindex="-1"/);
@@ -59,7 +59,7 @@ test('picture 6: the board turned it off, with the reason and "OK"', () => {
   const h = html({ says: 'outside' });
   assert.match(text(h), /Release by itself was turned off: its file was changed outside the board\. Turn it on again if you want it\. OK/);
   assert.match(h, /data-rs="ok"/);
-  for (const why of ['production', 'unknown', 'around', 'unfollowable']) assert.match(html({ why }), /Release by itself was turned off: [^<]+<\/p><p><button[^>]*data-rs="ok"/, why);
+  for (const why of ['production', 'unknown', 'around', 'unclear', 'nopath', 'unfollowable']) assert.match(html({ why }), /Release by itself was turned off: [^<]+<\/p><p><button[^>]*data-rs="ok"/, why);
   for (const says of ['record', 'unread']) assert.match(html({ says }), /role="alert"/, says);
 });
 
@@ -73,7 +73,7 @@ test('the other cards of sketch 1: never for production, kind not known, and why
   assert.match(text(html({ show: 'unknown' })), /Kind not known\. docs\/releases\.md does not say what kind of environment this is, so it counts as production: no switch\. Is it only for testing\? Ask the lead to write that down there\./);
   assert.match(text(html({ show: 'around', with: 'winkel' })), /No switch\. The path of this environment is the same as, inside or around that of winkel/);
   assert.match(text(html({ show: 'unfollowable' })), /names no path and no reports for it/);
-  for (const show of ['never', 'unknown', 'around', 'unfollowable']) assert.doesNotMatch(html({ show }), /data-rs="switch"/, show);
+  for (const show of ['never', 'unknown', 'around', 'nopath', 'unfollowable']) assert.doesNotMatch(html({ show }), /data-rs="switch"/, show);
   assert.equal(html({ show: null }), '', 'a project with only production sees nothing new');
 });
 

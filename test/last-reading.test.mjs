@@ -307,7 +307,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.releases.environments[].rows[].prs .releases.environments[].rows[].prs[].number .releases.environments[].rows[].prs[].title .releases.environments[].rows[].prs[].url',
     '.releases.environments[].rows[].title .releases.environments[].rows[].versus .releases.environments[].rows[].versus.back .releases.environments[].rows[].versus.base',
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
-    '.releases.environments[].rows[].versus.result.status .releases.environments[].takes .releases.environments[].takesNamed .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc .viewer',
+    '.releases.environments[].rows[].versus.result.status .releases.environments[].takes .releases.environments[].takesNamed .releases.environments[].top .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc .viewer',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [8, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [9, held.split(' ')]);
 });

@@ -19,6 +19,8 @@ export const MERGING_REASONS = {
   'src/own-record.mjs': 'what the board wrote itself',
   'src/release-asking.mjs': 'when a release is asked',
   'src/release-asks.mjs': 'what a release ask says',
+  'src/release-may.mjs': 'what a lead may merge',
+  'src/release-notes.mjs': 'what the lead says of a release, and hears',
   'src/release-round.mjs': 'what holds a release',
   'src/release-switches.mjs': 'the switches for releases',
 
@@ -52,6 +54,9 @@ export const MERGING_REASONS = {
   'test/own-record': 'tests what the board wrote',
   'test/release-ask': 'tests release asks',
   'test/release-round': 'tests what holds a release',
+  'test/release-may': 'tests what a lead may merge',
+  'test/release-notes': 'tests what the lead says of a release',
+  'test/release-watch': 'tests what the lead hears of a release',
   'test/release-switch': 'tests the release switches',
   'test/private-only': 'tests what may go to GitHub',
   'test/post-check': 'tests what may go to GitHub',
@@ -79,7 +84,7 @@ export const NOT_ON_THE_LIST = {
   'src/store.mjs': 'only reads and writes the files; what they say is judged elsewhere',
   // Each of these gives a part of the answer. It changes too often for the list, or what it adds is a hold.
   'src/local.mjs': 'which chats are busy and what lies ready; changes too often',
-  'src/releases.mjs': 'which paths roll out, which holds a merge; changes too often',
+  'src/releases.mjs': 'which paths roll out, which holds a merge and counts in a yes to a release; changes too often',
   'src/priority.mjs': 'only which pull request goes first, never whether one may',
   'src/merge-order.mjs': 'an order of merging only adds holds',
   'src/waits.mjs': 'advice to wait only adds a hold',
@@ -88,7 +93,7 @@ export const NOT_ON_THE_LIST = {
   'src/fixes.mjs': 'what was asked on a commit, which holds it',
   'src/session-titles.mjs': 'which chat is a reviewer; whose report counts is proven on the list',
   'src/docs.mjs': 'how docs/releases.md is fetched and read; changes with the documents',
-  'src/release-reports.mjs': 'how far a release is; changes too often',
+  'src/release-reports.mjs': 'how far a release is, which counts in a yes to one; changes too often',
 };
 
 /** Of these files on the second list only these names may be taken: something else from them could decide about merging. */

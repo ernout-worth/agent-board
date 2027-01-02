@@ -442,6 +442,7 @@ const testReports = ({ walked, third }) => [
 const TESTING_DOC = '# Testing\n\nThe tester walks through the shop on this computer, with invented data.\n\n## Start\n`npm run start:demo` opens the shop on a port of its own.\n\n## Screens\nThe shop and the cart, at 1280 and 390 wide.\n\n## Never\nNo real data and no production.\n';
 
 // The invented releases of the demo shop, in test/demo-releases.mjs: its tickets and pull requests are part of the demo's issues and pull requests below.
+const startedAt = new Date().toISOString();
 const shop = () => (shopReleases ??= demoReleasesData({ repo: REPO, hours, issue, pull }));
 let shopReleases;
 
@@ -1034,6 +1035,16 @@ export function demoProject() {
     switchedOn: { [quiet.project.id]: 'fix' },
     // "Release by itself" (AB-313): the two test environments of the shop start with it on. One of them failed last (AB-314).
     releasesByItself: ['speeltuin', 'proefdraai'],
+    // What was asked before the demo started, and what the lead said of it (AB-315): the failed one of proefdraai with the
+    // lead's reason, and a warning on speeltuin.
+    releasesAsked: { proefdraai: { by: 'daily', at: hours(2.2), after: 3 } },
+    releaseNotes: (id) => ({
+      notice: null,
+      environments: id !== SHOP.id ? {} : {
+        proefdraai: { taken: 1, note: { n: 1, text: 'The database step ran out of time. I am looking at it.', at: hours(1.5) } },
+        speeltuin: { warn: { text: 'The invented orders are emptied.', at: startedAt } },
+      },
+    }),
     // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
     // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
     // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A

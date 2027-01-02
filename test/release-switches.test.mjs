@@ -9,6 +9,7 @@ import { RECORD_ENV } from '../src/own-record.mjs';
 import { BUILT, createReleaseSwitches, environmentsRead, mayRelease, nextMoment, withSwitches } from '../src/release-switches.mjs';
 import { environmentsOf, releasesOf } from '../src/releases.mjs';
 import { autoMergeBlocks } from '../src/actions.mjs';
+import { releaseSwitchHtml } from '../public/release-switch.js';
 import { removeTempDir } from './temp-dir.mjs';
 
 const doc = (list) => environmentsOf(`## Environments\n${list.map(([name, ...lines]) => `- \`${name}\`: invented\n${lines.map((l) => `  - ${l}\n`).join('')}`).join('')}`);
@@ -146,11 +147,13 @@ test('the server’s own rule refuses the rest, a document that was not read, an
   }
   await assert.rejects(turnOn(b, 'test', null), /has not read/);
   for (const request of [{}, { environment: 'test' }, { environment: 'test', on: 'yes' }, { environment: 'test', at: '24:00' }, { environment: 'test', on: true, at: '7:00' }]) await assert.rejects(b.set('p', request, usual), undefined, JSON.stringify(request));
-  assert.equal(BUILT, false);
+  assert.equal(BUILT, true);
   const real = createReleaseSwitches({ root: (await place(t)).root, atStart: ['p'] });
-  await assert.rejects(turnOn(real), /coming later/);
-  assert.equal((await real.look('p')).built, false);
-  assert.equal(await onOf(real), false);
+  await turnOn(real);
+  assert.equal(await onOf(real), true);
+  const unbuilt = createReleaseSwitches({ root: (await place(t)).root, atStart: ['p'], built: false });
+  await assert.rejects(turnOn(unbuilt), /coming later/);
+  assert.equal((await unbuilt.look('p')).built, false);
 });
 
 test('a kind that changes to production turns it off for good, and a document that can’t be read doesn’t', async (t) => {
@@ -328,4 +331,14 @@ test('“while on” holds on a board that can’t release yet, whatever the fil
   const { board } = await place(t);
   await turnOn(board());
   assert.deepEqual(await board({ built: false }).whileOn('p', 'test', usual, () => 'ran'), { held: true });
+});
+
+test('while production names no folder, no environment can have it, and the card says which line is missing', () => {
+  const list = doc([['sandbox', 'path: `sand/`', 'kind: sandbox'], ['reported', 'kind: test', 'reports: deployments'], ['live', 'kind: production']]);
+  for (const name of ['sandbox', 'reported']) assert.deepEqual(mayRelease(name, list), { can: false, why: 'nopath', with: 'live' }, name);
+  const shown = withSwitches({ environments: list }, { environments: {}, built: true, says: null, failed: null });
+  assert.deepEqual(shown.environments.map((e) => [e.auto.show, e.auto.with]), [['nopath', 'live'], ['nopath', 'live'], ['never', undefined]]);
+  assert.match(releaseSwitchHtml(shown.environments[0], {}), /names no <code>path<\/code> for <code>live<\/code>, which counts as production/);
+  // One whose kind isn’t known counts as production here too.
+  assert.equal(mayRelease('sandbox', doc([['sandbox', 'path: `sand/`', 'kind: sandbox'], ['other']])).why, 'nopath');
 });

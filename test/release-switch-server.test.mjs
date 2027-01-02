@@ -14,17 +14,18 @@ import { removeTempDir } from './temp-dir.mjs';
 
 const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `a/`\n- `live`: x\n  - kind: production\n  - path: `b/`\n';
 
-test('a real project: the card says it, the server refuses it, and so another origin and content type', async (t) => {
+test('a real project: the switch goes on by a click of its own page only, and production never', async (t) => {
   const b = await board(t, { start: { releases } });
   const [sandbox, live] = (await b.get()).releases.environments;
-  assert.deepEqual([sandbox.auto.show, sandbox.auto.built, sandbox.auto.on, live.auto.show], ['switch', false, false, 'never']);
-  const refused = await b.post('release-switch', { environment: 'sandbox', on: true });
-  assert.deepEqual([refused.status, /coming later/.test(refused.text)], [409, true], refused.text);
+  assert.deepEqual([sandbox.auto.show, sandbox.auto.built, sandbox.auto.on, live.auto.show], ['switch', true, false, 'never']);
+  assert.equal((await b.post('release-switch', { environment: 'live', on: true })).status, 409);
   const send = (headers) => fetch(`${b.base}/api/projects/p/release-switch`, { method: 'POST', headers, body: JSON.stringify({ environment: 'sandbox', on: false }) });
   assert.equal((await send({ 'content-type': 'application/json', origin: 'http://example.test' })).status, 403);
   assert.equal((await send({ 'content-type': 'text/plain', origin: b.base })).status, 403);
   assert.equal((await send({ 'content-type': 'application/json', origin: b.base })).status, 200, 'off is always allowed');
   await assert.rejects(stat(join(b.dir, 'data', 'p', 'auto-merge', 'release-switches.json')), { code: 'ENOENT' });
+  assert.equal((await b.post('release-switch', { environment: 'sandbox', on: true })).status, 200);
+  assert.equal((await b.get()).releases.environments[0].auto.on, true);
 });
 
 test('the demo: one starts on, a click turns another on and off, and production is refused', async (t) => {
@@ -58,7 +59,7 @@ test('the demo: one starts on, a click turns another on and off, and production 
   assert.deepEqual(await release('winkel'), [409, 'Release by itself is off, so nothing was asked.']);
   assert.equal((await release('nowhere'))[0], 409);
   const card = (await (await fetch(`${base}/api/projects/demo`)).json()).releases.environments.find((e) => e.name === 'speeltuin');
-  assert.deepEqual([card.ask.record.by, card.ask.record.n, card.byNow.hold], ['you', 1, 'busy']);
+  assert.deepEqual([card.ask.record.by, card.ask.record.n, card.byNow.hold], ['you', 2, 'busy']);
   assert.ok(card.ask.record.tickets.length > 0);
   assert.equal(await click({ environment: 'proefdraai', on: true, at: '09:15' }), 200);
   const second = await autos();
@@ -71,10 +72,7 @@ test('the demo: one starts on, a click turns another on and off, and production 
   assert.equal(elsewhere.status, 409);
 });
 
-/**
- * A board on the invented GitHub with the switch opened, in its copy only: what AB-315 does with one word. It also reads
- * the documents again at every Refresh.
- */
+/** A board on the invented GitHub that reads the documents again at every Refresh. */
 async function opened(t, start = {}, more = {}) {
   const change = async (file, from, to) => {
     const text = await readFile(file, 'utf8');
@@ -94,7 +92,6 @@ async function opened(t, start = {}, more = {}) {
     start: { releases, ...start },
     ...more,
     prepare: async (dir) => {
-      await change(join(dir, 'src', 'release-switches.mjs'), 'export const BUILT = false;', 'export const BUILT = true;');
       await change(join(dir, 'src', 'github-memory.mjs'), 'export const REFRESH_GAP = 60_000;', 'export const REFRESH_GAP = 0;');
     },
   });

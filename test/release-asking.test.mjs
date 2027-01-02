@@ -41,7 +41,7 @@ const baseOf = (head, deployments, { readAt = at(3, 6), text = doc.text } = {}) 
  * A board with the switch on, and the fake GitHub, whose head and deployments the test sets. The one question and the
  * compare are the board's own; `questions` counts the calls GitHub got, and `fails` makes the reading fail.
  */
-async function board(t, { head = sha('b'), unwritable = false, text = doc.text, ...start } = {}) {
+async function board(t, { head = sha('b'), unwritable = false, text = doc.text, notes, ...start } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'release-asking-'));
   t.after(() => removeTempDir(root));
   let clock = at(1, 9);
@@ -70,6 +70,7 @@ async function board(t, { head = sha('b'), unwritable = false, text = doc.text, 
     },
     compare: (project, from, to) => readCompare(repo, from, to),
     cards: async () => [],
+    ...(notes && { notes: async () => notes }),
   };
   const asking = createAsking({ switches, pauses, asks, ports, now: () => clock });
   /** The look of each minute, from one time to another. `meanwhile(minute)` changes GitHub. */
@@ -310,4 +311,31 @@ test('on pause nothing is asked about an open ask, and the look withdraws it whe
   await b.switches.set('p', { environment: 'sandbox', on: false }, baseOf(sha('b'), []).releases.environments);
   await b.run(at(3, 12, 5), 1);
   assert.ok((await b.ask()).withdrawn);
+});
+
+test('the card and the click get what the lead wrote: the note on its ask, and a warning until a release is done', async (t) => {
+  const notes = { environments: {}, notice: null };
+  const b = await board(t, { notes });
+  await b.asking.releaseNow(project, { environment: 'sandbox' });
+  const base = () => baseOf(sha('b'), [done]);
+  notes.environments.sandbox = { note: { n: 1, text: 'The build job fails.', at: iso(3, 6, 10) }, warn: { text: 'Orders are emptied.', at: iso(3, 6, 10) } };
+  b.set(at(3, 7));
+  let card = await b.card(base());
+  assert.deepEqual([card.ask.record.note, card.byNow.noted, card.byNow.hold, card.byNow.warn], ['The build job fails.', true, 'busy', 'Orders are emptied.']);
+  await assert.rejects(b.asking.releaseNow(project, { environment: 'sandbox' }), /One release at a time/);
+  notes.environments.sandbox.note.n = 9;
+  card = await b.card(base());
+  assert.deepEqual([card.ask.record.note, card.byNow.noted], [undefined, false], 'a note about another ask');
+  // A release that was done before the warning leaves it; one after it takes it away.
+  card = await b.card(baseOf(sha('b'), [deployment(3, sha('b'), ['SUCCESS', iso(3, 6, 20)]), done], { readAt: at(3, 7) }));
+  assert.equal(card.byNow.warn, undefined);
+  notes.notice = 'The notes can’t be read.';
+  assert.equal((await b.card(base())).byNow.unreadNotes, 'The notes can’t be read.');
+});
+
+test('a board without a file of notes shows none of it', async (t) => {
+  const b = await board(t);
+  await b.asking.releaseNow(project, { environment: 'sandbox' });
+  const { byNow } = await b.card(baseOf(sha('b'), [done]));
+  assert.deepEqual([byNow.noted, byNow.warn, byNow.unreadNotes], [false, undefined, undefined]);
 });

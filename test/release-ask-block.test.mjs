@@ -1,7 +1,7 @@
 // What the card says of a release that was asked (AB-314): the pictures of the sketches. Everything is invented.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { releaseBlockHtml, releaseNowHtml } from '../public/release-block.js';
+import { releaseBlockHtml, releaseLines, releaseNowHtml } from '../public/release-block.js';
 
 const at = (day, h, m = 0) => new Date(2026, 4, day, h, m).toISOString();
 const now = Date.parse(at(3, 14, 20));
@@ -138,4 +138,31 @@ test('an ask that could not be written down is said on the card, and the button 
   assert.match(html, /role="alert">The board could not write it down \(EACCES\)/);
   assert.match(html, /data-env="sandbox">Release now/);
   assert.doesNotMatch(now7(), /role="alert"/);
+});
+
+test('an ask the board can’t prove says only that it has to be asked again (AB-315)', () => {
+  const html = block('unproven', { reason: 'Planted reason', note: 'Planted note' });
+  assert.match(text(html), /Ask again .* has to be asked again/);
+  assert.doesNotMatch(html, /Planted|Hide what is sold out|14:20/);
+  assert.match(releaseLines([{ name: 'sandbox', ask: { record, progress: { stage: 'unproven' } } }]).get('sandbox').text, /Has to be asked again/);
+});
+
+test('when the lead wrote why it does not go, the card does not promise the button after “done” alone', () => {
+  assert.match(text(now7({ hold: 'busy' })), /One release at a time\. The button comes back when this one is done\./);
+  assert.match(text(now7({ hold: 'busy', noted: true })), /What the lead wrote above has to be solved first: the button comes back when this release is done\. Turning the switch off withdraws the ask\./);
+  assert.match(text(now7({ hold: 'busy', noted: true, reports: false })), /when this release is merged\./);
+});
+
+test('the lead’s warning about test data, its reason and the failure it wrote down stand as plain text', () => {
+  assert.match(now7({ warn: 'Orders <b>go</b> & “carts”' }), /Test data may change<\/span> The lead: “Orders &lt;b&gt;go&lt;\/b&gt; &amp; “carts””/);
+  assert.doesNotMatch(now7(), /Test data/);
+  assert.doesNotMatch(block('not-begun', { note: '<img src=x>' }), /<img/);
+  assert.match(block('not-begun', { note: '<img src=x>' }), /The lead: “&lt;img src=x&gt;”/);
+  assert.match(block('asked', { by: 'lead', reason: '<img src=x>' }), /“&lt;img src=x&gt;”/);
+});
+
+test('a file of notes that can’t be read is said beside a button that still works', () => {
+  const html = now7({ unreadNotes: 'The <notes> can’t be read.' });
+  assert.match(html, /<p class="notice">The &lt;notes&gt; can’t be read\.<\/p>/);
+  assert.doesNotMatch(html, /disabled/);
 });
