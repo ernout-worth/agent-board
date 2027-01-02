@@ -4,6 +4,7 @@ import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
 import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, inSequence, mergeOrderText, oneRowEach, securityWaitOf, sentence, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
+import { bodyNamesMergingRules, namesMergingRules } from './actions.mjs';
 import { cutTitle, isFor, roleOf, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX, splitTitle } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -84,6 +85,11 @@ const keyed = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 /** The tickets as they are started and reviewed: one line each, with its issue. */
 const ticketRefs = (card) => bundleOf(card).map((c) => `Ticket: ${c.url} (${keyed(c)})`);
 
+/** What who builds or reviews a bundle is told when one of its tickets is sensitive (AB-363). */
+const sensitiveBundle = (cards) => (cards.length > 1 && cards.some((c) => c.sensitive)
+  ? ['This bundle is sensitive, because a ticket in it is: it is reviewed as one, as a sensitive ticket (each commit apart, and then the whole).']
+  : []);
+
 /** The open tickets a ticket waits on that are not in `inside`. */
 const openOutside = (card, inside = []) => (card.column === 'done' ? [] : card.dependsOn.filter((d) => d.state !== 'CLOSED' && !inside.includes(d.number)));
 
@@ -96,9 +102,9 @@ function bundleToBuild(cards) {
   if (twice) throw new Error(`${named(twice)} is named twice.`);
   const unnamed = cards.find((c) => !c.key);
   if (unnamed) throw new Error(`${named(unnamed)} has no key in its title, so it can't be part of a bundle.`);
-  if (cards.some((c) => c.epic == null || c.epic !== cards[0].epic)) throw new Error(`${cards.map(named).join(' and ')} are not tickets of one plan. A bundle stays within one plan.`);
-  const sensitive = cards.find((c) => c.sensitive);
-  if (sensitive) throw new Error(`${named(sensitive)} is sensitive, so it is built alone.`);
+  // The same two readings as the decision to merge (AB-258), also after "no": the two can't be told apart.
+  const rules = cards.find((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy));
+  if (rules) throw new Error(`${named(rules)} is about the rules for merging, so it is built alone.`);
   const large = cards.find((c) => c.large);
   if (large) throw new Error(`${named(large)} is large, so it is built alone.`);
   // The board reads the keys back from the start of the session's title, so they have to fit in it, with the dot after them.
@@ -153,6 +159,7 @@ function standByLines({ project, boardDir, tickets }) {
     ...tickets.map((c) => `Ticket: ${c.url} (${keyed(c)})`),
     '',
     `You stand by: there is no pull request yet. ${tickets.length > 1 ? 'These tickets are one bundle, with one pull request and one review. ' : ''}Prepare now ("Standing by" in your role file):`,
+    ...sensitiveBundle(tickets),
     '- Read the rules, the ticket and the main branch.',
     '- Write down for each line of "Done when" what you will check, and how you will try to break it.',
     "- Never look at the coder's branch or session.",
@@ -399,6 +406,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       `Pull request: ${card.pr.url}`,
       ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
       ...(card.together?.length ? [`This pull request is a bundle of ${ticketsText(card)}. Go through "Done when" of every ticket, and name the ticket in a finding that is about one of them. A large bundle is reviewed commit by commit ("Bundles" in \`${boardDir}/team/roles/architect.md\`).`] : []),
+      ...sensitiveBundle([card, ...(card.together ?? [])]),
       `Head commit now: \`${card.pr.headSha}\``,
       ownReport(project, `${n}.json`),
       `Format: \`${boardDir}/team/templates/review.json\``,
@@ -442,6 +450,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         `- The branch and the title of the pull request start with all keys: \`${keys}\`.`,
         `- The text of the pull request has ${bundle.map((c) => `\`Closes #${c.number}\``).join(', ')}, each on a line of its own.`,
         '- Does one ticket get stuck? Stop and say so. What is done goes on without it, with no key and no `Closes` line for it.',
+        ...sensitiveBundle(bundle),
         '',
       );
     }
@@ -455,10 +464,13 @@ export function startInstructions({ role, project, target, settings, boardDir, p
 
   if (role === 'coder' || role === 'architect') lines.push(...publicCheckLine({ role, boardDir, isPrivate }));
 
+  // A bundle can hold tickets of several plans (AB-363), and what must hold in each of them holds for the whole.
+  const built = bundle ?? (card?.together?.length ? bundleOf(card).map((t) => cards.find((c) => c.id === t.id) ?? card) : []);
+  const froms = brief ? [brief] : [...new Set([parent, ...built.map((c) => c.epic && briefs.find((b) => b.epic === c.epic))].filter(Boolean))];
   const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, contextJob, lookbackJob, storiesJob, request, testNumber });
   if (own) {
     const tickets = card ? (bundle ?? [card]).flatMap((c) => [c, ...c.dependsOn]) : [];
-    const wanted = [own, ...tickets.flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]), ...(parent ? [`plan-${parent.slug}`] : [])];
+    const wanted = [own, ...tickets.flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]), ...froms.filter((b) => b !== brief).map((b) => `plan-${b.slug}`)];
     // The handoff of a bundle is named after all its tickets, so it is one of each of them.
     const inBundle = (slug) => /^[a-z][a-z0-9]*-\d+(-[a-z][a-z0-9]*-\d+)+$/.test(slug) && slug.match(/[a-z][a-z0-9]*-\d+/g).some((x) => wanted.includes(x));
     const read = handoffs.filter((h) => wanted.includes(h.slug) || inBundle(h.slug));
@@ -466,16 +478,17 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push('', `Before you stop, write your handoff: \`${boardDir}/data/${project.id}/handoffs/${own}.md\`, format \`${boardDir}/team/templates/handoff.md\``);
   }
 
-  const from = brief ?? parent;
   // The reviewer looks with fresh eyes, so it only gets what must hold, not how it came about.
-  if (from && (role === 'reviewer' || role === 'security')) {
-    const { must } = readBrief(from.body);
-    if (must) lines.push('', "The user's non-negotiables. They always hold:", must);
-  } else if (from && role !== 'scrum') {
-    if (!brief) lines.push(`The brief it comes from: \`${from.path}\``);
-    for (const f of from.files ?? []) lines.push(`${/\.(md|markdown|txt)$/i.test(f.name) ? 'Notes from before the brief (the brief wins)' : 'Diagram with the brief'}: \`${from.dir}/${f.name}\``);
-    const { must } = readBrief(from.body);
-    if (must) lines.push('', "The user's non-negotiables. They always hold. If one can't be met, stop and ask:", must);
+  for (const from of froms) {
+    if (role === 'reviewer' || role === 'security') {
+      const { must } = readBrief(from.body);
+      if (must) lines.push('', "The user's non-negotiables. They always hold:", must);
+    } else if (role !== 'scrum') {
+      if (!brief) lines.push(`The brief it comes from: \`${from.path}\``);
+      for (const f of from.files ?? []) lines.push(`${/\.(md|markdown|txt)$/i.test(f.name) ? 'Notes from before the brief (the brief wins)' : 'Diagram with the brief'}: \`${from.dir}/${f.name}\``);
+      const { must } = readBrief(from.body);
+      if (must) lines.push('', "The user's non-negotiables. They always hold. If one can't be met, stop and ask:", must);
+    }
   }
 
   const up = { ...(overModel({ model }, lead) ? { model } : {}), ...(overEffort({ effort }, lead) ? { effort } : {}) };
